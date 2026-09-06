@@ -174,7 +174,7 @@ pub mod prelude {
     #[cfg(feature = "collision")]
     pub use crate::{CollisionLayers, Obstacle, ObstacleIndex, slide_circle, sweep_circles};
     #[cfg(feature = "config")]
-    pub use crate::{ConfigData, RonConfig, RonConfigPlugin, parse_config};
+    pub use crate::{ConfigData, ConfigStore, RonConfig, RonConfigPlugin, parse_config};
     #[cfg(feature = "loot")]
     pub use crate::{DropTable, LootTableError, WeightedTable};
     #[cfg(feature = "progression")]

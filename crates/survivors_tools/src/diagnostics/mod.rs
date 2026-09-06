@@ -9,6 +9,7 @@ use capture::{CaptureFile, CaptureRow};
 #[cfg(feature = "render-timing")]
 mod render;
 mod timing;
+pub mod workload;
 
 /// Host-provided policy and counters. Update before the corresponding sampling systems.
 #[derive(Resource, Default)]
@@ -183,8 +184,7 @@ pub fn sample_frame(
     report.last_sample = report.elapsed;
     let frame = report.frames.summary_with_scratch(&mut scratch);
     let simulation = report.simulation.summary_with_scratch(&mut scratch);
-    let enemy_count = control.counters.enemies;
-    report.gate.observe(frame, simulation, enemy_count);
+    report.gate.observe(frame, simulation, control.counters);
     let row = CaptureRow {
         seconds: report.elapsed,
         frames: frame.into(),

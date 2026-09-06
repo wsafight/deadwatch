@@ -3,16 +3,20 @@ use serde::{Deserialize, Serialize};
 use survivors_core::{RunRng, SaveSchema};
 use survivors_gameplay::{
     builds::{BuildCatalog, BuildState, BuildsPlugin, ChooseUpgrade, UpgradeChoice, UpgradeOffer},
+    content::ContentMigration,
     loadouts::{Arsenal, WeaponCatalog},
     metagame::{MetaCatalog, MetaProgress, MetaRequest, MetagamePlugin, RunOutcome, StoredProfile},
+    quests::{QuestCatalog, QuestProgress},
     session::{SessionCommand, SessionPlugin, SessionRequest},
 };
+mod combat;
 
 #[derive(Deserialize)]
 struct Content {
     metagame: MetaCatalog,
     builds: BuildCatalog,
     weapons: WeaponCatalog,
+    quests: QuestCatalog,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct ProfileData {
@@ -28,10 +32,12 @@ impl SaveSchema for ProfileData {
 type Profile = StoredProfile<ProfileData>;
 
 fn main() -> Result<(), String> {
+    combat::verify()?;
     let content: Content =
         ron::from_str(include_str!("../content.ron")).map_err(|e| e.to_string())?;
     content.metagame.validate()?;
     content.builds.validate()?;
+    content.quests.validate(&content.metagame)?;
     let arsenal = Arsenal::new(&content.weapons)?;
     assert_eq!(arsenal.level(&content.weapons.weapons[0]), 1);
     let mut profile = Profile::memory(ProfileData {
@@ -72,6 +78,32 @@ fn main() -> Result<(), String> {
             },
         )
     })?;
+    profile.transact(|p| {
+        let mut quests = QuestProgress::default();
+        let campaign = "campaign".parse()?;
+        quests.claim(
+            &content.quests,
+            &content.metagame,
+            &mut p.progress,
+            &campaign,
+        )?;
+        quests.claim(
+            &content.quests,
+            &content.metagame,
+            &mut p.progress,
+            &campaign,
+        )
+    })?;
+    assert!(
+        profile
+            .data()
+            .progress
+            .unlocked(&content.metagame, "vanguard")
+    );
+    profile.transact(|p| {
+        p.progress
+            .apply(&content.metagame, &MetaRequest::Select("vanguard".parse()?))
+    })?;
 
     // In-memory by design. A disk host supplies SaveStore to StoredProfile::load.
     let mut app = App::new();
@@ -90,10 +122,16 @@ fn main() -> Result<(), String> {
     app.world_mut()
         .write_message(MetaRequest::Purchase("reserve".parse()?));
     app.update();
-    let progress = &app.world().resource::<Profile>().data().progress;
+    let progress = app.world().resource::<Profile>().data().progress.clone();
     assert_eq!(progress.rank("reserve"), 1);
     let next = progress.snapshot(app.world().resource::<MetaCatalog>())?;
     assert_ne!(first.effects, next.effects);
+    let mut renamed = progress;
+    renamed.remap_ids(&ContentMigration {
+        aliases: [("reserve".parse()?, "stockpile".parse()?)].into(),
+    })?;
+    assert_eq!(renamed.rank("stockpile"), 1);
+    assert_eq!(renamed.rank("reserve"), 0);
     Ok(())
 }
 

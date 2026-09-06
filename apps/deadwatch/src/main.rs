@@ -35,6 +35,15 @@ fn main() -> AppExit {
         std::process::exit(2)
     });
     let benchmark_active = benchmark.0.is_some();
+    let resolution = benchmark
+        .0
+        .map_or(WindowResolution::new(1280, 720), |workload| {
+            WindowResolution::new(
+                workload.physical_resolution[0],
+                workload.physical_resolution[1],
+            )
+            .with_scale_factor_override(1.0)
+        });
     let initial_state = if benchmark_active || session.active() {
         GameState::Playing
     } else {
@@ -54,10 +63,12 @@ fn main() -> AppExit {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "Deadwatch".into(),
-                        resolution: WindowResolution::new(1280, 720),
+                        resolution,
                         resize_constraints: WindowResizeConstraints {
-                            min_width: 720.0,
-                            min_height: 480.0,
+                            // Winit interprets constraints in OS logical units, even with
+                            // our rendering scale override. Do not clamp physical benchmarks.
+                            min_width: if benchmark_active { 1.0 } else { 720.0 },
+                            min_height: if benchmark_active { 1.0 } else { 480.0 },
                             ..default()
                         },
                         present_mode: if benchmark_active {
@@ -65,7 +76,7 @@ fn main() -> AppExit {
                         } else {
                             PresentMode::AutoVsync
                         },
-                        resizable: true,
+                        resizable: !benchmark_active,
                         ..default()
                     }),
                     ..default()

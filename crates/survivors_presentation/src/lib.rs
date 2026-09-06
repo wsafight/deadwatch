@@ -22,6 +22,8 @@ pub mod interpolation;
 pub mod models;
 #[cfg(feature = "ui")]
 pub mod scroll;
+#[cfg(feature = "skill-fx")]
+pub mod skill_fx;
 #[cfg(feature = "audio")]
 pub mod sound;
 #[cfg(feature = "sprite-view")]

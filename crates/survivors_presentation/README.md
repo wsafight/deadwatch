@@ -12,6 +12,7 @@ is always available and defaults to stopped; the host updates its `running` flag
 | `models` | Model catalog/actor/policy, budgeted rig attachment and animation systems | `view`, Bevy `3d` |
 | `ability-fx` | Bounded area pulse and healing rings | `view`, Bevy `3d`, gameplay `abilities` |
 | `particles` | `ParticlePlugin`, configurable bursts and bounded billboard batching | `view`, Bevy `3d`, core `random` |
+| `skill-fx` | Lightning links, frost/meteor flashes and persistent barrier outlines | `particles`, gameplay `skills` |
 | `feedback` | `FeedbackPlugin`, damage numbers from `HitFeedback` | `view`, Bevy `ui` |
 | `audio` | `SoundPlugin`, `SoundSettings`, bounded synthesized impact sounds | Bevy audio/assets |
 | `ui` | `scroll::scroll_panels` | Bevy `ui` |
@@ -128,10 +129,15 @@ start/end color. Each burst snapshots its style; ranges are `(minimum, maximum)`
 
 Defaults cap active particles at 768, new particles at 160 per rendered frame and
 accepted bursts at 64 per frame, culling emissions beyond 1100 units from the host's
-focus. Settings have a hard limit of 4096; one burst supports at most 256 particles.
+focus. `EffectQuality` scales burst counts (High 100%, Medium 50%, Low 25%) and
+drops bursts below a minimum `EffectPriority` without consuming the per-frame burst
+slot, so combat/critical effects keep capacity when cosmetic ones are filtered.
+Default quality is High, so existing hosts keep full counts. Settings have a hard
+limit of 4096; one burst supports at most 256 particles.
 Invalid/disabled settings clear the field and consume requests. Over-budget,
 invalid and distant bursts are discarded, never queued for later. `ParticleStats`
 reports active/peak counts, total spawned and partially/fully dropped bursts.
+This is a work-reduction policy, not a measured frame-time improvement.
 
 One persistent batch entity uses one mesh, one material and one generated radial
 alpha texture. Attribute/index buffers retain capacity, with no entity or asset
@@ -147,6 +153,16 @@ budget or reset cumulative statistics. Gameplay events are mapped by the host;
 the library never applies damage, pickups or progression.
 
 ## Feedback, Audio And UI
+
+`SkillFxPlugin` consumes `SkillFeedback` after `ParticleSet::Emit` and before
+simulation, registering `ParticlePlugin` when needed. Hosts provide Bevy gizmo/3D
+plugins (normally `DefaultPlugins`) and actors with `WorldPosition`, `SkillBook`
+and `Barrier`. It retains at most 64 flashes and consumes at most 32 new messages
+per frame; excess messages are discarded. Particle bursts share the existing
+global particle budget. Lightning links use deterministic zigzag geometry, frost
+and meteors use expanding rings, and barriers follow the source actor. Animation
+uses `PresentationClock`, removed actors clear their flashes, and no particle or
+gizmo can damage an actor. Register particles only once when composing plugins.
 
 `AbilityFxPlugin` consumes gameplay's pulse/healing messages, drawing at most 32
 transient pulse rings and 32 healing indicators without per-hit mesh/material

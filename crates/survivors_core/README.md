@@ -37,13 +37,20 @@ Default features are empty. Components (`WorldPosition`, `Velocity`, `Facing`,
 | `progression` | `LevelCurve`, `Experience`, `ExperienceGain` | None |
 | `waves` | `WaveSchedule`, `WaveTimeline`, `WaveCadence` | None |
 | `loot` | `WeightedTable<T>`, `DropTable<T>` | `random` |
-| `config` | `ConfigData`, `parse_config`, `RonConfig<T>`, `RonConfigPlugin<T>` | RON, Serde, Bevy assets |
+| `config` | `ConfigData`, `parse_config`, `ConfigStore<T>`, `RonConfig<T>`, `RonConfigPlugin<T>` | RON, Serde, Bevy assets |
 | `hot-reload` | Native configuration file watching | `config`, Bevy file watcher |
 
 Each capability is independent except `loot`, which includes `random`, and
 `hot-reload`, which includes `config`.
 The `prelude` exports only enabled APIs. Enabling a feature makes its API
 available; the host still registers and schedules the systems it needs.
+
+`ConfigStore` holds a live snapshot and an optional pending candidate. `stage`
+validates and queues; identical values clear pending. `commit` installs pending
+without re-running host bundle checks. `transact` clones, mutates and validates
+before replacing the live value. Invalid candidates never change `current`.
+Hosts still merge live-vs-structural fields, persist files and reject bundles
+that fail extra profile/content checks.
 
 `combat` also provides `Allegiance`, `Defense`, `DamagePacket` and `DamageKind`.
 The always-available `SimulationStage` orders Prepare, Move, Index, Attack, Resolve,

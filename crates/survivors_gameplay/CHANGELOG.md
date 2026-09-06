@@ -2,6 +2,20 @@
 
 ## 0.1.0 (Unreleased)
 
+- Add `ContentMigration` one-hop aliases and `MetaProgress::remap_ids` / `grant`.
+- Quests accept optional `stages` with per-stage credits and loadout unlocks;
+  legacy single-requirement definitions stay readable.
+
+- Add `SkillEffect::Composed`, independent Single/Area/TargetArea/Chain targeting
+  and explicit Physical/Fire/Pure damage with optional Burning/Chilled intent.
+- Route legacy offensive skills through the same bounded executor and preserve
+  chain arithmetic, target order, cooldown behavior and existing serialized forms.
+- Add fixed-capacity target selection scratch and reuse it in the skill scheduler.
+- Skill hit consumers now read `damage_kind`/`status`; `kind` is visual only.
+  Runtime messages carry the caster's catalog index for attribution. These are
+  source API additions; existing content files and account saves remain readable.
+- Exercise RON-authored compositions in the independently executed framework host.
+
 - Add opt-in `content`, `metagame`, `builds`, `loadouts` and `session` framework capabilities.
 - Add stable IDs, bounded requirements, durable single-run settlement and transactional profile storage.
 - Extract catalog/recipe and upgrade mechanisms; UI sends revisioned choices and profile intent.

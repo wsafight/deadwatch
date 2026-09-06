@@ -78,3 +78,30 @@ fn duplicate_candidate_streams_are_bounded_before_deduplication() {
     assert!(offer.options().is_empty());
     assert_eq!(offer.revision(), 0);
 }
+
+#[test]
+fn guaranteed_choices_remain_unique_and_invalid_requests_are_atomic() {
+    let required = UpgradeChoice::Passive(id("lightning"));
+    let other = UpgradeChoice::Weapon(id("pistol"));
+    let mut offer = UpgradeOffer::default();
+    let mut rng = RunRng::new(12);
+    offer
+        .roll_with_guaranteed(
+            [other.clone(), required.clone(), required.clone()],
+            Some(required.clone()),
+            3,
+            &mut rng,
+        )
+        .unwrap();
+    assert_eq!(offer.options(), &[required.clone(), other.clone()]);
+    let revision = offer.revision();
+    let seed = rng.state();
+    assert!(
+        offer
+            .roll_with_guaranteed([other], Some(required), 3, &mut rng)
+            .is_err()
+    );
+    assert_eq!(offer.revision(), revision);
+    assert_eq!(offer.options().len(), 2);
+    assert_eq!(rng.state(), seed);
+}

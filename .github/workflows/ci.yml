@@ -27,6 +27,7 @@ jobs:
         run: |
           cargo check --manifest-path checks/framework_host/Cargo.toml --target-dir target
           cargo fmt --manifest-path checks/framework_host/Cargo.toml --check
+          cargo run --manifest-path checks/framework_host/Cargo.toml --target-dir target
       - name: Check starter hosts
         run: |
           cargo check --manifest-path checks/starter_host/Cargo.toml --bin headless --target-dir target
@@ -62,10 +63,12 @@ jobs:
           - { package: survivors_gameplay, features: pickups }
           - { package: survivors_gameplay, features: targeting }
           - { package: survivors_gameplay, features: attacks }
+          - { package: survivors_gameplay, features: combat }
           - { package: survivors_gameplay, features: content }
           - { package: survivors_gameplay, features: metagame }
           - { package: survivors_gameplay, features: quests }
           - { package: survivors_gameplay, features: abilities }
+          - { package: survivors_gameplay, features: skills }
           - { package: survivors_gameplay, features: builds }
           - { package: survivors_gameplay, features: loadouts }
           - { package: survivors_gameplay, features: session }
@@ -78,6 +81,7 @@ jobs:
           - { package: survivors_presentation, features: models }
           - { package: survivors_presentation, features: ability-fx }
           - { package: survivors_presentation, features: particles }
+          - { package: survivors_presentation, features: skill-fx }
           - { package: survivors_presentation, features: feedback }
           - { package: survivors_presentation, features: audio }
           - { package: survivors_presentation, features: ui }

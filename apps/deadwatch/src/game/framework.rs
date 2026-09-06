@@ -11,6 +11,10 @@ pub struct FrameworkConfig {
     pub builds: BuildCatalog,
     #[serde(default)]
     pub quests: survivors_gameplay::quests::QuestCatalog,
+    #[serde(default)]
+    pub skills: survivors_gameplay::skills::SkillCatalog,
+    #[serde(default)]
+    pub migration: survivors_gameplay::content::ContentMigration,
 }
 impl Default for FrameworkConfig {
     fn default() -> Self {
@@ -24,8 +28,25 @@ impl FrameworkConfig {
             return Err("unsupported framework configuration version".into());
         }
         self.metagame.validate()?;
+        self.migration.validate()?;
         self.quests.validate(&self.metagame)?;
         self.builds.validate()?;
+        self.skills.validate()?;
+        if self.skills.skills.len() > 4 {
+            return Err("game HUD supports four automatic skills".into());
+        }
+        for skill in &self.skills.skills {
+            if self
+                .builds
+                .upgrade(skill.id.as_str())
+                .is_none_or(|u| u.max_rank as usize != skill.levels.len())
+            {
+                return Err(format!(
+                    "skill must match an upgrade and its rank cap: {}",
+                    skill.id.as_str()
+                ));
+            }
+        }
         for effects in self
             .metagame
             .loadouts

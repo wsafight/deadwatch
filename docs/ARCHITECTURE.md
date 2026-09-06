@@ -43,8 +43,9 @@ Normal game-state gates and content settings are still runtime data.
 
 - Core: see its [capability table](../crates/survivors_core/README.md).
 - Gameplay: `weapons`, `pickups`, `targeting`, `attacks`, `content`, `metagame`,
-  `builds`, `loadouts`, `session`.
-- Presentation: `view`, `interpolation`, `sprite-view`, `models`, `feedback`, `audio`, `ui`.
+  `combat`, `quests`, `abilities`, `skills`, `builds`, `loadouts`, `session`.
+- Presentation: `view`, `interpolation`, `sprite-view`, `models`, `feedback`, `audio`,
+  `ui`, `ability-fx`, `particles`, `skill-fx`.
 - Tools: `diagnostics`, `render-timing`, `content`.
 
 The application's `hot-reload` forwards to core configuration watching.
@@ -101,9 +102,9 @@ unification from masking missing library dependencies.
 
 Focused regression source covers volley atomicity/pool reuse, dead/full player
 pickup behavior, effective healing, XP preservation and transactional content edits.
-Checks compile these cases; the existing instruction defers executing tests, games
-and benchmarks. Extraction preserves the existing performance techniques; no FPS
-or speedup is claimed. Runtime acceptance remains in [ROADMAP.md](ROADMAP.md).
+Workspace tests execute these cases; the independent framework host is also run
+in CI. Extraction preserves the existing performance techniques; no FPS or
+speedup is claimed. Hardware performance acceptance remains separate.
 
 ## Further Extraction
 
@@ -136,3 +137,21 @@ position interpolation and XY sprites; tools adds structured captures and compar
 `checks/starter_host` is an independent headless/2D/2.5D starting point, not a
 dependency of the app or a benchmark. See its [README](../checks/starter_host/README.md).
 No new workspace layer or runtime capability manager was introduced.
+
+The combat follow-up adds `combat::resolve_hit` and `SkillPlugin<HostIndex>`.
+Deadwatch retains packet/status definitions and its event adapter, while gameplay
+owns authorization, mitigation, barrier/health/effect ordering and skill scheduling.
+Tools exposes workload descriptors and observed activity floors without depending
+on gameplay. The independent framework host exercises these interfaces with its
+own IDs and in-memory state.
+
+Skill definitions may now compose target pattern, damage/status intent and visual
+preset. Gameplay owns bounded selection and casting; hosts still own mitigation
+policy, status strength, stacking and damage ordering. Visual presets never serve
+as damage semantics or source identity. The app retains its four shipped skills,
+while the independent host demonstrates different RON-defined combinations.
+
+Core `ConfigStore` is the in-memory configuration transaction. Gameplay
+`ContentMigration` remaps owned IDs with an explicit alias table. Quests may list
+stages and grant loadouts through `MetaProgress::grant`. Presentation particle
+quality/priority only changes visual admission, never damage or simulation.

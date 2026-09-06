@@ -163,22 +163,33 @@ pub(super) fn update(
                     .find(|q| &q.id == id)
                     .map_or_else(String::new, |quest| {
                         use survivors_gameplay::quests::QuestState;
+                        let stages = quest.resolved_stages();
+                        let done = data.quests.completed_stages(quest) as usize;
                         let status = match data.quests.state(quest, &data.progress) {
                             QuestState::Active => "IN PROGRESS",
                             QuestState::Ready => "CLAIM",
                             QuestState::Claimed => "CLAIMED",
                         };
-                        let progress = match &quest.requirement {
-                            Requirement::Counter { id, at_least } => format!(
-                                "{} / {}",
-                                data.progress.counter(id.as_str()).min(*at_least),
-                                at_least
-                            ),
-                            _ => String::new(),
+                        let current = stages.get(done).or_else(|| stages.last());
+                        let credits = current.map(|s| s.credits).unwrap_or(quest.credits);
+                        let progress = current
+                            .map(|stage| match &stage.requirement {
+                                Requirement::Counter { id, at_least } => format!(
+                                    "{} / {}",
+                                    data.progress.counter(id.as_str()).min(*at_least),
+                                    at_least
+                                ),
+                                _ => String::new(),
+                            })
+                            .unwrap_or_default();
+                        let stage = if stages.len() > 1 {
+                            format!("  {}/{}", done.min(stages.len()), stages.len())
+                        } else {
+                            String::new()
                         };
                         format!(
-                            "{}   +{} credits   [{}]\n{}   {}",
-                            quest.name, quest.credits, status, quest.description, progress
+                            "{}{stage}   +{credits} credits   [{}]\n{}   {}",
+                            quest.name, status, quest.description, progress
                         )
                     }),
                 Setting::Sound => format!("[{}] Sound", if data.sound { "x" } else { " " }),

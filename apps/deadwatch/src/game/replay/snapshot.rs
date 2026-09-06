@@ -10,6 +10,8 @@ type Actor = (
     Option<u64>,
     Option<f32>,
     Option<f32>,
+    Option<[f32; 16]>,
+    Option<(f32, f32)>,
 );
 
 #[derive(Default)]
@@ -57,15 +59,16 @@ pub struct SnapshotSource<'w, 's> {
             Option<&'static ExperienceGem>,
             Option<&'static Lifetime>,
             Option<&'static survivors_gameplay::abilities::AbilityClock>,
+            Option<&'static survivors_gameplay::skills::SkillBook>,
+            Option<&'static survivors_gameplay::skills::Barrier>,
         ),
     >,
 }
 impl SnapshotSource<'_, '_> {
     pub(super) fn capture(&self, snapshot: &mut Snapshot) {
         snapshot.actors.clear();
-        snapshot
-            .actors
-            .extend(self.actors.iter().map(|(id, p, h, v, g, l, abilities)| {
+        snapshot.actors.extend(self.actors.iter().map(
+            |(id, p, h, v, g, l, abilities, skills, barrier)| {
                 (
                     id.0,
                     p.0.to_array(),
@@ -74,8 +77,13 @@ impl SnapshotSource<'_, '_> {
                     g.map(|g| g.value),
                     l.map(|l| l.remaining),
                     abilities.map(|clock| clock.pulse_remaining()),
+                    skills.map(|book| {
+                        std::array::from_fn(|i| book.slots().get(i).map_or(0.0, |s| s.remaining()))
+                    }),
+                    barrier.map(|b| (b.current(), b.capacity())),
                 )
-            }));
+            },
+        ));
         // Weapon IDs rarely change; preserve their String allocations across ticks.
         snapshot
             .weapons

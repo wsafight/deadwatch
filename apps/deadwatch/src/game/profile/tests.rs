@@ -31,7 +31,7 @@ fn benchmark_cannot_issue_rewards() {
     let mut app = app();
     app.world_mut()
         .resource_mut::<crate::diagnostics::Benchmark>()
-        .0 = Some(300);
+        .0 = crate::diagnostics::Benchmark::parse("low").unwrap().0;
     app.update();
     assert_eq!(
         app.world().resource::<Profile>().data().progress.credits(),

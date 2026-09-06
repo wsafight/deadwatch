@@ -10,6 +10,8 @@ use survivors_gameplay::builds::ChooseUpgrade;
 pub use survivors_tools::diagnostics::PerformanceReport;
 use survivors_tools::diagnostics::{self as capture, CaptureControl};
 mod environment;
+mod workload;
+pub use workload::Benchmark;
 
 pub struct DiagnosticsPlugin;
 impl Plugin for DiagnosticsPlugin {
@@ -34,8 +36,6 @@ impl Plugin for DiagnosticsPlugin {
             .add_systems(Last, update_counters.before(capture::sample_frame));
     }
 }
-#[derive(Resource, Default)]
-pub struct Benchmark(pub Option<usize>);
 fn reset_report(
     players: Query<(), With<Player>>,
     mut report: ResMut<PerformanceReport>,
@@ -52,22 +52,22 @@ fn configure_benchmark(
     mut config: ResMut<GameplayConfig>,
     mut weapons: ResMut<WeaponCatalog>,
 ) {
-    let Some(count) = benchmark.0 else {
+    let Some(workload) = benchmark.0 else {
         return;
     };
     if !players.is_empty() {
         return;
     }
-    config.run_seed = 4242;
+    config.run_seed = workload.seed;
     config.player.health = 1_000_000.0;
-    config.spawning.max_enemies = count;
+    config.spawning.max_enemies = workload.enemy_budget;
     config.spawning.interval_start = 0.03;
     config.spawning.minimum_interval = 0.03;
     config.spawning.initial_delay = 0.0;
     config.spawning.batch_growth_seconds = 0.01;
     config.spawning.maximum_batch = 32;
     config.waves.duration = 120.0;
-    weapons.max_projectiles = count;
+    weapons.max_projectiles = workload.projectile_budget;
 }
 fn benchmark_upgrade(
     benchmark: Res<Benchmark>,
@@ -103,7 +103,10 @@ fn finish_benchmark(
     stats: Res<RunStats>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    if benchmark.0.is_some() && stats.elapsed >= 90.0 {
+    if benchmark
+        .0
+        .is_some_and(|workload| stats.elapsed >= workload.duration_seconds)
+    {
         exit.write(AppExit::Success);
     }
 }
@@ -116,6 +119,8 @@ fn update_counters(
     pools: Res<survivors_gameplay::weapons::ProjectilePoolStats>,
     rigs: Query<(), With<survivors_presentation::models::ActorModel>>,
     models: Option<Res<survivors_presentation::models::ModelLoadReport>>,
+    books: Query<&survivors_gameplay::skills::SkillBook>,
+    particles: Res<survivors_presentation::particles::ParticleStats>,
     mut control: ResMut<CaptureControl>,
 ) {
     control.frame_active = *state.get() == GameState::Playing;
@@ -136,5 +141,9 @@ fn update_counters(
                 .filter(|state| **state == survivors_presentation::models::ModelLoadState::Ready)
                 .count()
         }),
+        learned_skills: books.iter().map(|book| book.slots().len()).sum(),
+        particles: particles.active,
+        particle_peak: particles.peak,
+        dropped_particle_bursts: particles.dropped_bursts,
     };
 }

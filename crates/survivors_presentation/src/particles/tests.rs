@@ -96,6 +96,31 @@ fn stopped_clock_freezes_particles_and_elapsed_time_expires_them() {
 }
 
 #[test]
+fn quality_drops_low_priority_and_scales_admitted_counts() {
+    let mut field = ParticleField::default();
+    let mut settings = ParticleSettings {
+        quality: EffectQuality::Low,
+        ..default()
+    };
+    let cosmetic =
+        ParticleBurst::at(Vec3::ZERO, presets::pickup()).with_priority(EffectPriority::Ambient);
+    assert_eq!(field.emit(&cosmetic, &settings, 64), 0);
+    let combat = ParticleBurst::at(Vec3::ZERO, presets::impact(false));
+    let scaled = usize::from(settings.quality.scale_count(combat.style.count));
+    assert_eq!(field.emit(&combat, &settings, 64), scaled);
+    settings.quality = EffectQuality::High;
+    field.clear();
+    assert_eq!(
+        field.emit(
+            &cosmetic.with_priority(EffectPriority::Cosmetic),
+            &settings,
+            64
+        ),
+        usize::from(presets::pickup().count)
+    );
+}
+
+#[test]
 fn requests_are_consumed_once_and_do_not_allocate_per_particle_assets_or_entities() {
     let mut app = app();
     app.world_mut()

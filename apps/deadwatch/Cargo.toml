@@ -10,8 +10,8 @@ hot-reload = ["survivors_core/hot-reload"]
 render-timing = ["survivors_tools/render-timing"]
 
 [dependencies]
-survivors_gameplay = { workspace = true, features = ["weapons", "pickups", "targeting", "attacks", "metagame", "quests", "abilities", "builds", "loadouts", "session"] }
-survivors_presentation = { workspace = true, features = ["models", "feedback", "audio", "ui", "interpolation", "ability-fx", "particles"] }
+survivors_gameplay = { workspace = true, features = ["weapons", "pickups", "targeting", "attacks", "metagame", "quests", "abilities", "skills", "builds", "loadouts", "session"] }
+survivors_presentation = { workspace = true, features = ["models", "feedback", "audio", "ui", "interpolation", "ability-fx", "particles", "skill-fx"] }
 survivors_tools = { workspace = true, features = ["diagnostics", "content"] }
 bevy = { workspace = true, features = ["3d", "ui", "bevy_audio"] }
 serde.workspace = true

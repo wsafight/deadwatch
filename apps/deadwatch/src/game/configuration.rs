@@ -2,7 +2,7 @@ use std::path::Path;
 
 use bevy::asset::AssetLoadFailedEvent;
 use bevy::prelude::*;
-use survivors_core::{ConfigData, RonConfig, RonConfigPlugin, parse_config};
+use survivors_core::{ConfigData, ConfigStore, RonConfig, RonConfigPlugin, parse_config};
 
 use super::framework::FrameworkConfig;
 use super::{GameplayConfig, Player, WeaponCatalog};
@@ -112,16 +112,13 @@ fn update_gameplay_config(
     let Some(RonConfig(candidate)) = assets.get(&handles.gameplay) else {
         return;
     };
-    let mut live = active.clone();
-    live.apply_live_values(candidate);
-    if live.validate().is_ok() && *active != live {
-        *active = live;
-        info!("gameplay.ron: live values applied; existing enemies retain their spawn stats");
-    }
-    pending.gameplay = (*active != *candidate).then(|| candidate.clone());
-    if pending.gameplay.is_some() {
-        info!("gameplay.ron: structural changes queued for next run");
-    }
+    queue_snapshot(
+        &mut *active,
+        &mut pending.gameplay,
+        candidate,
+        "gameplay.ron",
+        |live, next| live.apply_live_values(next),
+    );
 }
 
 fn update_weapon_config(
@@ -145,20 +142,18 @@ fn update_weapon_config(
     let Some(RonConfig(candidate)) = assets.get(&handles.weapons) else {
         return;
     };
-    let mut live = active.clone();
-    live.apply_live_values(candidate);
-    if live.validate().is_ok() && *active != live {
-        *active = live;
-        info!("weapons.ron: live values applied; existing projectiles retain their spawn stats");
-    }
-    pending.weapons = (*active != *candidate).then(|| candidate.clone());
-    if pending.weapons.is_some() {
-        info!("weapons.ron: structural changes queued for next run");
-    }
+    queue_snapshot(
+        &mut *active,
+        &mut pending.weapons,
+        candidate,
+        "weapons.ron",
+        |live, next| live.apply_live_values(next),
+    );
 }
 
 fn update_framework_config(
     session: Option<Res<super::replay::ReplaySession>>,
+    benchmark: Option<Res<crate::diagnostics::Benchmark>>,
     handles: Res<ConfigHandles>,
     assets: Res<Assets<RonConfig<FrameworkConfig>>>,
     mut events: MessageReader<AssetEvent<RonConfig<FrameworkConfig>>>,
@@ -170,11 +165,19 @@ fn update_framework_config(
             || event.is_added(handles.framework.id())
             || event.is_modified(handles.framework.id())
     });
-    if !changed || session.is_some_and(|s| s.replay.is_some()) {
+    if !changed
+        || session.is_some_and(|s| s.replay.is_some())
+        || benchmark.is_some_and(|b| b.0.is_some())
+    {
         return;
     }
     if let Some(RonConfig(candidate)) = assets.get(&handles.framework) {
-        pending.framework = (*active != *candidate).then(|| candidate.clone());
+        let mut store = ConfigStore::from_parts(active.clone(), None);
+        if store.stage(candidate.clone()).ok() == Some(true) {
+            pending.framework = store.into_pending();
+        } else {
+            pending.framework = None;
+        }
     }
 }
 
@@ -193,36 +196,73 @@ pub(crate) fn apply_pending_config(
     if pending.gameplay.is_none() && pending.weapons.is_none() && pending.framework.is_none() {
         return;
     }
-    let changes_framework = pending.framework.is_some();
+    let mut gameplay_store = ConfigStore::from_parts(gameplay.clone(), pending.gameplay.take());
+    let mut weapons_store = ConfigStore::from_parts(weapons.clone(), pending.weapons.take());
+    let mut framework_store = ConfigStore::from_parts(framework.clone(), pending.framework.take());
+    let changes_framework = framework_store.pending().is_some();
     let candidate = super::authoring::Content {
-        gameplay: pending.gameplay.take().unwrap_or_else(|| gameplay.clone()),
-        weapons: pending.weapons.take().unwrap_or_else(|| weapons.clone()),
-        framework: pending
-            .framework
-            .take()
-            .unwrap_or_else(|| framework.clone()),
+        gameplay: gameplay_store.proposed().clone(),
+        weapons: weapons_store.proposed().clone(),
+        framework: framework_store.proposed().clone(),
     };
     let valid = candidate.validate().and_then(|()| {
-        if changes_framework {
+        if !changes_framework {
+            return Ok(());
+        }
+        if candidate.framework.migration.is_empty() {
             profile
                 .data()
                 .progress
                 .validate_catalog(&candidate.framework.metagame)
         } else {
-            Ok(())
+            profile.transact(|data| {
+                data.progress.remap_ids(&candidate.framework.migration)?;
+                data.quests.remap_ids(&candidate.framework.migration)?;
+                data.progress
+                    .validate_catalog(&candidate.framework.metagame)
+            })
         }
     });
     match valid {
         Ok(()) => {
-            *gameplay = candidate.gameplay;
-            *weapons = candidate.weapons;
-            *framework = candidate.framework;
+            gameplay_store.commit();
+            weapons_store.commit();
+            framework_store.commit();
+            *gameplay = gameplay_store.into_current();
+            *weapons = weapons_store.into_current();
+            *framework = framework_store.into_current();
             info!("Pending configuration bundle applied to new run");
         }
         Err(error) => {
             warn!("Pending configuration bundle rejected: {error}");
             profile.report(error);
         }
+    }
+}
+
+fn queue_snapshot<T: ConfigData + Clone + PartialEq>(
+    active: &mut T,
+    pending: &mut Option<T>,
+    candidate: &T,
+    label: &str,
+    merge: impl FnOnce(&mut T, &T),
+) {
+    let mut store = ConfigStore::from_parts(active.clone(), None);
+    let _ = store.transact(|live| {
+        merge(live, candidate);
+        Ok(())
+    });
+    if store.current() != &*active {
+        *active = store.current().clone();
+        info!("{label}: live values applied; existing entities retain their spawn stats");
+    }
+    match store.stage(candidate.clone()) {
+        Ok(true) => {
+            *pending = store.into_pending();
+            info!("{label}: structural changes queued for next run");
+        }
+        Ok(false) => *pending = None,
+        Err(_) => {}
     }
 }
 

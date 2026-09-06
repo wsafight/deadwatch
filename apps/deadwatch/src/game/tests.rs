@@ -48,6 +48,26 @@ fn startup_and_pause_keep_an_idle_player_alive() {
     app.update();
     assert!(app.world().resource::<RunStats>().elapsed > elapsed);
 }
+
+#[test]
+fn skill_benchmark_starts_with_maximum_ranks_without_touching_profile() {
+    let mut app = app();
+    app.insert_resource(crate::diagnostics::Benchmark::parse("skills-low").unwrap());
+    for _ in 0..10 {
+        app.update();
+    }
+    let build = app.world().resource::<PlayerBuild>();
+    for skill in &build.skills.skills {
+        assert_eq!(build.rank(skill.id.as_str()), skill.levels.len() as u32);
+    }
+    let book = app
+        .world_mut()
+        .query_filtered::<&survivors_gameplay::skills::SkillBook, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    assert_eq!(book.slots().len(), 4);
+    assert_eq!(app.world().resource::<profile::Profile>().saves(), 0);
+}
 #[test]
 fn boss_absence_alone_is_not_a_victory() {
     let mut app = App::new();
@@ -285,4 +305,65 @@ fn muzzle_feedback_requires_a_target_and_an_accepted_volley() {
             .next()
             .is_some()
     );
+}
+
+#[test]
+fn skill_clocks_pause_and_new_runs_clear_skills_and_shield() {
+    use survivors_gameplay::{
+        session::{SessionCommand, SessionRequest},
+        skills::{Barrier, SkillBook},
+    };
+    let mut app = app();
+    for _ in 0..4 {
+        app.update();
+    }
+    for id in ["lightning", "ward"] {
+        app.world_mut()
+            .resource_mut::<PlayerBuild>()
+            .upgrade(id)
+            .unwrap();
+    }
+    app.update();
+    let player = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    assert_eq!(
+        app.world().get::<SkillBook>(player).unwrap().slots().len(),
+        2
+    );
+    app.world_mut()
+        .write_message(SessionRequest(SessionCommand::Pause));
+    app.update();
+    let cooldown = app.world().get::<SkillBook>(player).unwrap().slots()[1].remaining();
+    for _ in 0..20 {
+        app.update();
+    }
+    assert_eq!(
+        app.world().get::<SkillBook>(player).unwrap().slots()[1].remaining(),
+        cooldown
+    );
+    app.world_mut()
+        .write_message(SessionRequest(SessionCommand::ReturnToMenu));
+    app.update();
+    assert!(app.world().get_entity(player).is_err());
+    app.world_mut()
+        .write_message(profile::slots::ProfileSlotRequest::Start);
+    for _ in 0..3 {
+        app.update();
+    }
+    let player = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    assert!(
+        app.world()
+            .get::<SkillBook>(player)
+            .unwrap()
+            .slots()
+            .is_empty()
+    );
+    assert_eq!(app.world().get::<Barrier>(player).unwrap().current(), 0.0);
 }

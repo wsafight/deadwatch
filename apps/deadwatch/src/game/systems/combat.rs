@@ -249,9 +249,10 @@ pub fn record_damage_stats(
 ) {
     for damage in damage_messages.read() {
         match damage.source {
-            DamageSource::Weapon { .. } | DamageSource::Burning | DamageSource::Ability => {
-                stats.damage_dealt += damage.amount
-            }
+            DamageSource::Weapon { .. }
+            | DamageSource::Burning
+            | DamageSource::Ability
+            | DamageSource::Skill { .. } => stats.damage_dealt += damage.amount,
             DamageSource::EnemyContact => stats.damage_taken += damage.amount,
         }
     }

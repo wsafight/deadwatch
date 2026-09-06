@@ -7,6 +7,8 @@ pub mod abilities;
 pub mod attacks;
 #[cfg(feature = "builds")]
 pub mod builds;
+#[cfg(feature = "combat")]
+pub mod combat;
 #[cfg(feature = "content")]
 pub mod content;
 #[cfg(feature = "loadouts")]
@@ -19,6 +21,8 @@ pub mod pickups;
 pub mod quests;
 #[cfg(feature = "session")]
 pub mod session;
+#[cfg(feature = "skills")]
+pub mod skills;
 #[cfg(feature = "targeting")]
 pub mod targeting;
 #[cfg(feature = "weapons")]

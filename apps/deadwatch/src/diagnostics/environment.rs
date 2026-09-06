@@ -31,11 +31,20 @@ pub(super) fn update(
         return;
     }
     let mut environment = report.environment().clone();
+    if let Some(workload) = benchmark.0
+        && let Err(error) = workload.verify_resolution(resolution)
+    {
+        report.error = Some(error.into());
+    }
     environment.resolution = resolution;
     environment.fixed_hz = fixed_hz;
     environment.workload = benchmark.0.map_or_else(
         || "interactive".into(),
-        |count| format!("survivors-v1-{count}"),
+        |workload| {
+            workload
+                .identity("deadwatch-v2")
+                .expect("validated workload")
+        },
     );
     if let Some(adapter) = adapter {
         environment.gpu = adapter.name.clone();

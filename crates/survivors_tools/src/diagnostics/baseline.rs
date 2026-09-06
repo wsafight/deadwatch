@@ -8,6 +8,8 @@ pub struct ComparisonSettings {
     pub minimum_samples: usize,
     pub minimum_windows: usize,
     pub minimum_enemies: usize,
+    #[serde(default)]
+    pub minimum_activity: super::workload::ActivityFloor,
     pub maximum_increase: f64,
 }
 impl Default for ComparisonSettings {
@@ -16,6 +18,7 @@ impl Default for ComparisonSettings {
             minimum_samples: 120,
             minimum_windows: 5,
             minimum_enemies: 0,
+            minimum_activity: Default::default(),
             maximum_increase: 0.1,
         }
     }
@@ -96,6 +99,7 @@ fn qualify(
     let mut worst = [Percentiles::default(); 2];
     for row in &capture.rows {
         if row.counters.enemies < settings.minimum_enemies
+            || !settings.minimum_activity.satisfied(row.counters)
             || row.frames.samples < settings.minimum_samples
             || row.simulation.samples < settings.minimum_samples
         {
@@ -165,6 +169,20 @@ mod tests {
         let mut candidate = fixture();
         let settings = ComparisonSettings::default();
         assert!(compare(&baseline, &candidate, &settings).unwrap().passed);
+        assert!(
+            compare(
+                &baseline,
+                &candidate,
+                &ComparisonSettings {
+                    minimum_activity: super::super::workload::ActivityFloor {
+                        particles: 1,
+                        ..Default::default()
+                    },
+                    ..settings.clone()
+                }
+            )
+            .is_err()
+        );
         candidate.rows[0].frames.p99 = 20.0;
         candidate.rows[0].frames.maximum = 20.0;
         assert!(!compare(&baseline, &candidate, &settings).unwrap().passed);

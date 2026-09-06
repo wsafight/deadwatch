@@ -65,7 +65,7 @@ is crash recovery, not tamper-proof accounting. Mid-run resume is not implemente
 ## Configuration And Migration
 
 `apps/deadwatch/assets/config/framework.ron` defines the existing three loadouts,
-six permanent upgrade tracks, reward conversion, ten passive upgrades and five
+six permanent upgrade tracks, reward conversion, ten passive upgrades and six
 cross-run quests. Independent
 fallback data remains under `src/game/defaults`. These are host content, not
 hard-coded defaults inside gameplay. Schema versions currently accept version 1.
@@ -102,7 +102,7 @@ captures with different fingerprints cannot be treated as identical workloads.
 - [x] Workspace regression suite: 111 tests passed, including old-save migration,
   reward replay protection, disk reload, ability clocks, static-model switching and camp tabs.
 - [x] Formatting and dependency/UI boundaries; Rust source files remain below 500 lines.
-- [ ] Execute the independent host.
+- [x] Execute the independent host.
 - [ ] Exercise upgrades, pause/profile changes, restart, save failures and replay.
 
 App map/enemy/Boss logic, elemental synergy,

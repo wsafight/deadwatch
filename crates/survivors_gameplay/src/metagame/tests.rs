@@ -199,3 +199,46 @@ fn overflowing_rewards_leave_progress_and_receipt_unchanged() {
     assert!(progress.settle(&catalog, run, &outcome).is_err());
     assert_eq!(progress, before);
 }
+
+#[test]
+fn grants_and_explicit_id_migration_keep_owned_progress() {
+    let mut catalog = catalog();
+    catalog.loadouts.push(LoadoutDefinition {
+        id: id("hero"),
+        name: "Hero".into(),
+        requirement: Requirement::Counter {
+            id: id("wins"),
+            at_least: 99,
+        },
+        effects: vec![],
+    });
+    catalog.validate().unwrap();
+    let mut progress = MetaProgress::new(id("starter"));
+    assert!(!progress.unlocked(&catalog, "hero"));
+    progress.grant(id("hero")).unwrap();
+    progress
+        .apply(&catalog, &MetaRequest::Select(id("hero")))
+        .unwrap();
+    let run = progress.reserve_run().unwrap();
+    progress
+        .settle(
+            &catalog,
+            run,
+            &RunOutcome {
+                won: false,
+                metrics: [(id("kills"), 20)].into(),
+            },
+        )
+        .unwrap();
+    progress
+        .apply(&catalog, &MetaRequest::Purchase(id("upgrade")))
+        .unwrap();
+    progress
+        .remap_ids(&crate::content::ContentMigration {
+            aliases: [(id("upgrade"), id("might"))].into(),
+        })
+        .unwrap();
+    assert_eq!(progress.rank("might"), 1);
+    assert_eq!(progress.rank("upgrade"), 0);
+    assert_eq!(progress.selected().as_str(), "hero");
+}

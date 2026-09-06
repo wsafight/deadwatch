@@ -37,6 +37,8 @@ pub fn ensure_run_exists(
         ResMut<Messages<survivors_gameplay::abilities::AbilityHealing>>,
         ResMut<Messages<survivors_gameplay::WeaponFired>>,
         ResMut<Messages<survivors_gameplay::ActorDefeated>>,
+        ResMut<Messages<survivors_gameplay::skills::SkillFeedback>>,
+        ResMut<Messages<survivors_gameplay::skills::SkillCastHit>>,
     ),
     profile: (
         Res<super::super::profile::Profile>,
@@ -48,6 +50,7 @@ pub fn ensure_run_exists(
         return;
     }
     let benchmark_profile = super::super::profile::ProfileData::for_catalog(&framework.metagame);
+    let maximum_skills = profile.2.0.is_some_and(|workload| workload.maximum_skills);
     let profile = if profile.2.0.is_some() {
         &benchmark_profile
     } else {
@@ -70,6 +73,8 @@ pub fn ensure_run_exists(
         mut ability_healing,
         mut fired,
         mut defeated,
+        mut skill_feedback,
+        mut skill_hits,
     ) = messages;
     damage.clear();
     applied.clear();
@@ -80,6 +85,8 @@ pub fn ensure_run_exists(
     ability_healing.clear();
     fired.clear();
     defeated.clear();
+    skill_feedback.clear();
+    skill_hits.clear();
     stats.reset(run_rng.seed(), &config.progression);
     *spawn_clock = SpawnClock {
         cooldown: config.spawning.initial_delay,
@@ -97,6 +104,15 @@ pub fn ensure_run_exists(
                 .expect("valid default loadout")
         });
     *build = PlayerBuild::new(&framework, &snapshot.effects).expect("validated run modifiers");
+    if maximum_skills {
+        for skill in &framework.skills.skills {
+            for _ in build.rank(skill.id.as_str())..skill.levels.len() as u32 {
+                build
+                    .upgrade(skill.id.as_str())
+                    .expect("validated skill upgrades");
+            }
+        }
+    }
     *pending_level_ups = PendingLevelUps::default();
     upgrade_choices.clear().expect("upgrade revision available");
 

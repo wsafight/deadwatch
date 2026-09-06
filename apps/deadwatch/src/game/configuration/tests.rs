@@ -183,3 +183,53 @@ fn incompatible_framework_rejects_the_entire_pending_bundle() {
         "survivor"
     );
 }
+
+#[test]
+fn framework_id_migration_rewrites_owned_progress_before_catalog_checks() {
+    let mut framework = FrameworkConfig::default();
+    framework
+        .migration
+        .aliases
+        .insert("health".parse().unwrap(), "vitality".parse().unwrap());
+    framework.metagame.upgrades[0].id = "vitality".parse().unwrap();
+    framework.validate().unwrap();
+    let mut profile =
+        super::super::profile::Profile::memory(super::super::profile::ProfileData::default());
+    profile
+        .transact(|data| {
+            data.progress.grant_credits(25)?;
+            data.progress.apply(
+                &FrameworkConfig::default().metagame,
+                &survivors_gameplay::metagame::MetaRequest::Purchase("health".parse().unwrap()),
+            )
+        })
+        .unwrap();
+    let mut app = App::new();
+    app.insert_resource(GameplayConfig::default())
+        .init_resource::<WeaponCatalog>()
+        .init_resource::<FrameworkConfig>()
+        .insert_resource(profile)
+        .insert_resource(PendingConfig {
+            framework: Some(framework),
+            ..default()
+        })
+        .add_systems(Update, apply_pending_config);
+    app.update();
+    let progress = &app
+        .world()
+        .resource::<super::super::profile::Profile>()
+        .data()
+        .progress;
+    assert_eq!(progress.rank("vitality"), 1);
+    assert_eq!(progress.rank("health"), 0);
+    assert_eq!(
+        app.world()
+            .resource::<FrameworkConfig>()
+            .metagame
+            .upgrade("vitality")
+            .unwrap()
+            .id
+            .as_str(),
+        "vitality"
+    );
+}

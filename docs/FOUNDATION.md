@@ -2,7 +2,7 @@
 
 Scope: strengthen the existing four-layer foundation without adding runtime
 capability management or moving game-specific progression/Boss policy into core.
-All implementation below is subject to deferred runtime acceptance.
+Functional checks and hardware performance acceptance are tracked separately.
 
 ## P0: Reliable Integration
 
@@ -42,14 +42,58 @@ All implementation below is subject to deferred runtime acceptance.
 
 - [x] Workspace all-target/all-feature compilation and Clippy during implementation.
 - [x] Headless starter compilation.
-- [x] All 18 isolated upper-layer feature combinations and API docs compile.
+- [x] Isolated upper-layer feature combinations and API documentation compile.
 - [x] Headless/flat/angled starters, existing independent hosts and minimal core compile.
 - [x] Final default workspace build, all-feature Clippy, docs, formatting and
-  dependency/source-boundary checks pass; largest Rust source is 471 lines.
-- [ ] Execute regression tests, exercise starter/game pause/restart/asset failures,
-  and inspect rendering/audio on target platforms.
+  dependency/source-boundary checks pass; CI enforces Rust sources below 500 lines.
+- [x] Execute workspace regressions, including game pause/restart and skill/shield lifecycle.
+- [ ] Complete cross-platform rendering/audio and asset-failure acceptance.
 - [ ] Record comparable release baselines and approve actual performance gains.
 
-The final two items require lifting the existing instruction to defer execution.
 CPU/GPU bottlenecks, model hierarchy pooling and more aggressive crowd optimization
 remain measurement-driven follow-ups, not claimed results of this work.
+
+## Current Reuse Sequence
+
+- [x] P0: Generic authorized damage, barrier/status ordering and attributed results.
+- [x] P0: Opt-in skill scheduling over a host-supplied spatial index and state gates.
+- [x] P0: Reproducible workload descriptors, fixed physical benchmark resolution,
+  maximum-skill presets, particle counters and observed-activity performance gates.
+- [ ] P0 acceptance: Matched Release captures at 300/600/1000 enemies, repeated
+  normal/maximum-skill runs and approved hardware-specific limits.
+- [x] P1: Composable instant hostile attacks: Single/Area/TargetArea/Chain targeting,
+  independent damage/status payloads and visual presets, bounded reusable selection.
+- [x] P1: Reusable configuration transactions and explicit content-ID migration.
+- [x] P1: Effect priority/quality policy that drops low-priority bursts and scales
+  counts. Not a measured frame-time improvement.
+- [x] P2: Multi-stage quests and generalized rewards/content unlocks.
+- [x] Independent host exercises skill casting and the combat resolver without Deadwatch.
+- [x] P2: Extend independent host coverage as the remaining mechanisms land.
+
+### Current Verification
+
+The configuration/quest/quality pass completed 176 workspace tests. All-feature
+Clippy, formatting and source-size checks passed. The independent framework host
+compiled and executed multi-stage quest claims, loadout grants and ID remapping.
+
+A native Metal Debug `skills-low` run completed 90 simulated seconds with 84
+capture rows, no capture error, actual 1280x720 physical resolution, four learned
+skills, up to 300 sampled enemies and 768 active particles. The first smoke run
+exposed Retina minimum-size clamping; the window constraint and resolution check
+were corrected before repeating the run. This verifies integration and capture,
+not Release performance, sustained maximum occupancy or a measured speedup.
+
+The P1 skill pass keeps shipped configs and account saves unchanged. The app now
+uses explicit damage/status intents and catalog-index ordering, so visual changes
+cannot change damage type or reorder critical rolls. The independent host uses
+its own RON compositions and status keys. Arbitrary status catalogs, persistent
+hazards, healing and recursive on-hit triggers remain future capabilities, not
+part of the instant attack composition delivered here.
+
+Configuration transactions live in core `ConfigStore`. Deadwatch stages pending
+files through it and commits the three-file bundle only after extra catalog and
+optional ID-migration checks. `ContentMigration` is one-hop and fails on
+collisions. Existing single-stage quests remain readable; `campaign` is an added
+two-stage quest. Presentation quality defaults to High. Map, enemy roster, Boss
+policy, elemental synergy, collision orchestration and replay orchestration still
+live in the app.

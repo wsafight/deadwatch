@@ -12,7 +12,8 @@ use survivors_gameplay::{
 use survivors_presentation::{
     logical_to_world,
     particles::{
-        ParticleBurst, ParticlePlugin, ParticleRequest, ParticleSet, ParticleSettings, presets,
+        EffectPriority, ParticleBurst, ParticlePlugin, ParticleRequest, ParticleSet,
+        ParticleSettings, presets,
     },
 };
 
@@ -53,21 +54,35 @@ fn combat(
 ) {
     if *state.get() != GameState::Menu {
         for death in deaths.read().take(32) {
-            requests.write(ParticleRequest::Burst(ParticleBurst::at(
-                logical_to_world(death.position, 20.0),
-                presets::defeat(death.importance),
-            )));
+            requests.write(ParticleRequest::Burst(
+                ParticleBurst::at(
+                    logical_to_world(death.position, 20.0),
+                    presets::defeat(death.importance),
+                )
+                .with_priority(if death.importance > 0 {
+                    EffectPriority::Critical
+                } else {
+                    EffectPriority::Combat
+                }),
+            ));
         }
         for hit in hits.read().take(48) {
             if hit.amount.is_finite() && hit.amount > 0.0 {
-                requests.write(ParticleRequest::Burst(ParticleBurst::at(
-                    logical_to_world(hit.position, 24.0),
-                    if hit.player {
-                        presets::hurt()
+                requests.write(ParticleRequest::Burst(
+                    ParticleBurst::at(
+                        logical_to_world(hit.position, 24.0),
+                        if hit.player {
+                            presets::hurt()
+                        } else {
+                            presets::impact(hit.critical)
+                        },
+                    )
+                    .with_priority(if hit.player || hit.critical {
+                        EffectPriority::Critical
                     } else {
-                        presets::impact(hit.critical)
-                    },
-                )));
+                        EffectPriority::Combat
+                    }),
+                ));
             }
         }
     }
@@ -86,6 +101,7 @@ fn shots(
                 position: logical_to_world(shot.position + shot.direction * 18.0, 20.0),
                 direction: logical_to_world(shot.direction, 0.0),
                 style: presets::muzzle(),
+                priority: EffectPriority::Ambient,
             }));
         }
     }
@@ -135,14 +151,17 @@ fn pickups(
         && let Ok(player) = players.single()
     {
         *cooldown = 0.08;
-        requests.write(ParticleRequest::Burst(ParticleBurst::at(
-            logical_to_world(player.0, 12.0),
-            if healed {
-                presets::healing()
-            } else {
-                presets::pickup()
-            },
-        )));
+        requests.write(ParticleRequest::Burst(
+            ParticleBurst::at(
+                logical_to_world(player.0, 12.0),
+                if healed {
+                    presets::healing()
+                } else {
+                    presets::pickup()
+                },
+            )
+            .with_priority(EffectPriority::Ambient),
+        ));
     }
 }
 

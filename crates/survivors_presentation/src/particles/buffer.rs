@@ -85,7 +85,7 @@ impl ParticleField {
         {
             return 0;
         }
-        let count = usize::from(burst.style.count)
+        let count = usize::from(settings.scaled_count(burst.style.count, burst.priority))
             .min(budget)
             .min(settings.max_active.saturating_sub(self.len()));
         let style = burst.style;

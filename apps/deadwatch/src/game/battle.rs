@@ -1,8 +1,9 @@
 use super::*;
 use bevy::prelude::*;
-use survivors_core::{
-    Allegiance, DamageKind, DamagePacket, Defense, EffectSpec, Effects, StackPolicy,
-};
+use survivors_core::{Allegiance, Defense};
+use survivors_gameplay::combat::{HitSource, HitTarget, resolve_hit};
+use survivors_gameplay::skills::{Barrier, SkillFeedback, SkillKind};
+mod rules;
 
 pub const FRIEND: Allegiance = Allegiance {
     team: 1,
@@ -19,12 +20,7 @@ pub enum Status {
     Chilled,
 }
 
-#[derive(Component, Default)]
-pub struct Combatant {
-    pub defense: Defense,
-    pub effects: Effects<Status>,
-    pub impulse: Vec2,
-}
+pub type Combatant = survivors_gameplay::combat::Combatant<Status>;
 
 pub use survivors_gameplay::HitFeedback;
 
@@ -106,12 +102,15 @@ pub fn resolve_damage(
     mut damage: MessageReader<DamageMessage>,
     mut applied: MessageWriter<DamageApplied>,
     mut feedback: MessageWriter<HitFeedback>,
+    mut skill_feedback: MessageWriter<SkillFeedback>,
     mut actors: Query<(
+        Entity,
         &mut Health,
         &mut Combatant,
         &Allegiance,
         &WorldPosition,
         &super::identity::SimId,
+        Option<&mut Barrier>,
     )>,
     players: Query<&WorldPosition, With<Player>>,
     mut rng: ResMut<RunRng>,
@@ -124,7 +123,7 @@ pub fn resolve_damage(
     ordered.clear();
     ordered.extend(damage.read().map(|hit| {
         (
-            actors.get(hit.target).map_or(u64::MAX, |actor| actor.4.0),
+            actors.get(hit.target).map_or(u64::MAX, |actor| actor.5.0),
             *hit,
         )
     }));
@@ -134,7 +133,8 @@ pub fn resolve_damage(
             .then(a.amount.total_cmp(&b.amount))
     });
     for (_, hit) in ordered.drain(..) {
-        let Ok((mut health, mut actor, allegiance, position, _)) = actors.get_mut(hit.target)
+        let Ok((entity, mut health, mut actor, allegiance, position, _, barrier)) =
+            actors.get_mut(hit.target)
         else {
             continue;
         };
@@ -143,71 +143,52 @@ pub fn resolve_damage(
         {
             continue;
         }
-        let weapon = if let DamageSource::Weapon { index, .. } = hit.source {
-            catalog.weapons.get(index)
-        } else {
-            None
+        let impact = rules::impact(
+            &hit,
+            &actor,
+            position.0 - origin,
+            &catalog,
+            &build,
+            &arsenal,
+        );
+        let mut barrier = barrier;
+        let result = resolve_hit(
+            HitTarget {
+                entity,
+                allegiance: *allegiance,
+                health: &mut health,
+                combatant: &mut actor,
+                barrier: if player { barrier.as_deref_mut() } else { None },
+            },
+            HitSource {
+                owner: None,
+                allegiance: if player { HOSTILE } else { FRIEND },
+                tag: hit.source,
+            },
+            impact,
+            rng.range_f32(0.0, 1.0),
+        );
+        let Ok(Some(outcome)) = result else {
+            continue;
         };
-        let fire = hit.source == DamageSource::Burning || weapon.is_some_and(|w| w.id == "nova");
-        let outcome = DamagePacket {
-            amount: hit.amount
-                * if fire
-                    && actor.effects.get(Status::Chilled).is_some()
-                    && super::evolution::elemental_synergy(&arsenal, &catalog)
-                {
-                    1.25
-                } else {
-                    1.0
-                },
-            kind: if fire {
-                DamageKind::Fire
-            } else {
-                DamageKind::Physical
-            },
-            critical_chance: if player || hit.source == DamageSource::Burning {
-                0.0
-            } else {
-                0.1 + (build.rank("power") as f32 * 0.01).min(0.3)
-            },
-            critical_multiplier: 1.75,
+        if outcome.absorbed > 0.0 {
+            skill_feedback.write(SkillFeedback {
+                actor: entity,
+                kind: SkillKind::Barrier,
+                from: position.0,
+                to: position.0,
+                radius: 32.0,
+            });
         }
-        .resolve(actor.defense, rng.range_f32(0.0, 1.0));
-        let amount = health.damage(outcome.amount);
+        let amount = outcome.amount;
         if amount <= 0.0 {
             continue;
-        }
-        if let Some(weapon) = weapon {
-            let status = match weapon.id.as_str() {
-                "nova" => Some(Status::Burning),
-                "blades" => Some(Status::Chilled),
-                _ => None,
-            };
-            if let Some(kind) = status {
-                actor
-                    .effects
-                    .apply(EffectSpec {
-                        kind,
-                        duration: 2.0,
-                        period: (kind == Status::Burning).then_some(0.5),
-                        maximum_stacks: 3,
-                        policy: if kind == Status::Burning {
-                            StackPolicy::Stack
-                        } else {
-                            StackPolicy::Refresh
-                        },
-                    })
-                    .unwrap();
-            }
-        }
-        if !player && hit.source != DamageSource::Burning {
-            actor.impulse = ((position.0 - origin).normalize_or_zero() * 110.0 + actor.impulse)
-                .clamp_length_max(220.0);
         }
         applied.write(DamageApplied {
             target: hit.target,
             amount,
             source: hit.source,
-            fatal: health.current <= 0.0,
+            fatal: outcome.fatal,
         });
         feedback.write(HitFeedback {
             position: position.0,

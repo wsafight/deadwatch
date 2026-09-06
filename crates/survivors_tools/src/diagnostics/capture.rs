@@ -108,6 +108,14 @@ pub struct CaptureCounters {
     pub pool_rejected: u64,
     pub live_rigs: usize,
     pub ready_models: usize,
+    #[serde(default)]
+    pub learned_skills: usize,
+    #[serde(default)]
+    pub particles: usize,
+    #[serde(default)]
+    pub particle_peak: usize,
+    #[serde(default)]
+    pub dropped_particle_bursts: u64,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -172,7 +180,7 @@ impl CaptureFile {
     }
     pub(super) fn csv(&self) -> String {
         let mut csv = String::from(
-            "seconds,frame_mean_ms,frame_p50_ms,frame_p95_ms,frame_p99_ms,simulation_p95_ms,enemies,projectiles,build,prepare_p95_ms,move_p95_ms,index_p95_ms,attack_p95_ms,resolve_p95_ms,cleanup_p95_ms,crowd_candidates,crowd_overlaps,frame_samples,simulation_samples,simulation_p99_ms,pool_reused,pool_allocated,pool_prewarmed,pool_rejected,live_rigs,ready_models\n",
+            "seconds,frame_mean_ms,frame_p50_ms,frame_p95_ms,frame_p99_ms,simulation_p95_ms,enemies,projectiles,build,prepare_p95_ms,move_p95_ms,index_p95_ms,attack_p95_ms,resolve_p95_ms,cleanup_p95_ms,crowd_candidates,crowd_overlaps,frame_samples,simulation_samples,simulation_p99_ms,pool_reused,pool_allocated,pool_prewarmed,pool_rejected,live_rigs,ready_models,learned_skills,particles,particle_peak,dropped_particle_bursts\n",
         );
         let build = self.build.replace('"', "\"\"");
         for row in &self.rows {
@@ -196,7 +204,7 @@ impl CaptureFile {
             }
             writeln!(
                 csv,
-                ",{},{},{},{},{:.3},{},{},{},{},{},{}",
+                ",{},{},{},{},{:.3},{},{},{},{},{},{},{},{},{},{}",
                 counters.crowd_candidates,
                 counters.crowd_overlaps,
                 frame.samples,
@@ -207,7 +215,11 @@ impl CaptureFile {
                 counters.pool_prewarmed,
                 counters.pool_rejected,
                 counters.live_rigs,
-                counters.ready_models
+                counters.ready_models,
+                counters.learned_skills,
+                counters.particles,
+                counters.particle_peak,
+                counters.dropped_particle_bursts
             )
             .unwrap();
         }

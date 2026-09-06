@@ -2,7 +2,8 @@
 
 Reusable survivors-style ECS behavior above `survivors_core`. No rendering or
 application dependency. Default features are empty; shared component/message
-contracts are always available. This library currently assumes a single `Player`.
+contracts are always available. Pickup helpers assume a single `Player`; skill
+casting supports multiple actors ordered by stable simulation ID.
 
 | Feature | API | Enables |
 | --- | --- | --- |
@@ -10,15 +11,137 @@ contracts are always available. This library currently assumes a single `Player`
 | `pickups` | Pickup settings/plugin, budgets, XP consolidation, collection/release systems | Core `pool` |
 | `targeting` | `TargetQuery`, `TargetCandidate`, `select_target` | Core `combat` |
 | `attacks` | `AttackSource`, `TargetFilter`, `HitPolicy`, `HitLedger` | Core `combat` |
-| `content` | `ContentId`, `ModifierDefinition` | Serde |
+| `combat` | Generic combatants, barriers, authorized hit resolution and attribution | Core `combat`, `effects` |
+| `content` | `ContentId`, `ModifierDefinition`, `ContentMigration` | Serde |
 | `metagame` | Catalog/progress, conditions, purchase/select requests, settlement, `StoredProfile`, `ProfileSlots` | `content`, core `persistence` |
-| `quests` | Validated milestone catalog, completion state and one-time reward receipts | `metagame` |
+| `quests` | Validated milestone catalog, multi-stage claims, loadout unlocks and receipts | `metagame` |
 | `abilities` | Regeneration, lifesteal, armor parameters, timed area pulse messages | Core `combat` |
+| `skills` | Validated levels, composable targeting/payloads, persistent cooldowns, optional scheduler | `content`, `targeting`, `combat` |
 | `builds` | `BuildCatalog`, cached `BuildState`, revisioned `UpgradeOffer`, choice messages | `content`, core `stats`, `random` |
 | `loadouts` | Weapon catalog validation/live merge, `Arsenal`, evolution computation | `content`, `weapons`, core `weapons` |
-| `session` | `RunState`, menu/start/pause/resume/restart/return commands, `SessionPlugin` | Bevy state support |
+| `session` | `RunState`, menu/start/pause/resume/restart/return commands, `SessionPlugin` | Bevy state/log support |
 
 ## Abilities And Quests
+
+`skills` is an independent optional module. `SkillCatalog` defines up to 16 skills
+with 1-10 levels each; each skill retains one visual preset across levels. Effects
+include chain lightning (range, jumps and damage falloff), a frost area, targeted
+meteor area and a periodic barrier. IDs are host-owned and do not require the
+current game's upgrades. `SkillBook::synchronize` takes a rank lookup and cooldown
+multiplier; call it only when the build changes. It preserves remaining cooldowns
+when ranks change, clamps them to the new interval and removes unlearned skills.
+Invalid synchronization leaves the old book unchanged.
+
+`SkillEffect::Composed` combines `SkillTargeting`, `SkillPayload` and a visual
+`SkillKind`. The original Lightning/Frost/Meteor forms remain supported and map to
+the same targeting/payload executor, preserving their parameters, caps, status
+intents and successive chain-damage rounding. Barrier remains a separate self
+refill; it is not an offensive composition or a damage visual preset.
+
+Targeting supports `Single`, caster-centered `Area`, nearest-enemy-centered
+`TargetArea`, and nearest-neighbor `Chain`. Area caps are configurable from 1 to
+64; chain caps from 1 to 8. Radius/range measure target centers and include their
+boundary. `SkillPayload` independently specifies Physical/Fire/Pure damage and an
+optional Burning/Chilled status with duration. Defaults are physical damage, no
+status, zero duration. Damage must be positive; status requires a positive duration
+up to 10 seconds, while no status requires zero duration. Chain falloff changes
+damage, not status duration. `SkillDamage` converts into core `DamageKind`.
+
+```ron
+Composed(
+    targeting: Chain(range: 200.0, jump_range: 50.0, targets: 3, falloff: 0.75),
+    payload: (damage: 20.0, damage_kind: Fire, status: Some(Chilled), duration: 2.0),
+    visual: Lightning,
+)
+```
+
+`SkillHit.kind` and `SkillEffect::kind()` identify appearance only. Resolve hits
+using `damage_kind`, `status`, `duration` and effective `damage`; never infer fire
+or slowing from the visual. `is_offensive()` distinguishes attacks from barriers.
+Hosts retain critical chance, status strength/stacking, invulnerability and damage
+resolution policy. The current built-in presentation presets can be reused; hosts
+choose a style suitable for their targeting shape.
+
+`select_skill_targets` is available without damage or presentation. It writes
+unique, stably ordered `SkillTarget`s into fixed-capacity `SkillTargets`, including
+chain links and damage multipliers. Invalid input clears previous output. Areas
+use bounded sorted insertion, not one whole-candidate scan per selected target.
+`cast` uses stack selection scratch; `cast_with_targets` lets hot loops reuse it.
+The scheduled plugin reuses that buffer plus hit/feedback vectors. No target
+selection heap allocation, recursive casts or per-target status allocation is
+introduced. Instant patterns hit each entity once; persistent hazards/projectiles
+still use separate host scheduling and `HitLedger` policies.
+
+This is a bounded set of instant hostile attack mechanisms, not a script engine.
+Healing, summons, persistent fields, arbitrary status catalogs and hit-triggered
+recasting are not implemented by this composition. See the independent
+[skills.ron](../../checks/framework_host/skills.ron) for runnable examples with
+host-owned IDs and different damage/status/visual combinations.
+
+The host advances each `SkillSlot` in a playing-only fixed stage, queries candidates
+from its spatial index using `SkillEffect::reach`, and calls `skills::cast` with
+reusable hit/feedback vectors. It filters self, dead, invalid and nonhostile targets,
+uses stable IDs for distance ties, and visits each chain target once. Lightning is
+capped at 8 targets; areas select at most 64 nearest targets. Area radius measures
+target centers. Candidates must have unique entity IDs and consistent snapshots.
+Target acquisition ignores walls; a host requiring visibility should filter its
+candidates before casting. Damage, duration and coordinates use host simulation
+units. The library returns hits/status intent and never changes actor health.
+
+After a successful cast, `slot.trigger(true)` starts its cooldown. A missed cast
+uses `trigger(false)` for a 100 ms target retry without catch-up bursts. For the
+barrier kind, the host configures `Barrier` from `book.barrier_capacity()`, calls
+`refill()` at the slot interval and triggers the slot even when the barrier is full.
+It absorbs post-defense damage through `absorb`, passing only the remainder to
+health; refills do not stack. Hosts must reject casts and damage for dead actors.
+Keep books/barriers on run-owned entities, clear `SkillFeedback` on run changes,
+and include ranks, cooldowns and shield state in replay snapshots.
+
+Alternatively install `SkillPlugin::<HostIndex>::default()`, implementing
+`SkillSpatialIndex` on the host's index resource. Insert that resource before
+running FixedUpdate. Casters need `SkillBook`, `Health`, `WorldPosition`,
+`Allegiance` and unique `SimId`; inserting a book also inserts a default barrier.
+The plugin configures barrier capacity, handles cooldown/retry/refill and emits
+`SkillCastHit` (including owner/allegiance/catalog index) and `SkillFeedback`. It does not apply
+damage. Candidate entities need position, health, allegiance and a stable ID.
+Only ready offensive slots query the spatial provider; all scratch vectors are
+reused. Long steps cause at most one cast per slot, not catch-up bursts.
+
+`SkillSlot.catalog_index` and `SkillCastHit.skill` refer to the synchronized
+catalog, not the compact learned-slot position. Resolve them through the caster's
+per-run catalog when attributing hits; different skills can share one visual.
+Keep that catalog stable while hits are pending and clear messages before replacing
+it at a run boundary. Do not use visual presets for deterministic damage ordering.
+
+Register core's stage ordering and gate `SkillSet::Cast` or the enclosing Attack
+stage with the host's playing condition. Prepare books in Prepare, rebuild the
+index in Index, and consume hits after Cast or in Resolve. Do not also schedule
+`tick_skills` manually when using the plugin. Dead actors do not tick or cast.
+On new runs clear both message channels and replace/remove run-owned books and
+barriers; pause preserves them. See the independent framework host for composition.
+
+## Combat Resolution
+
+`combat::resolve_hit` takes `HitTarget`, `HitSource`, `CombatImpact` and a
+host-supplied random sample. It validates before mutation, rejects self/friendly
+and dead-target hits, resolves defense/critical damage, consumes the barrier,
+damages health, then applies an optional validated status and bounded impulse.
+Fully absorbed hits do not apply a status/impulse. Fatal health damage is reported
+only on the living-to-dead edge; overkill is clamped to actual HP lost.
+
+`HitResolution` retains owner and host source tag, effective health damage,
+absorbed damage, critical and fatal flags. Shield-only results remain observable;
+only forward `amount > 0` to health-damage consumers such as lifesteal/statistics.
+Keep attribution on delayed requests even if their owner has despawned. The host
+still owns invulnerability, request ordering, RNG consumption, elemental synergy,
+status periodic damage/movement rules and event emission. The resolver is a pure
+call over supplied state, not another automatically scheduled damage consumer.
+`skills::Barrier` re-exports `combat::Barrier` for source compatibility.
+
+`UpgradeOffer::roll_with_guaranteed` optionally reserves one valid candidate in
+the first slot while sampling the others uniquely. An unavailable guaranteed
+choice rejects the update without changing the existing offer or RNG. Hosts can
+use this for early skill discovery without changing all subsequent upgrade rolls.
 
 Shared feedback contracts remain rendering-independent: `HitFeedback` carries
 effective damage and a logical position, `WeaponFired` carries an accepted volley's
@@ -34,13 +157,18 @@ hostility/collision/damage pipeline, copy armor into defense and call `steal` wi
 effective weapon damage. Healing never revives dead actors. Pulse intervals have a
 0.1-second minimum and do not produce unbounded catch-up bursts.
 
-`QuestCatalog` defines at most 256 one-time milestones using metagame conditions.
-Completion derives from durable counters/ranks, not render frames. Persist
-`QuestProgress` beside `MetaProgress` and call `claim` inside one `StoredProfile`
-transaction. Wallet reward and receipt commit together; incomplete, duplicate and
-overflowing claims fail without changing either. Keep quest IDs stable across
-content updates. Removed quest receipts remain preserved. The app counts completed
-runs and kills only at settlement; these are not daily/resettable quests.
+`QuestCatalog` defines at most 256 milestones using metagame conditions, with at
+most eight stages each. A missing `stages` list keeps the original single
+`requirement`/`credits` form. Completion derives from durable counters/ranks, not
+render frames. Persist `QuestProgress` beside `MetaProgress` and call `claim`
+inside one `StoredProfile` transaction. Each claim pays one stage: credits and
+optional loadout grants land with the receipt; incomplete, duplicate and
+overflowing claims fail without changing either. `MetaProgress::grant` unlocks a
+loadout even when its counter requirement is unmet. Keep quest IDs stable across
+content updates. Removed quest receipts remain preserved. `ContentMigration`
+applies explicit one-hop aliases to owned IDs; collisions fail instead of merging.
+The app counts completed runs and kills only at settlement; these are not
+daily/resettable quests.
 
 `StoredProfile::save`, `saves` and `path` support an explicit save command and
 host-owned status UI. Disk writes continue to use atomic replacement and backups.
@@ -190,4 +318,5 @@ its older progress/receipt watermark. New behavior types still require Rust code
 cargo check -p survivors_gameplay --all-targets --no-default-features --features weapons,pickups
 ```
 
-Regression cases are present and compile checked; execution remains deferred.
+Workspace regressions and the independent framework host are executable checks.
+Performance acceptance remains separate from functional tests.

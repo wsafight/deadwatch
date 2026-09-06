@@ -94,7 +94,18 @@ cargo run --features hot-reload
 
 默认四个武器槽，开局装备手枪和一把环绕刀片。升级候选同时包含武器和被动属性：未装备武器可占用空槽解锁，已有武器提升一级；满槽不再提供新武器，满级武器不再出现。
 
-`assets/config/framework.ron` 保存角色条件与效果、局外升级价格与上限、结算奖励、任务、被动升级和属性边界。新增再生、护甲、吸血和冲击波四种被动能力；场外可升级生命、伤害、护甲、恢复、拾取范围和移速。五个跨局任务依据已结算数据完成，每项奖励仅可领取一次。候选不足三项时只展示有效项，不重复填充；选择请求带版本号，拒绝过期点击。
+另有四种五级自动技能，通过升级解锁，不占武器槽。尚未学会攻击技能时，每次升级的首个候选保证是一种可选攻击技能；之后恢复正常随机候选。技能栏显示等级、冷却和护盾剩余量，升级卡显示下一等级的实际数值。
+
+| 技能 | 战斗效果 |
+| --- | --- |
+| CHAIN LIGHTNING | 自动索敌，逐级增加到 7 个连锁目标，跳跃伤害衰减 |
+| FROST NOVA | 周身范围伤害，造成 40% 减速，升级扩大范围和持续时间 |
+| METEOR | 锁定近处敌人造成范围爆炸并叠加燃烧 |
+| WARD | 周期补满 20 至 60 点护盾，先吸收减伤后的伤害，再扣生命 |
+
+技能等级和效果定义位于 `framework.ron` 的 `skills` 段，通用技能机制通过 gameplay 的 `skills` feature 复用，视觉反馈通过 presentation 的 `skill-fx` 复用。Haste 同样缩短技能冷却；暂停不推进技能时钟，重新开始清空局内技能和护盾。技能配置下一局生效，旧配置没有 `skills` 段时保持无新增技能，现有跨局存档格式不变。
+
+`assets/config/framework.ron` 保存角色条件与效果、局外升级价格与上限、结算奖励、任务、被动升级和属性边界。新增再生、护甲、吸血和冲击波四种被动能力；场外可升级生命、伤害、护甲、恢复、拾取范围和移速。五个单阶段跨局任务依据已结算数据完成，另有一个两阶段任务；每阶段奖励仅可领取一次。候选不足三项时只展示有效项，不重复填充；选择请求带版本号，拒绝过期点击。
 
 档案 v4 自动兼容旧版货币、角色和升级，购买、领取、修改设置时自动保存，并保留备份。存档覆盖跨局进度，不包含中途战斗续玩。绿色十字是回血道具，满血时留在地上。敌人超过动画预算后使用共享静态角色网格，保留外形和纹理，不再因正常性能降级变成圆柱。
 
@@ -150,6 +161,7 @@ cargo run --features hot-reload
 - 大范围空间查询自动改为遍历已有格子，避免枚举海量空格子；非有限坐标不进入索引。候选顺序不保证稳定，精确距离仍由游戏检查。
 - 普通经验拾取 O(1)，跨多级时使用整数二分而非逐级循环，累计使用 `u64` 并限制溢出。权重掉落表和结果缓冲区复用，不在每次掉落时重建表。
 - 粒子共用一个批次实体、网格、材质和径向透明贴图；默认最多 768 个活动粒子，每帧最多新增 160 个，超预算或远距离效果直接丢弃，不积压补播。粒子随机数独立于战斗和录像。
+- 自动技能仅在冷却到期时查询现有空间索引，无目标时 100 ms 后重试；选敌和结果缓冲复用。基础库连锁最多命中 8 个不同目标，范围技能每次最多命中 64 个最近目标；选敌按稳定 ID 打破距离平局。新增技能后的高负载性能尚未单独验收。
 - F3 显示帧率、帧耗时、P95/P99、模拟耗时、实体、对象池、网格占用，以及粒子活动量、峰值和丢弃批次数；武器 HUD 以 10 Hz 刷新。
 - 伤害统一经过基础库 `DamageRequest` / `DamageApplied`，按实际扣血量统计，拒绝非有限或非正伤害及死亡目标。阵营、接触无敌和碰撞判定仍由游戏负责。普通敌人概率掉血包、精英必掉；满血不消耗血包，死亡后不能靠拾取复活。
 - 每波 30 秒，休整 5 秒，每三波一个精英。
@@ -181,8 +193,8 @@ survivors_core = { path = "../bevy-rouge/crates/survivors_core", default-feature
 
 | 库 | 可选 features | 接入说明 |
 | --- | --- | --- |
-| `survivors_gameplay` | `weapons`、`pickups`、`targeting`、`attacks`、`content`、`metagame`、`builds`、`loadouts`、`session` | [玩法库](crates/survivors_gameplay/README.md) |
-| `survivors_presentation` | `view`、`interpolation`、`sprite-view`、`models`、`ability-fx`、`particles`、`feedback`、`audio`、`ui` | [表现库](crates/survivors_presentation/README.md) |
+| `survivors_gameplay` | `weapons`、`pickups`、`targeting`、`attacks`、`content`、`metagame`、`quests`、`abilities`、`skills`、`builds`、`loadouts`、`session` | [玩法库](crates/survivors_gameplay/README.md) |
+| `survivors_presentation` | `view`、`interpolation`、`sprite-view`、`models`、`ability-fx`、`particles`、`skill-fx`、`feedback`、`audio`、`ui` | [表现库](crates/survivors_presentation/README.md) |
 | `survivors_tools` | `diagnostics`、`render-timing`、`content` | [工具库](crates/survivors_tools/README.md) |
 
 模型路径、动画名、表现时钟、声音设置和诊断计数由宿主传入。无需依赖本游戏 app；可组合的独立宿主见 [layer_host](checks/layer_host/src/main.rs)。

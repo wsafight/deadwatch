@@ -1,6 +1,11 @@
 //! Stable content identities and shared, serializable attribute effects.
 use serde::{Deserialize, Serialize};
-use std::{borrow::Borrow, fmt, str::FromStr};
+use std::{
+    borrow::Borrow,
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    str::FromStr,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -90,6 +95,64 @@ impl ModifierDefinition {
     }
 }
 
+/// Explicit one-hop aliases. Unknown IDs stay unchanged; collisions fail instead of merging.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContentMigration {
+    #[serde(default)]
+    pub aliases: BTreeMap<ContentId, ContentId>,
+}
+
+impl ContentMigration {
+    pub fn is_empty(&self) -> bool {
+        self.aliases.is_empty()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.aliases.len() > 1024 {
+            return Err("content migration exceeds 1024 aliases".into());
+        }
+        for (from, to) in &self.aliases {
+            if from == to {
+                return Err(format!("identity content alias: {from}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Applies at most one hop. `A -> B` and `B -> C` leave `A` as `B`.
+    pub fn remap(&self, id: &ContentId) -> ContentId {
+        self.aliases.get(id).cloned().unwrap_or_else(|| id.clone())
+    }
+
+    pub fn remap_map<V>(
+        &self,
+        map: BTreeMap<ContentId, V>,
+    ) -> Result<BTreeMap<ContentId, V>, String> {
+        self.validate()?;
+        let mut remapped = BTreeMap::new();
+        for (id, value) in map {
+            let next = self.remap(&id);
+            if remapped.insert(next.clone(), value).is_some() {
+                return Err(format!("content ID migration collision: {next}"));
+            }
+        }
+        Ok(remapped)
+    }
+
+    pub fn remap_set(&self, set: BTreeSet<ContentId>) -> Result<BTreeSet<ContentId>, String> {
+        self.validate()?;
+        let mut remapped = BTreeSet::new();
+        for id in set {
+            let next = self.remap(&id);
+            if !remapped.insert(next.clone()) {
+                return Err(format!("content ID migration collision: {next}"));
+            }
+        }
+        Ok(remapped)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,6 +164,38 @@ mod tests {
         assert_eq!(
             ContentId::new("actor.runner").unwrap().as_str(),
             "actor.runner"
+        );
+    }
+
+    #[test]
+    fn migration_is_one_hop_and_rejects_collisions() {
+        let migration = ContentMigration {
+            aliases: [
+                ("old".parse().unwrap(), "new".parse().unwrap()),
+                ("new".parse().unwrap(), "newer".parse().unwrap()),
+            ]
+            .into(),
+        };
+        assert_eq!(migration.remap(&"old".parse().unwrap()).as_str(), "new");
+        assert_eq!(migration.remap(&"kept".parse().unwrap()).as_str(), "kept");
+        let mut ranks = BTreeMap::new();
+        ranks.insert("old".parse().unwrap(), 2);
+        ranks.insert("other".parse().unwrap(), 1);
+        ranks.insert("also_old".parse().unwrap(), 3);
+        let colliding = ContentMigration {
+            aliases: [
+                ("old".parse().unwrap(), "new".parse().unwrap()),
+                ("also_old".parse().unwrap(), "new".parse().unwrap()),
+            ]
+            .into(),
+        };
+        assert!(colliding.remap_map(ranks).is_err());
+        assert!(
+            ContentMigration {
+                aliases: [("same".parse().unwrap(), "same".parse().unwrap())].into(),
+            }
+            .validate()
+            .is_err()
         );
     }
 }

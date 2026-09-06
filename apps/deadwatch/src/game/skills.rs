@@ -1,0 +1,62 @@
+use super::*;
+use survivors_gameplay::skills::*;
+#[cfg(test)]
+mod tests;
+
+#[allow(clippy::type_complexity)]
+pub fn configure(
+    mut commands: Commands,
+    build: Res<PlayerBuild>,
+    mut players: Query<(Entity, Option<&mut SkillBook>, Option<&mut Barrier>), With<Player>>,
+) {
+    for (entity, book, barrier) in &mut players {
+        if !build.is_changed() && book.is_some() && barrier.is_some() {
+            continue;
+        }
+        let synchronize = |book: &mut SkillBook| {
+            book.synchronize(&build.skills, |id| build.rank(id), build.stat("cooldown"))
+                .expect("validated skills")
+        };
+        let capacity = if let Some(mut book) = book {
+            synchronize(&mut book);
+            book.barrier_capacity()
+        } else {
+            let mut book = SkillBook::default();
+            synchronize(&mut book);
+            let capacity = book.barrier_capacity();
+            commands.entity(entity).insert(book);
+            capacity
+        };
+        if let Some(mut barrier) = barrier {
+            barrier.configure(capacity);
+        } else {
+            let mut barrier = Barrier::default();
+            barrier.configure(capacity);
+            commands.entity(entity).insert(barrier);
+        }
+    }
+}
+
+impl SkillSpatialIndex for EnemySpatialIndex {
+    fn candidates(&self, origin: Vec2, range: f32) -> impl Iterator<Item = Entity> {
+        self.nearby(origin, range)
+    }
+}
+
+pub fn apply_skill_hits(
+    mut casts: MessageReader<SkillCastHit>,
+    mut damage: MessageWriter<DamageMessage>,
+) {
+    for cast in casts.read() {
+        damage.write(DamageMessage {
+            target: cast.hit.target,
+            amount: cast.hit.damage,
+            source: DamageSource::Skill {
+                skill: cast.skill,
+                duration_ms: (cast.hit.duration * 1000.0).round() as u32,
+                damage_kind: cast.hit.damage_kind,
+                status: cast.hit.status,
+            },
+        });
+    }
+}

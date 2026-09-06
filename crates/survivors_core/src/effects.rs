@@ -14,6 +14,19 @@ pub struct EffectSpec<K> {
     pub policy: StackPolicy,
 }
 
+impl<K> EffectSpec<K> {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !self.duration.is_finite()
+            || self.duration <= 0.0
+            || self.maximum_stacks == 0
+            || self.period.is_some_and(|p| !p.is_finite() || p <= 0.0)
+        {
+            return Err("invalid effect definition");
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ActiveEffect<K> {
     pub kind: K,
@@ -52,13 +65,7 @@ impl<K> Default for Effects<K> {
 
 impl<K: PartialEq + Copy> Effects<K> {
     pub fn apply(&mut self, spec: EffectSpec<K>) -> Result<(), &'static str> {
-        if !spec.duration.is_finite()
-            || spec.duration <= 0.0
-            || spec.maximum_stacks == 0
-            || spec.period.is_some_and(|p| !p.is_finite() || p <= 0.0)
-        {
-            return Err("invalid effect definition");
-        }
+        spec.validate()?;
         if let Some(active) = self.entries.iter_mut().find(|e| e.kind == spec.kind) {
             active.stacks = active.stacks.min(spec.maximum_stacks);
             match spec.policy {

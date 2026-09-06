@@ -1,0 +1,21 @@
+//! Configurable automatic skills. Hosts supply spatial candidates and resolve damage/statuses.
+mod casting;
+mod catalog;
+#[cfg(test)]
+mod composition_tests;
+mod pattern;
+mod payload;
+mod runtime;
+mod selection;
+mod state;
+#[cfg(test)]
+mod tests;
+
+pub use crate::combat::Barrier;
+pub use casting::{CastOrigin, SkillFeedback, SkillHit, cast, cast_with_targets};
+pub use catalog::{SkillCatalog, SkillDefinition, SkillEffect, SkillKind, SkillLevel};
+pub use pattern::{MAX_AREA_TARGETS, MAX_CHAIN_TARGETS, SkillTargeting};
+pub use payload::{SkillDamage, SkillPayload, SkillStatus};
+pub use runtime::{SkillCastHit, SkillPlugin, SkillSet, SkillSpatialIndex, SkillWork, tick_skills};
+pub use selection::{SkillTarget, SkillTargets, select_skill_targets};
+pub use state::{SkillBook, SkillSlot};

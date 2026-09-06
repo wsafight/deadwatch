@@ -7,6 +7,8 @@ pub struct PerformanceLimits {
     pub minimum_samples: usize,
     pub minimum_windows: usize,
     pub minimum_enemies: usize,
+    #[serde(default)]
+    pub minimum_activity: super::workload::ActivityFloor,
     pub frame_p95_ms: f64,
     pub frame_p99_ms: f64,
     pub simulation_p95_ms: f64,
@@ -45,11 +47,17 @@ impl Gate {
         self.evaluated = 0;
         self.exceeded = 0;
     }
-    pub fn observe(&mut self, frames: Percentiles, simulation: Percentiles, enemies: usize) {
+    pub fn observe(
+        &mut self,
+        frames: Percentiles,
+        simulation: Percentiles,
+        counters: super::CaptureCounters,
+    ) {
         let Some(limits) = &self.limits else {
             return;
         };
-        if enemies < limits.minimum_enemies {
+        if counters.enemies < limits.minimum_enemies || !limits.minimum_activity.satisfied(counters)
+        {
             return;
         }
         let frame = limits
@@ -96,6 +104,7 @@ mod tests {
                 minimum_samples: 100,
                 minimum_windows: 2,
                 minimum_enemies: 300,
+                minimum_activity: Default::default(),
                 frame_p95_ms: 16.0,
                 frame_p99_ms: 20.0,
                 simulation_p95_ms: 8.0,
@@ -114,13 +123,30 @@ mod tests {
             p99: 5.0,
             ..frame
         };
-        gate.observe(frame, sim, 200);
-        gate.observe(Percentiles::default(), sim, 300);
+        let counts = |enemies| super::super::CaptureCounters {
+            enemies,
+            ..Default::default()
+        };
+        gate.observe(frame, sim, counts(200));
+        gate.observe(Percentiles::default(), sim, counts(300));
         assert!(gate.finish().is_err());
-        gate.observe(frame, sim, 300);
-        gate.observe(frame, sim, 300);
+        gate.observe(frame, sim, counts(300));
+        gate.observe(frame, sim, counts(300));
         assert!(gate.finish().is_ok());
-        gate.observe(Percentiles { p99: 25.0, ..frame }, sim, 300);
+        gate.reset();
+        gate.limits.as_mut().unwrap().minimum_activity.particles = 10;
+        gate.observe(frame, sim, counts(300));
+        gate.observe(frame, sim, counts(300));
+        assert!(gate.finish().is_err());
+        let loaded = super::super::CaptureCounters {
+            particles: 10,
+            ..counts(300)
+        };
+        gate.observe(frame, sim, loaded);
+        gate.observe(frame, sim, loaded);
+        assert!(gate.finish().is_ok());
+        gate.limits.as_mut().unwrap().minimum_activity.particles = 0;
+        gate.observe(Percentiles { p99: 25.0, ..frame }, sim, counts(300));
         assert!(gate.finish().is_err());
         gate.reset();
         assert!(gate.finish().is_err());

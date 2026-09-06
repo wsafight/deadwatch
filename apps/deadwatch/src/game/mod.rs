@@ -20,6 +20,7 @@ pub mod profile;
 mod random;
 pub mod replay;
 mod resources;
+mod skills;
 mod spatial;
 mod systems;
 #[cfg(test)]
@@ -59,6 +60,7 @@ impl Plugin for GamePlugin {
             survivors_gameplay::metagame::MetagamePlugin,
             survivors_gameplay::builds::BuildsPlugin,
             survivors_gameplay::abilities::AbilityPlugin,
+            survivors_gameplay::skills::SkillPlugin::<EnemySpatialIndex>::default(),
             SessionPlugin,
         ));
         let (profile, selection) =
@@ -166,6 +168,13 @@ impl Plugin for GamePlugin {
                 )
                     .run_if(simulation_running),
             )
+            .configure_sets(
+                FixedUpdate,
+                survivors_gameplay::skills::SkillSet::Cast
+                    .after(abilities::pulse_hits)
+                    .before(skills::apply_skill_hits)
+                    .run_if(in_state(GameState::Playing)),
+            )
             .add_systems(
                 FixedUpdate,
                 (
@@ -183,6 +192,7 @@ impl Plugin for GamePlugin {
                     identity::assign_ids,
                     battle::attach_combatants,
                     abilities::configure,
+                    skills::configure,
                     battle::tick_effects,
                     sync_orbiting_weapons,
                     snapshot_positions,
@@ -222,6 +232,7 @@ impl Plugin for GamePlugin {
                     automatic_fire,
                     survivors_gameplay::abilities::tick_abilities,
                     abilities::pulse_hits,
+                    skills::apply_skill_hits,
                     identity::assign_ids,
                 )
                     .chain()

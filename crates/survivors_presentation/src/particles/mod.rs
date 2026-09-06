@@ -9,7 +9,7 @@ mod tests;
 use crate::{PresentationClock, PresentationSet};
 use bevy::prelude::*;
 pub use buffer::{ParticleField, ParticleStats};
-pub use settings::{BurstStyle, ParticleSettings};
+pub use settings::{BurstStyle, EffectPriority, EffectQuality, ParticleSettings};
 
 #[derive(Message, Clone, Copy)]
 pub enum ParticleRequest {
@@ -22,6 +22,7 @@ pub struct ParticleBurst {
     pub position: Vec3,
     pub direction: Vec3,
     pub style: BurstStyle,
+    pub priority: EffectPriority,
 }
 impl ParticleBurst {
     pub fn at(position: Vec3, style: BurstStyle) -> Self {
@@ -29,7 +30,13 @@ impl ParticleBurst {
             position,
             direction: Vec3::ZERO,
             style,
+            priority: EffectPriority::Combat,
         }
+    }
+
+    pub fn with_priority(mut self, priority: EffectPriority) -> Self {
+        self.priority = priority;
+        self
     }
 }
 
@@ -89,6 +96,11 @@ fn simulate(
             ParticleRequest::Clear => field.clear(),
             ParticleRequest::Burst(burst) => {
                 // Even rejected bursts are consumed; they never become a delayed backlog.
+                let allowed = settings.scaled_count(burst.style.count, burst.priority);
+                if allowed == 0 {
+                    stats.dropped_bursts = stats.dropped_bursts.saturating_add(1);
+                    continue;
+                }
                 if bursts >= settings.max_bursts_per_frame {
                     stats.dropped_bursts = stats.dropped_bursts.saturating_add(1);
                     continue;
@@ -97,7 +109,7 @@ fn simulate(
                 let spawned = field.emit(burst, &settings, remaining);
                 remaining -= spawned;
                 stats.spawned = stats.spawned.saturating_add(spawned as u64);
-                if spawned < usize::from(burst.style.count) {
+                if spawned < usize::from(allowed) {
                     stats.dropped_bursts = stats.dropped_bursts.saturating_add(1);
                 }
             }

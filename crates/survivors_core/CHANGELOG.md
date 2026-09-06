@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1)
 
+- Add `ConfigStore<T>` for clone/validate/stage/commit configuration snapshots.
+  Invalid candidates leave the live snapshot unchanged; hosts still own disk I/O
+  and extra bundle/profile checks.
+
 - Preserve corrupt-backup read errors when the primary save is missing; hosts must
   not treat that case as a new account and silently overwrite its recovery data.
 

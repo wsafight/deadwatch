@@ -3,12 +3,49 @@ use survivors_core::{ValidationError, validate_range};
 
 pub const HARD_LIMIT: usize = 4096;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EffectPriority {
+    Cosmetic = 0,
+    Ambient = 1,
+    #[default]
+    Combat = 2,
+    Critical = 3,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EffectQuality {
+    Low,
+    Medium,
+    #[default]
+    High,
+}
+
+impl EffectQuality {
+    pub fn min_priority(self) -> EffectPriority {
+        match self {
+            Self::Low => EffectPriority::Combat,
+            Self::Medium => EffectPriority::Ambient,
+            Self::High => EffectPriority::Cosmetic,
+        }
+    }
+
+    pub fn scale_count(self, count: u16) -> u16 {
+        match self {
+            Self::High => count,
+            Self::Medium => count.div_ceil(2),
+            Self::Low => count.div_ceil(4),
+        }
+        .max(u16::from(count > 0))
+    }
+}
+
 #[derive(Resource, Clone)]
 pub struct ParticleSettings {
     pub enabled: bool,
     pub max_active: usize,
     pub max_per_frame: usize,
     pub max_bursts_per_frame: usize,
+    pub quality: EffectQuality,
     /// Host-owned view focus, in rendered world coordinates.
     pub origin: Vec3,
     pub cull_distance: f32,
@@ -20,6 +57,7 @@ impl Default for ParticleSettings {
             max_active: 768,
             max_per_frame: 160,
             max_bursts_per_frame: 64,
+            quality: EffectQuality::High,
             origin: Vec3::ZERO,
             cull_distance: 1100.0,
         }
@@ -42,6 +80,18 @@ impl ParticleSettings {
             self.cull_distance,
             0.0..=100_000.0,
         )
+    }
+
+    pub fn admits(&self, priority: EffectPriority) -> bool {
+        priority >= self.quality.min_priority()
+    }
+
+    pub fn scaled_count(&self, count: u16, priority: EffectPriority) -> u16 {
+        if self.admits(priority) {
+            self.quality.scale_count(count)
+        } else {
+            0
+        }
     }
 }
 

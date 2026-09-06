@@ -21,6 +21,8 @@ FixedUpdate, and set `frame_active`/entity/crowd counters before `sample_frame` 
 Last. These flags describe eligible work; they do not pause the host simulation.
 Counts now live in `CaptureControl.counters` (`CaptureCounters`), including optional
 pool totals and model/rig counts. The library never queries gameplay entities.
+Additional counters track learned skills, active/peak particles and dropped
+particle bursts. These fields default to zero when loading older captures.
 The plugin brackets core's Prepare through Cleanup stages. Update benchmark input
 before `start_tick`; schedule completion policy after `end_tick`.
 
@@ -46,6 +48,14 @@ Workloads, automatic movement/upgrades, benchmark duration and target thresholds
 are host responsibilities. This crate neither imports enemy/projectile types nor
 decides when the host is playing.
 
+`workload::BenchmarkWorkload` validates host-selected seed, budgets, duration,
+physical resolution and maximum-skill mode. `identity(host_revision)` includes
+every field in comparable metadata. The app, not this crate, supplies presets and
+implements their behavior. Increment the host policy revision when changing
+automatic input, initialization or upgrade selection.
+Use `verify_resolution` against actual physical window dimensions; platform DPI
+and window constraints must not silently change the intended workload.
+
 ## Baseline Comparison
 
 CSV export also writes `<csv-path>.capture.json` (version 1). Rows are structured
@@ -68,6 +78,12 @@ budget returns `Comparison { passed: false, ... }`. Relative increases are fract
 (0.1 means 10%). The game provides `perf compare`; see
 [PERFORMANCE.md](../../docs/PERFORMANCE.md) for commands and remaining acceptance.
 
+Both comparison settings and absolute limits accept optional `minimum_activity`:
+`{"projectiles":20,"learned_skills":4,"particles":100}`. Each field defaults to
+zero. A row must meet all configured floors as well as enemy/sample requirements.
+These are sampled counts, not proof of sustained occupancy or maximum particle
+stress. Older captures with missing counters cannot pass positive new floors.
+
 ## Content
 
 `read_bounded(path, maximum_bytes)` reads at most the limit plus one byte and
@@ -82,4 +98,5 @@ constraints, balance previews, output formats and overwrite/export policy.
 
 See [checks/layer_host](../../checks/layer_host/src/main.rs) for an independent
 diagnostics host and [ARCHITECTURE.md](../../docs/ARCHITECTURE.md) for dependency rules.
-Tests are provided as source; execution and benchmark acceptance remain deferred.
+Functional regressions run with workspace tests. Matched Release benchmark
+acceptance remains a separate hardware-specific check.

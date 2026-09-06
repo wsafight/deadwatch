@@ -10,7 +10,11 @@ pub use survivors_gameplay::builds::{
 };
 
 #[derive(Resource, Debug, Deref, DerefMut)]
-pub struct PlayerBuild(pub BuildState);
+pub struct PlayerBuild {
+    #[deref]
+    pub state: BuildState,
+    pub skills: survivors_gameplay::skills::SkillCatalog,
+}
 impl Default for PlayerBuild {
     fn default() -> Self {
         Self::new(&FrameworkConfig::default(), &[]).expect("valid default build")
@@ -18,7 +22,11 @@ impl Default for PlayerBuild {
 }
 impl PlayerBuild {
     pub fn new(config: &FrameworkConfig, effects: &[ModifierDefinition]) -> Result<Self, String> {
-        BuildState::new(config.builds.clone(), effects).map(Self)
+        config.skills.validate()?;
+        BuildState::new(config.builds.clone(), effects).map(|state| Self {
+            state,
+            skills: config.skills.clone(),
+        })
     }
     pub fn stat(&self, id: &str) -> f32 {
         self.value(id).expect("validated game attribute")
@@ -43,8 +51,23 @@ pub fn roll_choices(
         .iter()
         .filter(|w| arsenal.0.can_upgrade(&w.id, w.levels.len() as u32))
         .map(|w| UpgradeChoice::Weapon(w.id.parse().expect("validated weapon ID")));
+    let mut priority = Vec::new();
+    let offensive = build
+        .skills
+        .skills
+        .iter()
+        .filter(|s| s.levels[0].effect.is_offensive());
+    if !offensive.clone().any(|s| build.rank(s.id.as_str()) > 0) {
+        priority.extend(
+            offensive
+                .filter(|s| build.available(s.id.as_str()))
+                .map(|s| UpgradeChoice::Passive(s.id.clone())),
+        );
+    }
+    let guaranteed =
+        (!priority.is_empty()).then(|| priority.swap_remove(rng.index(priority.len())));
     choices
-        .roll(passives.chain(weapons), 3, rng)
+        .roll_with_guaranteed(passives.chain(weapons), guaranteed, 3, rng)
         .expect("bounded game upgrade offer");
 }
 
@@ -88,5 +111,32 @@ mod tests {
                 .options()
                 .contains(&UpgradeChoice::Passive("multishot".parse().unwrap()))
         );
+    }
+
+    #[test]
+    fn early_offers_include_an_offensive_skill_and_all_skill_ranks_are_reachable() {
+        let mut build = PlayerBuild::default();
+        let catalog = WeaponCatalog::default();
+        let arsenal = Arsenal::new(&catalog);
+        let mut choices = UpgradeChoices::default();
+        for seed in 0..64 {
+            roll_choices(
+                &mut choices,
+                &build,
+                &arsenal,
+                &catalog,
+                &mut RunRng::new(seed),
+            );
+            assert!(
+                matches!(&choices.options()[0], UpgradeKind::Passive(id) if ["lightning", "frost", "meteor"].contains(&id.as_str()))
+            );
+        }
+        for id in ["lightning", "frost", "meteor", "ward"] {
+            for _ in 0..5 {
+                build.upgrade(id).unwrap();
+            }
+            assert_eq!(build.rank(id), 5);
+            assert!(!build.available(id));
+        }
     }
 }

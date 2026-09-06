@@ -3,6 +3,7 @@ mod menu;
 mod performance;
 use survivors_presentation::scroll;
 mod settings;
+mod skills;
 mod upgrade;
 mod weapons;
 
@@ -26,6 +27,7 @@ impl Plugin for GameUiPlugin {
         app.add_plugins((
             editor::EditorPlugin,
             menu::MenuPlugin,
+            skills::SkillHudPlugin,
             FrameTimeDiagnosticsPlugin::default(),
             EntityCountDiagnosticsPlugin::default(),
         ))

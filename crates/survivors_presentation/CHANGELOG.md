@@ -2,6 +2,9 @@
 
 ## 0.1.0 (Unreleased)
 
+- Add `EffectQuality` / `EffectPriority` so hosts can drop low-priority bursts and
+  scale counts without changing simulation. Default High quality preserves counts.
+
 - Add stable system sets, View/Model composition plugins and model load state messages.
 - Validate policies and expose configurable feedback styles and host audio banks.
 - Add opt-in position interpolation and XY sprite view, with independent starter hosts.

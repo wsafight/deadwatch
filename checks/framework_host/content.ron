@@ -4,7 +4,11 @@
         currency: "tokens",
         counters: ["sessions", "victories", "score"],
         default_loadout: "starter",
-        loadouts: [(id: "starter", name: "Starter")],
+        loadouts: [
+            (id: "starter", name: "Starter"),
+            (id: "vanguard", name: "Vanguard",
+                requirement: Counter(id: "sessions", at_least: 99)),
+        ],
         upgrades: [
             (id: "reserve", name: "Reserve", max_rank: 3,
                 first_cost: 5, cost_increment: 5,
@@ -29,6 +33,16 @@
             (id: "ring", name: "Ring",
                 behavior: Orbital((radius: 4.0, orbit_radius: 20.0, angular_speed: 2.0)),
                 levels: [(damage: 5.0, cooldown: 1.0, count: 1)]),
+        ],
+    ),
+    quests: (
+        quests: [
+            (id: "campaign", name: "Campaign", description: "Play, then win",
+                stages: [
+                    (requirement: Counter(id: "sessions", at_least: 1), credits: 3),
+                    (requirement: Counter(id: "victories", at_least: 1), credits: 4,
+                        unlocks: ["vanguard"]),
+                ]),
         ],
     ),
 )

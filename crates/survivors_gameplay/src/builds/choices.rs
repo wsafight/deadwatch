@@ -41,6 +41,16 @@ impl UpgradeOffer {
         count: usize,
         rng: &mut RunRng,
     ) -> Result<(), String> {
+        self.roll_with_guaranteed(candidates, None, count, rng)
+    }
+    /// Reserve the first choice when supplied; the remaining choices stay random and unique.
+    pub fn roll_with_guaranteed(
+        &mut self,
+        candidates: impl IntoIterator<Item = UpgradeChoice>,
+        guaranteed: Option<UpgradeChoice>,
+        count: usize,
+        rng: &mut RunRng,
+    ) -> Result<(), String> {
         if count > 32 {
             return Err("choice count exceeds 32".into());
         }
@@ -55,7 +65,20 @@ impl UpgradeOffer {
         let mut seen = BTreeSet::new();
         candidates.retain(|choice| seen.insert(choice.clone()));
         let count = count.min(candidates.len());
-        for index in 0..count {
+        let start = if let Some(required) = guaranteed {
+            if count == 0 {
+                return Err("guaranteed choice needs a nonempty offer".into());
+            }
+            let selected = candidates
+                .iter()
+                .position(|c| *c == required)
+                .ok_or("guaranteed choice is unavailable")?;
+            candidates.swap(0, selected);
+            1
+        } else {
+            0
+        };
+        for index in start..count {
             let selected = index + rng.index(candidates.len() - index);
             candidates.swap(index, selected);
         }

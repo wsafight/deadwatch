@@ -31,12 +31,7 @@ pub fn launch_options(
                 limits = Some(serde_json::from_slice(&bytes).map_err(|e| format!("{value}: {e}"))?);
             }
             "--benchmark" if benchmark.0.is_none() => {
-                benchmark.0 = Some(match value.as_str() {
-                    "low" => 300,
-                    "medium" => 600,
-                    "high" => 1000,
-                    _ => return Err("Benchmark must be low, medium or high".into()),
-                })
+                benchmark = Benchmark::parse(value)?;
             }
             _ => return Err(format!("Unknown or conflicting option: {flag}")),
         }

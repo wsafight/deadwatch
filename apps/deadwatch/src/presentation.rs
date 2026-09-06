@@ -45,6 +45,7 @@ impl Plugin for PresentationPlugin {
                 ViewPlugin,
                 menu::MenuScenePlugin,
                 particles::GameParticlesPlugin,
+                survivors_presentation::skill_fx::SkillFxPlugin,
             ))
             .add_systems(Startup, (setup_scene, setup_weapon_assets, map::setup))
             .add_systems(

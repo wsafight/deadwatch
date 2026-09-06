@@ -12,6 +12,88 @@ pub trait ConfigData: DeserializeOwned + TypePath + Send + Sync + 'static {
 #[derive(Asset, TypePath)]
 pub struct RonConfig<T: ConfigData>(pub T);
 
+/// In-memory current/pending snapshots. Invalid candidates never replace `current`.
+///
+/// Hosts still own disk I/O, live-vs-structural merge and extra bundle checks.
+/// `commit` only installs a pending candidate that already passed `ConfigData::validate`.
+#[derive(Clone, Debug)]
+pub struct ConfigStore<T> {
+    current: T,
+    pending: Option<T>,
+}
+
+impl<T: ConfigData + Clone> ConfigStore<T> {
+    pub fn new(current: T) -> Result<Self, String> {
+        current.validate()?;
+        Ok(Self {
+            current,
+            pending: None,
+        })
+    }
+
+    /// Does not re-validate an already-live snapshot. Pending values are accepted as queued.
+    pub fn from_parts(current: T, pending: Option<T>) -> Self {
+        Self { current, pending }
+    }
+
+    pub fn current(&self) -> &T {
+        &self.current
+    }
+
+    pub fn pending(&self) -> Option<&T> {
+        self.pending.as_ref()
+    }
+
+    pub fn proposed(&self) -> &T {
+        self.pending.as_ref().unwrap_or(&self.current)
+    }
+
+    pub fn into_current(self) -> T {
+        self.current
+    }
+
+    pub fn into_pending(self) -> Option<T> {
+        self.pending
+    }
+
+    /// Queue a validated candidate. Identical snapshots clear pending.
+    pub fn stage(&mut self, candidate: T) -> Result<bool, String>
+    where
+        T: PartialEq,
+    {
+        candidate.validate()?;
+        let changed = candidate != self.current;
+        self.pending = changed.then_some(candidate);
+        Ok(changed)
+    }
+
+    pub fn commit(&mut self) -> bool {
+        if let Some(pending) = self.pending.take() {
+            self.current = pending;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn discard(&mut self) {
+        self.pending = None;
+    }
+
+    /// Clone, mutate, validate, then replace `current`. Failures leave both sides unchanged.
+    pub fn transact<R>(
+        &mut self,
+        update: impl FnOnce(&mut T) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let mut candidate = self.current.clone();
+        let result = update(&mut candidate)?;
+        candidate.validate()?;
+        self.current = candidate;
+        self.pending = None;
+        Ok(result)
+    }
+}
+
 pub fn parse_config<T: ConfigData>(bytes: &[u8]) -> Result<T, io::Error> {
     let config: T = ron::de::from_bytes(bytes)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
@@ -68,7 +150,7 @@ impl<T: ConfigData> Plugin for RonConfigPlugin<T> {
 mod tests {
     use super::*;
 
-    #[derive(Debug, TypePath, serde::Deserialize)]
+    #[derive(Debug, Clone, PartialEq, TypePath, serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Settings {
         speed: f32,
@@ -88,6 +170,36 @@ mod tests {
     fn parses_validated_snapshot() {
         let settings = parse_config::<Settings>(b"(speed: 250.0)").unwrap();
         assert_eq!(settings.speed, 250.0);
+    }
+
+    #[test]
+    fn store_rejects_invalid_candidates_and_keeps_the_live_snapshot() {
+        let mut store = ConfigStore::new(Settings { speed: 250.0 }).unwrap();
+        assert!(store.stage(Settings { speed: -1.0 }).is_err());
+        assert_eq!(store.current().speed, 250.0);
+        assert!(store.pending().is_none());
+        assert!(!store.stage(Settings { speed: 250.0 }).unwrap());
+        assert!(store.stage(Settings { speed: 300.0 }).unwrap());
+        assert_eq!(store.proposed().speed, 300.0);
+        assert!(store.commit());
+        assert_eq!(store.current().speed, 300.0);
+        store
+            .transact(|settings| {
+                settings.speed = 10.0;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(store.current().speed, 10.0);
+        let before = store.current().speed;
+        assert!(
+            store
+                .transact(|settings| {
+                    settings.speed = 0.0;
+                    Ok(())
+                })
+                .is_err()
+        );
+        assert_eq!(store.current().speed, before);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use super::{MetaCatalog, MetaRequest};
-use crate::content::{ContentId, ModifierDefinition};
+use crate::content::{ContentId, ContentMigration, ModifierDefinition};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -12,6 +12,8 @@ pub struct MetaProgress {
     selected: ContentId,
     issued_run: u64,
     settled_run: u64,
+    #[serde(default)]
+    grants: BTreeSet<ContentId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +61,7 @@ impl MetaProgress {
             selected,
             issued_run: 0,
             settled_run: 0,
+            grants: BTreeSet::new(),
         }
     }
     pub fn credits(&self) -> u64 {
@@ -82,11 +85,36 @@ impl MetaProgress {
         if self.settled_run > self.issued_run
             || self.ranks.len() > 1024
             || self.counters.len() > 128
+            || self.grants.len() > 1024
             || self.ranks.values().any(|rank| *rank > 1_000_000)
         {
             return Err("invalid metagame progress".into());
         }
         Ok(())
+    }
+
+    /// Applies explicit aliases to owned IDs. Unknown keys are kept; collisions fail.
+    pub fn remap_ids(&mut self, migration: &ContentMigration) -> Result<(), String> {
+        self.validate()?;
+        self.ranks = migration.remap_map(std::mem::take(&mut self.ranks))?;
+        self.counters = migration.remap_map(std::mem::take(&mut self.counters))?;
+        self.grants = migration.remap_set(std::mem::take(&mut self.grants))?;
+        self.selected = migration.remap(&self.selected);
+        self.validate()
+    }
+
+    /// Records a durable content grant. Hosts persist this in the same profile transaction.
+    pub fn grant(&mut self, id: ContentId) -> Result<(), String> {
+        self.validate()?;
+        if self.grants.len() >= 1024 && !self.grants.contains(&id) {
+            return Err("unlock grant capacity exceeded".into());
+        }
+        self.grants.insert(id);
+        Ok(())
+    }
+
+    pub fn granted(&self, id: &str) -> bool {
+        self.grants.contains(id)
     }
     /// Catalog changes do not silently delete or clamp owned progress.
     pub fn validate_catalog(&self, catalog: &MetaCatalog) -> Result<(), String> {
@@ -116,7 +144,7 @@ impl MetaProgress {
     pub fn unlocked(&self, catalog: &MetaCatalog, id: &str) -> bool {
         catalog
             .loadout(id)
-            .is_some_and(|d| d.requirement.satisfied(self))
+            .is_some_and(|d| d.requirement.satisfied(self) || self.grants.contains(&d.id))
     }
     pub fn upgrades(&self, catalog: &MetaCatalog) -> Vec<UpgradeView> {
         catalog

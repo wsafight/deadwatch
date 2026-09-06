@@ -90,9 +90,32 @@ cargo run --release -- --benchmark high --perf-report /tmp/deadwatch-high.csv
 ```
 
 Presets use seed 4242, deterministic automatic movement/upgrades, VSync disabled,
-and stop after 90 simulated seconds. Low/medium/high mean 300/600/1000 enemy and
+fixed 1280x720 physical pixels (scale override 1, resizing disabled), and stop after
+90 simulated seconds. Low/medium/high mean 300/600/1000 enemy and
 projectile budgets, not guaranteed simultaneous occupancy. Record machine, graphics
 backend, resolution, build profile/features and content revision alongside results.
+Benchmark minimum-size constraints are deliberately small because Winit applies
+them in OS logical units on Retina displays. Captures reject a physical size that
+does not match the workload instead of silently accepting a larger render target.
+
+`skills-low`, `skills-medium` and `skills-high` use the same respective budgets but
+start with every configured skill at maximum rank. They use a fresh in-memory run
+build, do not change the selected save, and remain separate workload identities.
+They exercise real combat FX, not a guarantee of maximum active particle occupancy.
+Workload metadata now uses `deadwatch-v2` and includes seed, budgets, duration,
+resolution and skill mode; do not compare these with older `survivors-v1` captures.
+
+Collect all six Release scenarios to a new temporary directory without overwriting
+earlier reports:
+
+```sh
+bash checks/capture-benchmarks.sh workstation-a
+```
+
+This command opens each native game sequentially for 90 simulated seconds. A
+successful exit means collection completed, not that 60 FPS or a speedup passed.
+Keep background/thermal conditions stable and repeat runs before approving a baseline.
+Resident memory and GPU bottlenecks still require platform profiling.
 
 ### Gates
 
@@ -113,6 +136,13 @@ may exceed either frame or simulation P95/P99 limits. Insufficient load/samples,
 violations and report-write errors produce a nonzero process exit. Report data is
 still written when a gate fails. Limits are only accepted with a benchmark/report.
 Overlapping rolling windows are not statistically independent trials.
+
+Limits and comparison settings optionally accept `minimum_activity`, for example
+`{"projectiles":20,"learned_skills":4,"particles":100}`. Missing fields default
+to zero for compatibility. Qualification requires all configured counts in the
+sampled row. CSV and JSON now include learned skills, active/peak particles and
+dropped particle bursts. These counts separate real activity from configured
+capacities; they do not establish sustained load across the whole rolling window.
 
 ### Render Timings
 
@@ -161,12 +191,10 @@ pool raw samples or claim statistical significance. Repeat runs under comparable
 thermal/background load. Every frame/simulation P95/P99 comparison must pass.
 Excessive regression or unusable input returns a nonzero process exit status.
 
-No baseline, comparison invocation or measured speedup was produced during this work.
+The workload/gate implementation alone does not establish a baseline or speedup.
 
 ## Deferred Acceptance
 
-- Run the written focused checks for separation, indexed sliding, hash equivalence,
-  terminal checkpoints and budget gating, plus existing gameplay regressions.
 - Verify pause/restart, pooled-model reuse, proxy appearance and high-refresh sync.
 - Repeat release captures for each workload; retain baseline and instrumented runs.
 - Verify replay checksums at several render frame rates with the same executable.
