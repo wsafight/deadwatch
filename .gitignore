@@ -1,0 +1,51 @@
+# Cargo build output, including independent workspaces under checks/.
+# Keep Cargo.lock files for reproducible application and example builds.
+target/
+*.rs.bk
+*.profraw
+*.profdata
+
+# Generated distribution and Bevy asset-processing cache.
+/package/
+imported_assets/
+
+# Local runtime output. Keep arbitrary JSON/CSV files and source assets trackable.
+/logs/
+/reports/
+/replays/
+/saves/
+*.log
+/deadwatch-*.csv
+/deadwatch-*.csv.capture.json
+/deadwatch-*.csv.render.json
+/deadwatch-replay*.json
+
+# Save slots when DEADWATCH_PROFILE_DIR points at the repository root.
+/profile.json
+/profile.backup.json
+/profile-[23].json
+/profile-[23].backup.json
+
+# Local environment values; sanitized templates may be committed.
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+!.env.*.example
+!.env.*.sample
+!.env.*.template
+
+# Editor-local state; shared editor configuration remains trackable.
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/shelf/
+*.swp
+*.swo
+*~
+
+# Operating-system metadata.
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini

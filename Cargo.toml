@@ -1,0 +1,23 @@
+[workspace]
+members = ["apps/deadwatch", "crates/survivors_core", "crates/survivors_gameplay", "crates/survivors_presentation", "crates/survivors_tools"]
+default-members = ["apps/deadwatch"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+bevy = { version = "0.19.1", default-features = false, features = ["std"] }
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
+survivors_core = { path = "crates/survivors_core", default-features = false }
+survivors_gameplay = { path = "crates/survivors_gameplay", default-features = false }
+survivors_presentation = { path = "crates/survivors_presentation", default-features = false }
+survivors_tools = { path = "crates/survivors_tools", default-features = false }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

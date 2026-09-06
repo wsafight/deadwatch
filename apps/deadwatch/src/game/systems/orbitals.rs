@@ -1,0 +1,127 @@
+use std::f32::consts::TAU;
+
+use bevy::prelude::*;
+
+use super::super::{
+    Arsenal, Collider, Facing, OrbitingWeapon, Player, PlayerBuild, RunEntity, WeaponBehavior,
+    WeaponCatalog, WorldPosition,
+};
+
+pub fn sync_orbiting_weapons(
+    mut commands: Commands,
+    catalog: Res<WeaponCatalog>,
+    arsenal: Res<Arsenal>,
+    build: Res<PlayerBuild>,
+    players: Query<&WorldPosition, With<Player>>,
+    mut orbitals: Query<(Entity, &mut OrbitingWeapon, &mut Collider)>,
+    mut synced_levels: Local<Vec<u32>>,
+) {
+    if !catalog.is_changed()
+        && !build.is_changed()
+        && synced_levels.len() == catalog.weapons.len()
+        && catalog
+            .weapons
+            .iter()
+            .zip(synced_levels.iter())
+            .all(|(weapon, level)| arsenal.level(weapon) == *level)
+    {
+        return;
+    }
+    let Ok(player_position) = players.single() else {
+        return;
+    };
+    synced_levels.clear();
+    synced_levels.extend(catalog.weapons.iter().map(|weapon| arsenal.level(weapon)));
+
+    for (entity, orbital, _) in &orbitals {
+        let definition = &catalog.weapons[orbital.weapon];
+        let level = arsenal.level(definition);
+        if level == 0
+            || orbital.slot
+                >= super::super::evolution::effective_level(definition, level, &build).count
+        {
+            commands.entity(entity).despawn();
+        }
+    }
+    for slot in arsenal.0.entries() {
+        let Some((weapon, definition)) = catalog.find(slot.id()) else {
+            continue;
+        };
+        let WeaponBehavior::Orbital(orbital) = &definition.behavior else {
+            continue;
+        };
+        let level = super::super::evolution::effective_level(definition, slot.level(), &build);
+        for blade in 0..level.count {
+            let mut updated = OrbitingWeapon {
+                weapon,
+                slot: blade,
+                count: level.count,
+                angle: 0.0,
+                angular_speed: orbital.angular_speed,
+                orbit_radius: orbital.orbit_radius,
+                damage: level.damage,
+                hit_cooldown: level.cooldown,
+            };
+            if let Some((_, mut existing, mut collider)) = orbitals
+                .iter_mut()
+                .find(|(_, existing, _)| existing.weapon == weapon && existing.slot == blade)
+            {
+                updated.angle = existing.angle;
+                *existing = updated;
+                collider.radius = orbital.radius;
+            } else {
+                // Keep new blades on the same phase as their existing siblings.
+                updated.angle = orbitals
+                    .iter()
+                    .find(|(_, existing, _)| existing.weapon == weapon)
+                    .map_or(0.0, |(_, existing, _)| existing.angle);
+                let angle = updated.angle + blade as f32 * TAU / level.count as f32;
+                commands.spawn((
+                    updated,
+                    RunEntity,
+                    Collider {
+                        radius: orbital.radius,
+                    },
+                    WorldPosition(
+                        player_position.0 + Vec2::from_angle(angle) * orbital.orbit_radius,
+                    ),
+                    Facing(Vec2::from_angle(angle)),
+                ));
+            }
+        }
+    }
+}
+
+pub use survivors_gameplay::weapons::move_orbiting_weapons;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orbital_entities_follow_the_build_count() {
+        let mut app = App::new();
+        app.init_resource::<WeaponCatalog>()
+            .init_resource::<Arsenal>()
+            .init_resource::<PlayerBuild>()
+            .add_systems(Update, sync_orbiting_weapons);
+        app.world_mut().spawn((Player, WorldPosition::default()));
+        app.update();
+        assert_eq!(orbital_count(&mut app), 1);
+        for _ in 0..2 {
+            app.world_mut()
+                .resource_mut::<Arsenal>()
+                .0
+                .equip_or_upgrade("blades".into(), 4)
+                .unwrap();
+        }
+        app.update();
+        assert_eq!(orbital_count(&mut app), 3);
+    }
+
+    fn orbital_count(app: &mut App) -> usize {
+        let world = app.world_mut();
+        let mut query = world.query::<&OrbitingWeapon>();
+        query.iter(world).count()
+    }
+}

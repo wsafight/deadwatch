@@ -1,0 +1,32 @@
+[package]
+name = "survivors-starter-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+default = []
+flat = ["bevy/2d", "survivors_presentation/sprite-view"]
+angled = ["bevy/3d", "survivors_presentation/models", "survivors_presentation/interpolation"]
+
+[dependencies]
+bevy = { version = "0.19.1", default-features = false, features = ["std"] }
+survivors_core = { path = "../../crates/survivors_core", default-features = false, features = ["movement", "collision", "combat", "spatial"] }
+survivors_gameplay = { path = "../../crates/survivors_gameplay", default-features = false, features = ["weapons", "pickups", "targeting", "attacks"] }
+survivors_presentation = { path = "../../crates/survivors_presentation", default-features = false }
+
+[[bin]]
+name = "headless"
+path = "src/bin/headless.rs"
+
+[[bin]]
+name = "flat"
+path = "src/bin/flat.rs"
+required-features = ["flat"]
+
+[[bin]]
+name = "angled"
+path = "src/bin/angled.rs"
+required-features = ["angled"]

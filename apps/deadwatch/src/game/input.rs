@@ -1,0 +1,91 @@
+use super::profile::Profile;
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+use survivors_core::{ActionBinding, ActionMap};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Action {
+    Up,
+    Down,
+    Left,
+    Right,
+    Pause,
+    Restart,
+}
+pub fn default_bindings() -> ActionMap<Action> {
+    ActionMap {
+        deadzone: 0.18,
+        bindings: vec![
+            ActionBinding {
+                action: Action::Up,
+                keys: vec![KeyCode::KeyW, KeyCode::ArrowUp],
+                buttons: vec![GamepadButton::DPadUp],
+            },
+            ActionBinding {
+                action: Action::Down,
+                keys: vec![KeyCode::KeyS, KeyCode::ArrowDown],
+                buttons: vec![GamepadButton::DPadDown],
+            },
+            ActionBinding {
+                action: Action::Left,
+                keys: vec![KeyCode::KeyA, KeyCode::ArrowLeft],
+                buttons: vec![GamepadButton::DPadLeft],
+            },
+            ActionBinding {
+                action: Action::Right,
+                keys: vec![KeyCode::KeyD, KeyCode::ArrowRight],
+                buttons: vec![GamepadButton::DPadRight],
+            },
+            ActionBinding {
+                action: Action::Pause,
+                keys: vec![KeyCode::Escape],
+                buttons: vec![GamepadButton::Start],
+            },
+            ActionBinding {
+                action: Action::Restart,
+                keys: vec![KeyCode::KeyR],
+                buttons: vec![GamepadButton::South],
+            },
+        ],
+    }
+}
+
+#[derive(Resource, Default)]
+pub struct InputFrame {
+    pub movement: Vec2,
+    pub pause: bool,
+    pub restart: bool,
+}
+#[derive(Resource, Default)]
+pub struct InputEditing(pub Option<Action>);
+#[derive(Resource, Default)]
+pub struct InputSuppressed(pub bool);
+
+pub fn sample_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    pads: Query<&Gamepad>,
+    profile: Res<Profile>,
+    editing: Res<InputEditing>,
+    suppressed: Res<InputSuppressed>,
+    mut frame: ResMut<InputFrame>,
+) {
+    if editing.0.is_some() || suppressed.0 {
+        *frame = InputFrame::default();
+        return;
+    }
+    let pad = pads.iter().next();
+    let map = &profile.data().bindings;
+    let axis = |negative, positive| {
+        u8::from(map.pressed(&positive, &keys, pad)) as f32
+            - u8::from(map.pressed(&negative, &keys, pad)) as f32
+    };
+    let movement = Vec2::new(
+        axis(Action::Left, Action::Right),
+        axis(Action::Down, Action::Up),
+    ) + map.stick(pad);
+    *frame = InputFrame {
+        movement: movement.clamp_length_max(1.0),
+        pause: map.just_pressed(&Action::Pause, &keys, pad),
+        restart: map.just_pressed(&Action::Restart, &keys, pad),
+    };
+}

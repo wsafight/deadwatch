@@ -1,0 +1,17 @@
+[package]
+name = "survivors_tools"
+version.workspace = true
+edition.workspace = true
+description = "Optional diagnostics and authoring tools for Bevy hosts"
+
+[features]
+default = []
+diagnostics = ["survivors_core/metrics", "survivors_core/persistence", "bevy/bevy_log", "dep:serde", "dep:serde_json"]
+render-timing = ["diagnostics", "bevy/bevy_render"]
+content = ["dep:serde", "dep:serde_json"]
+
+[dependencies]
+bevy.workspace = true
+survivors_core.workspace = true
+serde = { workspace = true, optional = true }
+serde_json = { version = "1", optional = true }

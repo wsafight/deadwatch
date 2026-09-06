@@ -1,0 +1,45 @@
+[package]
+name = "survivors_core"
+version.workspace = true
+edition.workspace = true
+description = "Reusable Bevy foundations for survivors-like games"
+
+[features]
+default = []
+movement = []
+collision = ["dep:parry2d"]
+navigation = ["dep:pathfinding"]
+replay = ["dep:serde", "dep:serde_json", "dep:blake3"]
+metrics = []
+stats = []
+effects = []
+persistence = ["dep:serde", "dep:serde_json", "dep:tempfile"]
+input = ["dep:serde", "bevy/serialize", "bevy/keyboard", "bevy/gamepad"]
+random = []
+spatial = []
+weapons = []
+pool = []
+combat = []
+progression = []
+waves = []
+loot = ["random"]
+config = ["dep:ron", "dep:serde", "bevy/bevy_asset"]
+hot-reload = ["config", "bevy/file_watcher"]
+
+[dependencies]
+bevy.workspace = true
+ron = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+parry2d = { version = "0.30.2", optional = true }
+serde_json = { version = "1", optional = true }
+tempfile = { version = "3", optional = true }
+pathfinding = { version = "4", optional = true }
+blake3 = { version = "1", optional = true }
+
+[[example]]
+name = "headless"
+required-features = ["movement", "spatial", "weapons"]
+
+[[example]]
+name = "simulation"
+required-features = ["progression", "waves", "loot"]

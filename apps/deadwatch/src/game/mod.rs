@@ -1,0 +1,259 @@
+mod abilities;
+mod arsenal;
+pub mod authoring;
+pub mod battle;
+mod build;
+mod components;
+mod config;
+mod config_live;
+mod config_validation;
+pub(crate) mod configuration;
+mod drops;
+pub mod evolution;
+pub mod framework;
+mod identity;
+pub mod input;
+pub mod map;
+mod messages;
+pub mod objective;
+pub mod profile;
+mod random;
+pub mod replay;
+mod resources;
+mod spatial;
+mod systems;
+#[cfg(test)]
+mod tests;
+mod waves;
+
+pub use arsenal::*;
+pub use build::*;
+pub use components::*;
+pub use config::*;
+pub use drops::*;
+pub use messages::*;
+pub use objective::Boss;
+pub use random::*;
+pub use resources::*;
+pub use spatial::*;
+pub use systems::CrowdWork;
+pub use waves::*;
+
+use bevy::prelude::*;
+use survivors_core::{SimulationStage as Stage, integrate_velocity, snapshot_positions};
+use survivors_gameplay::pickups::PickupSet;
+
+use crate::app_state::GameState;
+use configuration::{ConfigurationPlugin, apply_pending_config};
+pub(crate) use survivors_gameplay::session::simulation_running;
+use survivors_gameplay::session::{SessionPlugin, SessionSet};
+use systems::*;
+
+pub struct GamePlugin;
+
+impl Plugin for GamePlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins((
+            ConfigurationPlugin,
+            survivors_gameplay::pickups::PickupPlugin,
+            survivors_gameplay::metagame::MetagamePlugin,
+            survivors_gameplay::builds::BuildsPlugin,
+            survivors_gameplay::abilities::AbilityPlugin,
+            SessionPlugin,
+        ));
+        let (profile, selection) =
+            profile::slots::load(app.world().resource::<framework::FrameworkConfig>());
+        let profile_view = survivors_gameplay::metagame::MetaView::new(
+            &profile.data().progress,
+            &app.world()
+                .resource::<framework::FrameworkConfig>()
+                .metagame,
+        );
+        app.insert_resource(profile)
+            .insert_resource(selection)
+            .insert_resource(profile_view)
+            .init_resource::<Arsenal>()
+            .init_resource::<survivors_gameplay::weapons::ProjectilePoolStats>()
+            .init_resource::<RunStats>()
+            .init_resource::<replay::ReplaySession>()
+            .init_resource::<identity::RunIds>()
+            .init_resource::<map::Arena>()
+            .init_resource::<OverflowExperience>()
+            .init_resource::<profile::ProfileRun>()
+            .add_message::<profile::PreferenceRequest>()
+            .add_message::<profile::slots::ProfileSlotRequest>()
+            .add_message::<survivors_gameplay::quests::ClaimQuest>()
+            .init_resource::<input::InputFrame>()
+            .init_resource::<input::InputEditing>()
+            .init_resource::<input::InputSuppressed>()
+            .init_resource::<objective::RunObjective>()
+            .init_resource::<EnemyDropTables>()
+            .init_resource::<SpawnClock>()
+            .init_resource::<WaveDirector>()
+            .init_resource::<PlayerBuild>()
+            .init_resource::<UpgradeChoices>()
+            .init_resource::<PendingLevelUps>()
+            .init_resource::<EnemySpatialIndex>()
+            .init_resource::<CrowdWork>()
+            .init_resource::<RunRng>()
+            .add_message::<DamageMessage>()
+            .add_message::<DamageApplied>()
+            .add_message::<battle::HitFeedback>()
+            .add_message::<survivors_gameplay::WeaponFired>()
+            .add_message::<survivors_gameplay::ActorDefeated>()
+            .add_systems(
+                OnEnter(GameState::Playing),
+                (
+                    apply_pending_config,
+                    objective::reset_objective,
+                    profile::prepare_profile,
+                    replay::begin_run.run_if(profile::ready_to_play),
+                    ensure_run_exists.run_if(profile::ready_to_play),
+                )
+                    .chain(),
+            )
+            .add_systems(OnEnter(GameState::Menu), profile::slots::enter_menu)
+            .add_systems(
+                PreUpdate,
+                profile::slots::handle
+                    .after(SessionSet::Input)
+                    .before(SessionSet::Control),
+            )
+            .add_systems(
+                PreUpdate,
+                (input::sample_input, read_state_keys)
+                    .chain()
+                    .in_set(SessionSet::Input)
+                    .after(bevy::input::InputSystems),
+            )
+            .add_systems(
+                OnEnter(GameState::GameOver),
+                (profile::settle_profile, replay::save_terminal).chain(),
+            )
+            .add_systems(
+                OnEnter(GameState::Victory),
+                (
+                    objective::mark_victory,
+                    profile::settle_profile,
+                    replay::save_terminal,
+                )
+                    .chain(),
+            )
+            .add_systems(
+                Update,
+                (
+                    profile::handle_requests,
+                    profile::handle_quests,
+                    replay::drive_upgrade,
+                    apply_upgrade_selection,
+                )
+                    .chain(),
+            )
+            .add_systems(
+                PostUpdate,
+                (profile::refresh_view, profile::slots::refresh_selected),
+            )
+            .add_systems(Last, replay::save_on_exit)
+            .configure_sets(
+                FixedUpdate,
+                (
+                    Stage::Prepare,
+                    Stage::Move,
+                    Stage::Index,
+                    Stage::Attack,
+                    Stage::Resolve,
+                    Stage::Cleanup,
+                )
+                    .run_if(simulation_running),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    replay::before_step,
+                    read_player_input,
+                    advance_run_clock,
+                    prewarm_projectiles,
+                    update_wave_director,
+                    tick_lifetimes,
+                    tick_invulnerability,
+                    sync_pickup_settings,
+                    enforce_pickup_budgets.in_set(PickupSet::Budget),
+                    spawn_enemies,
+                    objective::spawn_boss,
+                    identity::assign_ids,
+                    battle::attach_combatants,
+                    abilities::configure,
+                    battle::tick_effects,
+                    sync_orbiting_weapons,
+                    snapshot_positions,
+                    map::update_navigation,
+                )
+                    .chain()
+                    .in_set(Stage::Prepare)
+                    .run_if(in_state(GameState::Playing)),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    steer_enemies,
+                    objective::steer_boss,
+                    attract_experience.in_set(PickupSet::Attract),
+                    move_orbiting_weapons,
+                    tick_orbital_hit_cooldowns,
+                    battle::apply_status_motion,
+                    integrate_velocity,
+                    separate_enemies,
+                    map::collide_actors,
+                    recycle_distant_entities,
+                )
+                    .chain()
+                    .in_set(Stage::Move)
+                    .run_if(in_state(GameState::Playing)),
+            )
+            .add_systems(
+                FixedUpdate,
+                rebuild_enemy_spatial_index
+                    .in_set(Stage::Index)
+                    .run_if(in_state(GameState::Playing)),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    automatic_fire,
+                    survivors_gameplay::abilities::tick_abilities,
+                    abilities::pulse_hits,
+                    identity::assign_ids,
+                )
+                    .chain()
+                    .in_set(Stage::Attack)
+                    .run_if(in_state(GameState::Playing)),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    resolve_projectile_hits,
+                    resolve_orbital_hits,
+                    resolve_enemy_contact,
+                    battle::resolve_damage,
+                    abilities::lifesteal,
+                    record_damage_stats,
+                    resolve_enemy_deaths,
+                    identity::assign_ids,
+                    consolidate_experience.in_set(PickupSet::Consolidate),
+                    collect_healing_pickups.in_set(PickupSet::Healing),
+                    record_healing,
+                    abilities::record_healing,
+                    collect_experience_pickups.in_set(PickupSet::Experience),
+                    collect_experience.in_set(PickupSet::Consume),
+                    detect_game_over,
+                    objective::detect_victory,
+                    trim_inactive_pools,
+                    identity::assign_ids,
+                    replay::after_step,
+                )
+                    .chain()
+                    .in_set(Stage::Resolve)
+                    .run_if(in_state(GameState::Playing)),
+            );
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "minimum_samples": 120,
+  "minimum_windows": 10,
+  "minimum_enemies": 250,
+  "frame_p95_ms": 16.667,
+  "frame_p99_ms": 25.0,
+  "simulation_p95_ms": 8.0,
+  "simulation_p99_ms": 12.0
+}

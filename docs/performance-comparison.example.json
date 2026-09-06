@@ -1,0 +1,6 @@
+{
+  "minimum_samples": 120,
+  "minimum_windows": 5,
+  "minimum_enemies": 100,
+  "maximum_increase": 0.1
+}

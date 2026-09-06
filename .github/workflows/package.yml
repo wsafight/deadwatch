@@ -1,0 +1,29 @@
+name: Manual Game Package
+on:
+  workflow_dispatch:
+jobs:
+  package:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libudev-dev
+      - run: cargo build --locked --release -p deadwatch
+      - name: Assemble executable and assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path package
+          $binary = if ($IsWindows) { 'deadwatch.exe' } else { 'deadwatch' }
+          Copy-Item "target/release/$binary" package/
+          Copy-Item apps/deadwatch/assets package/assets -Recurse
+          Copy-Item docs/RELEASE.md package/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deadwatch-${{ runner.os }}
+          path: package/

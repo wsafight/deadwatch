@@ -1,0 +1,28 @@
+[package]
+name = "survivors_gameplay"
+version.workspace = true
+edition.workspace = true
+description = "Composable survivors gameplay systems built on survivors_core"
+
+[features]
+default = []
+weapons = ["survivors_core/pool", "dep:serde"]
+pickups = ["survivors_core/pool"]
+targeting = ["survivors_core/combat"]
+attacks = ["survivors_core/combat"]
+content = ["dep:serde"]
+metagame = ["content", "survivors_core/persistence"]
+quests = ["metagame"]
+abilities = ["survivors_core/combat"]
+builds = ["content", "survivors_core/stats", "survivors_core/random"]
+loadouts = ["content", "weapons", "survivors_core/weapons"]
+session = ["bevy/bevy_state"]
+
+[dependencies]
+bevy.workspace = true
+survivors_core.workspace = true
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+serde_json = "1"

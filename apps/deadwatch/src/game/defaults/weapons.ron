@@ -1,0 +1,76 @@
+(
+    slots: 4,
+    max_projectiles: 256,
+    initial: ["pistol", "blades"],
+    weapons: [
+        (
+            id: "pistol",
+            name: "PISTOL",
+            evolution: Some((name: "REAPER", passive: "power", rank: 2, damage_multiplier: 1.6, cooldown_multiplier: 0.8, extra_count: 1)),
+            behavior: Projectile((
+                pattern: Aimed,
+                radius: 5.0,
+                speed: 620.0,
+                lifetime: 1.25,
+                range: 650.0,
+                spread: 0.12,
+            )),
+            levels: [
+                (damage: 17.0, cooldown: 0.52, count: 1),
+                (damage: 23.0, cooldown: 0.48, count: 1),
+                (damage: 27.0, cooldown: 0.44, count: 2),
+                (damage: 33.0, cooldown: 0.38, count: 2),
+            ],
+        ),
+        (
+            id: "blades",
+            name: "BLADES",
+            evolution: Some((name: "FROST RING", passive: "magnet", rank: 2, damage_multiplier: 1.4, cooldown_multiplier: 0.75, extra_count: 2)),
+            behavior: Orbital((radius: 9.0, orbit_radius: 92.0, angular_speed: 2.65)),
+            levels: [
+                (damage: 11.0, cooldown: 0.28, count: 1),
+                (damage: 14.0, cooldown: 0.28, count: 2),
+                (damage: 18.0, cooldown: 0.24, count: 3),
+                (damage: 23.0, cooldown: 0.22, count: 4),
+            ],
+        ),
+        (
+            id: "scattergun",
+            name: "SCATTERGUN",
+            evolution: Some((name: "BREACHER", passive: "multishot", rank: 2, damage_multiplier: 1.5, cooldown_multiplier: 0.8, extra_count: 2)),
+            behavior: Projectile((
+                pattern: Aimed,
+                radius: 6.0,
+                speed: 520.0,
+                lifetime: 0.75,
+                range: 350.0,
+                spread: 0.18,
+            )),
+            levels: [
+                (damage: 13.0, cooldown: 1.2, count: 5),
+                (damage: 17.0, cooldown: 1.1, count: 6),
+                (damage: 22.0, cooldown: 1.0, count: 7),
+                (damage: 28.0, cooldown: 0.9, count: 8),
+            ],
+        ),
+        (
+            id: "nova",
+            name: "NOVA",
+            evolution: Some((name: "INFERNO", passive: "haste", rank: 2, damage_multiplier: 1.8, cooldown_multiplier: 0.7, extra_count: 0)),
+            behavior: Projectile((
+                pattern: Radial,
+                radius: 7.0,
+                speed: 340.0,
+                lifetime: 1.5,
+                range: 500.0,
+                spread: 0.0,
+            )),
+            levels: [
+                (damage: 14.0, cooldown: 2.4, count: 8),
+                (damage: 18.0, cooldown: 2.2, count: 10),
+                (damage: 23.0, cooldown: 2.0, count: 12),
+                (damage: 29.0, cooldown: 1.8, count: 16),
+            ],
+        ),
+    ],
+)

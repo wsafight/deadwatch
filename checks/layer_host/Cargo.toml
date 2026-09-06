@@ -1,0 +1,14 @@
+[package]
+name = "independent-layer-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+bevy = { version = "0.19.1", default-features = false, features = ["std"] }
+survivors_core = { path = "../../crates/survivors_core", default-features = false, features = ["movement"] }
+survivors_gameplay = { path = "../../crates/survivors_gameplay", default-features = false, features = ["weapons", "pickups"] }
+survivors_presentation = { path = "../../crates/survivors_presentation", default-features = false, features = ["view"] }
+survivors_tools = { path = "../../crates/survivors_tools", default-features = false, features = ["diagnostics"] }

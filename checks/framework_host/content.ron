@@ -1,0 +1,34 @@
+(
+    metagame: (
+        version: 1,
+        currency: "tokens",
+        counters: ["sessions", "victories", "score"],
+        default_loadout: "starter",
+        loadouts: [(id: "starter", name: "Starter")],
+        upgrades: [
+            (id: "reserve", name: "Reserve", max_rank: 3,
+                first_cost: 5, cost_increment: 5,
+                effects: [(attribute: "health", flat: 5.0)]),
+        ],
+        rewards: (
+            run_counter: "sessions", victory_counter: "victories", metric: "score",
+            units_per_credit: 10, defeat_credits: 5, victory_credits: 10,
+        ),
+    ),
+    builds: (
+        version: 1,
+        attributes: [(id: "health", base: 100.0, min: 1.0, max: 1000.0)],
+        upgrades: [
+            (id: "vigor", name: "Vigor", description: "+10 health", max_rank: 5,
+                effects: [(attribute: "health", flat: 10.0)], healing: 10.0),
+        ],
+    ),
+    weapons: (
+        slots: 1, max_projectiles: 16, initial: ["ring"],
+        weapons: [
+            (id: "ring", name: "Ring",
+                behavior: Orbital((radius: 4.0, orbit_radius: 20.0, angular_speed: 2.0)),
+                levels: [(damage: 5.0, cooldown: 1.0, count: 1)]),
+        ],
+    ),
+)

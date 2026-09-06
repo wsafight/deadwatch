@@ -1,0 +1,27 @@
+[package]
+name = "deadwatch"
+version.workspace = true
+edition.workspace = true
+description = "A 2.5D survivors-like game built on survivors_core"
+
+[features]
+default = []
+hot-reload = ["survivors_core/hot-reload"]
+render-timing = ["survivors_tools/render-timing"]
+
+[dependencies]
+survivors_gameplay = { workspace = true, features = ["weapons", "pickups", "targeting", "attacks", "metagame", "quests", "abilities", "builds", "loadouts", "session"] }
+survivors_presentation = { workspace = true, features = ["models", "feedback", "audio", "ui", "interpolation", "ability-fx", "particles"] }
+survivors_tools = { workspace = true, features = ["diagnostics", "content"] }
+bevy = { workspace = true, features = ["3d", "ui", "bevy_audio"] }
+serde.workspace = true
+serde_json = "1"
+ron.workspace = true
+directories = "6"
+survivors_core = { workspace = true, features = ["movement", "collision", "navigation", "replay", "metrics", "stats", "effects", "persistence", "input", "random", "spatial", "weapons", "pool", "combat", "config", "progression", "waves", "loot"] }
+
+[build-dependencies]
+blake3 = "1"
+
+[dev-dependencies]
+tempfile = "3"
