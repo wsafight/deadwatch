@@ -26,11 +26,11 @@ fn setup(mut commands: Commands) {
             GlobalZIndex(100),
             Node {
                 position_type: PositionType::Absolute,
-                left: px(18),
-                right: px(18),
-                bottom: px(92),
-                height: px(48),
-                column_gap: px(8),
+                left: px(20),
+                right: px(20),
+                bottom: px(104),
+                height: px(58),
+                column_gap: px(10),
                 display: Display::None,
                 ..default()
             },
@@ -42,7 +42,7 @@ fn setup(mut commands: Commands) {
                         flex_grow: 1.0,
                         flex_basis: px(0),
                         min_width: px(0),
-                        padding: UiRect::axes(px(8), px(4)),
+                        padding: UiRect::axes(px(10), px(8)),
                         flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
                         border: UiRect::all(px(1)),
@@ -64,11 +64,12 @@ fn setup(mut commands: Commands) {
                     ));
                     slot.spawn((
                         Node {
-                            height: px(3),
+                            height: px(4),
                             width: percent(100),
+                            border_radius: BorderRadius::MAX,
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.15, 0.18, 0.17)),
+                        BackgroundColor(theme::track()),
                     ))
                     .with_child((
                         Fill(index),
@@ -77,7 +78,7 @@ fn setup(mut commands: Commands) {
                             height: percent(100),
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.35, 0.8, 1.0)),
+                        BackgroundColor(theme::xp()),
                     ));
                 });
             }
@@ -120,7 +121,7 @@ fn update(
         };
         let slot = player.and_then(|(book, _)| book.slots().iter().find(|s| s.id == def.id));
         color.0 = if slot.is_some() {
-            Color::srgb(0.62, 0.86, 0.95)
+            theme::xp()
         } else {
             theme::faint()
         };

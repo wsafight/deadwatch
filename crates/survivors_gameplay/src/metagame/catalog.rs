@@ -25,6 +25,10 @@ pub struct LoadoutDefinition {
     pub requirement: Requirement,
     #[serde(default)]
     pub effects: Vec<ModifierDefinition>,
+    #[serde(default)]
+    pub starting_weapons: Vec<String>,
+    #[serde(default)]
+    pub starting_skills: Vec<ContentId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

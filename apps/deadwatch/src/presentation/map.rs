@@ -36,33 +36,29 @@ pub(super) fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    spawn_floor(&mut commands, &mut meshes, &mut materials);
+    spawn_floor(&mut commands, &server, &mut meshes, &mut materials);
 
     let cube = meshes.add(Cuboid::from_length(1.0));
     let stone = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.12, 0.145, 0.138),
-        perceptual_roughness: 0.92,
-        metallic: 0.06,
+        base_color: Color::srgb(0.82, 0.80, 0.76),
+        base_color_texture: Some(server.load("textures/stone_floor.png")),
+        perceptual_roughness: 0.9,
+        metallic: 0.03,
         unlit: true,
         ..default()
     });
     let stone_dark = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.065, 0.078, 0.074),
-        perceptual_roughness: 0.96,
-        metallic: 0.10,
+        base_color: Color::srgb(0.62, 0.60, 0.56),
+        base_color_texture: Some(server.load("textures/stone_floor.png")),
+        perceptual_roughness: 0.94,
+        metallic: 0.04,
         unlit: true,
         ..default()
     });
     let faded = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.08, 0.12, 0.115, 0.18),
+        base_color: Color::srgba(0.70, 0.68, 0.64, 0.28),
         alpha_mode: AlphaMode::Blend,
         perceptual_roughness: 0.9,
-        ..default()
-    });
-    let roof = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.17, 0.075, 0.070),
-        perceptual_roughness: 0.9,
-        unlit: true,
         ..default()
     });
     let ward = materials.add(StandardMaterial {
@@ -85,6 +81,9 @@ pub(super) fn setup(
     let torch = server.load(GltfAssetLabel::Scene(0).from_asset("models/Dungeon_Torch.glb"));
     let broken_floor =
         server.load(GltfAssetLabel::Scene(0).from_asset("models/Dungeon_Broken_Floor.glb"));
+    let chest = server.load(GltfAssetLabel::Scene(0).from_asset("models/Dungeon_Chest.glb"));
+    let barrel = server.load(GltfAssetLabel::Scene(0).from_asset("models/Dungeon_Barrel.glb"));
+    let banner = server.load(GltfAssetLabel::Scene(0).from_asset("models/Dungeon_Banner.glb"));
 
     for (index, obstacle) in arena.obstacles.obstacles().iter().enumerate() {
         let center = obstacle.center;
@@ -106,19 +105,19 @@ pub(super) fn setup(
             MapScenery,
             Mesh3d(cube.clone()),
             MeshMaterial3d(stone_dark.clone()),
-            Transform::from_translation(logical_to_world(center, 4.0)).with_scale(Vec3::new(
-                half.x * 2.0 + 20.0,
-                8.0,
-                half.y * 2.0 + 20.0,
+            Transform::from_translation(logical_to_world(center, 3.0)).with_scale(Vec3::new(
+                half.x * 2.0 + 10.0,
+                6.0,
+                half.y * 2.0 + 10.0,
             )),
         ));
         commands.spawn((
             MapScenery,
             Mesh3d(cube.clone()),
             MeshMaterial3d(stone.clone()),
-            Transform::from_translation(logical_to_world(center, 43.0)).with_scale(Vec3::new(
+            Transform::from_translation(logical_to_world(center, 14.0)).with_scale(Vec3::new(
                 half.x * 2.0,
-                78.0,
+                22.0,
                 half.y * 2.0,
             )),
             MapOccluder {
@@ -128,32 +127,19 @@ pub(super) fn setup(
                 faded: faded.clone(),
             },
         ));
-        commands.spawn((
-            MapScenery,
-            Mesh3d(cube.clone()),
-            MeshMaterial3d(roof.clone()),
-            Transform::from_translation(logical_to_world(center, 85.0)).with_scale(Vec3::new(
-                half.x * 2.0 + 12.0,
-                7.0,
-                half.y * 2.0 + 12.0,
-            )),
-            MapOccluder {
-                center,
-                half,
-                solid: roof.clone(),
-                faded: faded.clone(),
-            },
-        ));
-
-        for side in [-1.0, 1.0] {
-            let position =
-                face + tangent * side * (if horizontal { half.x } else { half.y }) * 0.72;
+        for corner in [
+            Vec2::new(-1.0, -1.0),
+            Vec2::new(-1.0, 1.0),
+            Vec2::new(1.0, -1.0),
+            Vec2::new(1.0, 1.0),
+        ] {
+            let position = center + Vec2::new(corner.x * half.x, corner.y * half.y);
             commands.spawn((
                 MapScenery,
                 PropOccluder { center, half },
                 WorldAssetRoot(column.clone()),
                 Transform::from_translation(logical_to_world(position, 5.0))
-                    .with_scale(Vec3::splat(28.0)),
+                    .with_scale(Vec3::splat(14.0)),
             ));
         }
         commands.spawn((
@@ -162,7 +148,7 @@ pub(super) fn setup(
             WorldAssetRoot(broken_wall.clone()),
             Transform::from_translation(logical_to_world(face, 6.0))
                 .with_rotation(Quat::from_rotation_y(yaw))
-                .with_scale(Vec3::splat(30.0)),
+                .with_scale(Vec3::splat(16.0)),
         ));
 
         let rubble_position = center - face_normal * (face_depth + 28.0) + tangent * 20.0;
@@ -171,7 +157,7 @@ pub(super) fn setup(
             WorldAssetRoot(rubble.clone()),
             Transform::from_translation(logical_to_world(rubble_position, 2.0))
                 .with_rotation(Quat::from_rotation_y(index as f32 * 0.73))
-                .with_scale(Vec3::splat(24.0)),
+                .with_scale(Vec3::splat(14.0)),
         ));
 
         if index % 3 == 0 {
@@ -181,14 +167,14 @@ pub(super) fn setup(
                 PropOccluder { center, half },
                 WorldAssetRoot(torch.clone()),
                 Transform::from_translation(logical_to_world(torch_position, 5.0))
-                    .with_scale(Vec3::splat(25.0)),
+                    .with_scale(Vec3::splat(15.0)),
             ));
             commands.spawn((
                 MapScenery,
                 PointLight {
-                    color: Color::srgb(1.0, 0.40, 0.12),
-                    intensity: 34_000.0,
-                    range: 190.0,
+                    color: Color::srgb(1.0, 0.72, 0.42),
+                    intensity: 14_000.0,
+                    range: 140.0,
                     radius: 12.0,
                     shadow_maps_enabled: false,
                     ..default()
@@ -203,7 +189,31 @@ pub(super) fn setup(
                 WorldAssetRoot(broken_floor.clone()),
                 Transform::from_translation(logical_to_world(floor_position, 0.6))
                     .with_rotation(Quat::from_rotation_y(index as f32 * 0.91))
-                    .with_scale(Vec3::splat(32.0)),
+                    .with_scale(Vec3::splat(12.0)),
+            ));
+        }
+        if index % 2 == 0 {
+            let stash = center - face_normal * (face_depth + 48.0) - tangent * 26.0;
+            commands.spawn((
+                MapScenery,
+                WorldAssetRoot(if index % 4 == 0 {
+                    chest.clone()
+                } else {
+                    barrel.clone()
+                }),
+                Transform::from_translation(logical_to_world(stash, 2.0))
+                    .with_rotation(Quat::from_rotation_y(yaw + 0.4))
+                    .with_scale(Vec3::splat(14.0)),
+            ));
+        }
+        if index % 3 == 1 {
+            commands.spawn((
+                MapScenery,
+                PropOccluder { center, half },
+                WorldAssetRoot(banner.clone()),
+                Transform::from_translation(logical_to_world(face + tangent * 12.0, 28.0))
+                    .with_rotation(Quat::from_rotation_y(yaw))
+                    .with_scale(Vec3::splat(16.0)),
             ));
         }
     }
@@ -214,14 +224,16 @@ pub(super) fn setup(
 
 fn spawn_floor(
     commands: &mut Commands,
+    server: &AssetServer,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
 ) {
     let material = materials.add(StandardMaterial {
         base_color: Color::WHITE,
-        perceptual_roughness: 0.94,
-        metallic: 0.02,
-        reflectance: 0.18,
+        base_color_texture: Some(server.load("textures/stone_floor.png")),
+        perceptual_roughness: 0.92,
+        metallic: 0.04,
+        reflectance: 0.12,
         ..default()
     });
     commands.spawn((
@@ -235,25 +247,18 @@ fn floor_mesh() -> Mesh {
     let cells = ((ARENA_HALF * 2.0) / FLOOR_TILE) as i32;
     let mut positions = Vec::with_capacity((cells * cells * 4) as usize);
     let mut normals = Vec::with_capacity(positions.capacity());
-    let mut colors = Vec::with_capacity(positions.capacity());
+    let mut uvs = Vec::with_capacity(positions.capacity());
     let mut indices = Vec::with_capacity((cells * cells * 6) as usize);
 
     for z in 0..cells {
         for x in 0..cells {
             let hash = tile_hash(x, z);
             let variation = (hash & 0xff) as f32 / 255.0;
-            let inset = 0.45 + ((hash >> 8) & 3) as f32 * 0.12;
-            let x0 = -ARENA_HALF + x as f32 * FLOOR_TILE + inset;
-            let z0 = -ARENA_HALF + z as f32 * FLOOR_TILE + inset;
-            let x1 = -ARENA_HALF + (x + 1) as f32 * FLOOR_TILE - inset;
-            let z1 = -ARENA_HALF + (z + 1) as f32 * FLOOR_TILE - inset;
-            let height = 0.04 + variation * 0.14;
-            let base = 0.090 + variation * 0.026;
-            let color = if hash % 31 == 0 {
-                [base + 0.018, base * 0.72, base * 0.68, 1.0]
-            } else {
-                [base * 0.91, base, base * 0.96, 1.0]
-            };
+            let x0 = -ARENA_HALF + x as f32 * FLOOR_TILE;
+            let z0 = -ARENA_HALF + z as f32 * FLOOR_TILE;
+            let x1 = -ARENA_HALF + (x + 1) as f32 * FLOOR_TILE;
+            let z1 = -ARENA_HALF + (z + 1) as f32 * FLOOR_TILE;
+            let height = 0.02 + variation * 0.08;
             let first = positions.len() as u32;
             positions.extend_from_slice(&[
                 [x0, height, z0],
@@ -262,7 +267,13 @@ fn floor_mesh() -> Mesh {
                 [x0, height, z1],
             ]);
             normals.extend_from_slice(&[[0.0, 1.0, 0.0]; 4]);
-            colors.extend_from_slice(&[color; 4]);
+            let repeat = 0.011;
+            uvs.extend_from_slice(&[
+                [x0 * repeat, z0 * repeat],
+                [x1 * repeat, z0 * repeat],
+                [x1 * repeat, z1 * repeat],
+                [x0 * repeat, z1 * repeat],
+            ]);
             indices.extend_from_slice(&[
                 first,
                 first + 3,
@@ -280,7 +291,7 @@ fn floor_mesh() -> Mesh {
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
     .with_inserted_indices(Indices::U32(indices))
 }
 
@@ -348,9 +359,9 @@ fn spawn_center_ward(
         commands.spawn((
             MapScenery,
             PointLight {
-                color: Color::srgb(1.0, 0.34, 0.10),
-                intensity: 26_000.0,
-                range: 210.0,
+                color: Color::srgb(1.0, 0.78, 0.48),
+                intensity: 10_000.0,
+                range: 150.0,
                 radius: 12.0,
                 shadow_maps_enabled: false,
                 ..default()

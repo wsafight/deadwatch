@@ -18,11 +18,11 @@ struct PreviewAnimation;
 struct MenuModel(Handle<Gltf>);
 
 fn setup(mut commands: Commands, server: Res<AssetServer>) {
-    commands.insert_resource(MenuModel(server.load("models/Rogue.glb")));
+    commands.insert_resource(MenuModel(server.load("models/Knight.glb")));
     commands
         .spawn((
             MenuPreview,
-            WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset("models/Rogue.glb"))),
+            WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset("models/Knight.glb"))),
             Transform::from_xyz(260.0, 0.0, 70.0)
                 .with_scale(Vec3::splat(210.0))
                 .with_rotation(Quat::from_rotation_y(-0.35)),

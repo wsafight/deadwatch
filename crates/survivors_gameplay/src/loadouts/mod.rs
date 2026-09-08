@@ -12,9 +12,17 @@ use survivors_core::WeaponSlots;
 pub struct Arsenal(pub WeaponSlots<String>);
 impl Arsenal {
     pub fn new(catalog: &WeaponCatalog) -> Result<Self, String> {
+        Self::with_weapons(catalog, &[])
+    }
+    pub fn with_weapons(catalog: &WeaponCatalog, ids: &[String]) -> Result<Self, String> {
         catalog.validate()?;
         let mut slots = WeaponSlots::new(catalog.slots);
-        for id in &catalog.initial {
+        let start = if ids.is_empty() {
+            catalog.initial.as_slice()
+        } else {
+            ids
+        };
+        for id in start {
             let (_, definition) = catalog.find(id).ok_or("unknown initial weapon")?;
             slots
                 .equip_or_upgrade(id.clone(), definition.levels.len() as u32)

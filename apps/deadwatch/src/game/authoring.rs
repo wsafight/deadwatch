@@ -47,6 +47,18 @@ impl Content {
                 ));
             }
         }
+        for loadout in &self.framework.metagame.loadouts {
+            for id in &loadout.starting_weapons {
+                if self.weapons.find(id).is_none() {
+                    return Err(format!("unknown starting weapon {id} on {}", loadout.id));
+                }
+            }
+            for skill in &loadout.starting_skills {
+                if self.framework.skills.skills.iter().all(|s| s.id != *skill) {
+                    return Err(format!("unknown starting skill {skill} on {}", loadout.id));
+                }
+            }
+        }
         Ok(())
     }
     /// Typed JSON-pointer edits are transactional: invalid candidates never replace this draft.

@@ -24,8 +24,12 @@ pub(super) enum UiText {
     Credits,
     Runs,
     Wins,
+    Roster,
     Training,
     Missions,
+    Characters,
+    PermanentUpgrades,
+    Controls,
     Sound,
     Language,
     On,
@@ -59,6 +63,8 @@ pub(super) enum UiText {
     ChooseUpgrade,
     Empty,
     Refill,
+    Unbound,
+    Slot,
 }
 
 pub(super) fn t(language: UiLanguage, key: UiText) -> &'static str {
@@ -112,6 +118,8 @@ pub(super) fn t(language: UiLanguage, key: UiText) -> &'static str {
         (UiLanguage::Chinese, Runs) => "局",
         (UiLanguage::English, Wins) => "wins",
         (UiLanguage::Chinese, Wins) => "次胜利",
+        (UiLanguage::English, Roster) => "Roster",
+        (UiLanguage::Chinese, Roster) => "角色",
         (UiLanguage::English, Training) => "Training",
         (UiLanguage::Chinese, Training) => "训练",
         (UiLanguage::English, Missions) => "Missions",
@@ -182,12 +190,15 @@ pub(super) fn t(language: UiLanguage, key: UiText) -> &'static str {
         (UiLanguage::Chinese, Empty) => "空槽位",
         (UiLanguage::English, Refill) => "REFILL",
         (UiLanguage::Chinese, Refill) => "充能",
-    }
-}
-
-pub(super) fn language_name(language: UiLanguage) -> &'static str {
-    match language {
-        UiLanguage::English => "English",
-        UiLanguage::Chinese => "中文",
+        (UiLanguage::English, Characters) => "CHARACTERS",
+        (UiLanguage::Chinese, Characters) => "角色",
+        (UiLanguage::English, PermanentUpgrades) => "PERMANENT UPGRADES",
+        (UiLanguage::Chinese, PermanentUpgrades) => "永久升级",
+        (UiLanguage::English, Controls) => "CONTROLS",
+        (UiLanguage::Chinese, Controls) => "操作",
+        (UiLanguage::English, Unbound) => "Unbound",
+        (UiLanguage::Chinese, Unbound) => "未绑定",
+        (UiLanguage::English, Slot) => "SLOT",
+        (UiLanguage::Chinese, Slot) => "存档",
     }
 }

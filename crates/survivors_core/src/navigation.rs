@@ -24,6 +24,9 @@ impl NavigationGrid {
             self.blocked[y * self.width + x] = blocked;
         }
     }
+    pub fn is_blocked(&self, x: usize, y: usize) -> bool {
+        x >= self.width || y >= self.height || self.blocked[y * self.width + x]
+    }
     pub fn flow(&self, goal: (usize, usize)) -> FlowField {
         let mut next = vec![None; self.blocked.len()];
         if goal.0 >= self.width || goal.1 >= self.height {

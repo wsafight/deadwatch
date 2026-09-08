@@ -34,7 +34,7 @@ pub(super) fn setup_upgrade_ui(mut commands: Commands) {
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme::scrim(0.84)),
+            BackgroundColor(theme::scrim(0.88)),
             GlobalZIndex(250),
             UpgradeOverlay,
         ))
@@ -43,24 +43,24 @@ pub(super) fn setup_upgrade_ui(mut commands: Commands) {
                 display: Display::Flex,
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: px(16),
+                row_gap: px(22),
                 ..default()
             })
             .with_children(|content| {
                 content.spawn((
                     Text::new("CHOOSE AN UPGRADE"),
                     TextFont {
-                        font_size: FontSize::Px(27.0),
+                        font_size: FontSize::Px(26.0),
                         ..default()
                     },
-                    TextColor(Color::srgb(0.94, 0.96, 0.95)),
+                    TextColor(theme::ink()),
                     UpgradeHeading,
                 ));
                 content
                     .spawn(Node {
                         display: Display::Flex,
                         flex_direction: FlexDirection::Row,
-                        column_gap: px(12),
+                        column_gap: px(16),
                         ..default()
                     })
                     .with_children(spawn_upgrade_cards);
@@ -74,17 +74,17 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
             .spawn((
                 Button,
                 Node {
-                    width: px(212),
-                    height: px(174),
-                    padding: UiRect::all(px(16)),
+                    width: px(248),
+                    height: px(210),
+                    padding: UiRect::all(px(20)),
                     display: Display::Flex,
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
+                    row_gap: px(12),
                     border: UiRect::all(px(1)),
-                    border_radius: theme::radius(),
+                    border_radius: theme::radius_lg(),
                     ..default()
                 },
-                BackgroundColor(theme::surface()),
+                BackgroundColor(theme::surface_raised()),
                 BorderColor::all(theme::border()),
                 UpgradeCard(index),
             ))
@@ -122,10 +122,10 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
                     },
                     Text::new("POWER"),
                     TextFont {
-                        font_size: FontSize::Px(18.0),
+                        font_size: FontSize::Px(20.0),
                         ..default()
                     },
-                    TextColor(theme::accent()),
+                    TextColor(theme::ink()),
                     UpgradeCardTitle(index),
                 ));
                 card.spawn((
@@ -263,7 +263,7 @@ pub(super) fn handle_upgrade_choice(
     for (interaction, card, mut color, mut border) in &mut cards {
         match *interaction {
             Interaction::Pressed => {
-                *color = BackgroundColor(Color::srgb(0.09, 0.34, 0.27));
+                *color = BackgroundColor(theme::accent_soft());
                 *border = BorderColor::all(theme::accent());
                 if interaction.is_changed()
                     && let Some(choice) = choices.options().get(card.0)
@@ -282,7 +282,7 @@ pub(super) fn handle_upgrade_choice(
                 *color = BackgroundColor(if !pads.is_empty() && *selected == card.0 {
                     theme::accent_soft()
                 } else {
-                    theme::surface()
+                    theme::surface_raised()
                 });
                 *border = BorderColor::all(if !pads.is_empty() && *selected == card.0 {
                     theme::border_active()

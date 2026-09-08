@@ -92,7 +92,6 @@ pub fn ensure_run_exists(
         cooldown: config.spawning.initial_delay,
     };
     wave_director.reset(&config.waves);
-    *arsenal = Arsenal::new(&catalog);
     let snapshot = profile
         .progress
         .snapshot(&framework.metagame)
@@ -103,7 +102,20 @@ pub fn ensure_run_exists(
                 .snapshot(&framework.metagame)
                 .expect("valid default loadout")
         });
+    let starting_weapons = framework
+        .metagame
+        .loadout(snapshot.selected.as_str())
+        .map(|loadout| loadout.starting_weapons.as_slice())
+        .unwrap_or(&[]);
+    *arsenal = Arsenal::with_weapons(&catalog, starting_weapons);
     *build = PlayerBuild::new(&framework, &snapshot.effects).expect("validated run modifiers");
+    if let Some(loadout) = framework.metagame.loadout(snapshot.selected.as_str()) {
+        for skill in &loadout.starting_skills {
+            if build.rank(skill.as_str()) == 0 {
+                let _ = build.upgrade(skill.as_str());
+            }
+        }
+    }
     if maximum_skills {
         for skill in &framework.skills.skills {
             for _ in build.rank(skill.id.as_str())..skill.levels.len() as u32 {

@@ -234,7 +234,7 @@ fn update(
     mut hud: Query<
         &mut Node,
         (
-            Or<(With<super::HudRoot>, With<super::weapons::WeaponHud>)>,
+            Or<(With<super::hud::HudRoot>, With<super::weapons::WeaponHud>)>,
             Without<ScreenRoot>,
         ),
     >,
@@ -361,7 +361,7 @@ fn update(
         let selected =
             matches!(button.action, MenuAction::Slot(index) if index == selection.selected);
         *color = BackgroundColor(if disabled {
-            Color::srgb(0.09, 0.10, 0.10)
+            theme::track()
         } else if button.action == MenuAction::Start {
             if focused {
                 theme::accent()

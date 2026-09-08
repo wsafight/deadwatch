@@ -114,14 +114,14 @@ fn setup_scene(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.62, 0.68, 0.67),
-        brightness: 240.0,
+        color: Color::srgb(0.72, 0.70, 0.66),
+        brightness: 210.0,
         ..default()
     });
     commands.spawn((
         DirectionalLight {
-            color: Color::srgb(0.76, 0.88, 1.0),
-            illuminance: 6_800.0,
+            color: Color::srgb(1.0, 0.96, 0.90),
+            illuminance: 6_200.0,
             shadow_maps_enabled: true,
             ..default()
         },
@@ -142,15 +142,15 @@ fn setup_scene(
         Tonemapping::TonyMcMapface,
         DebandDither::Enabled,
         Bloom {
-            intensity: 0.10,
+            intensity: 0.05,
             ..Bloom::NATURAL
         },
         ColorGrading {
             global: ColorGradingGlobal {
-                exposure: 0.10,
-                temperature: -0.04,
-                tint: -0.015,
-                post_saturation: 1.10,
+                exposure: 0.12,
+                temperature: 0.02,
+                tint: 0.0,
+                post_saturation: 0.96,
                 ..default()
             },
             shadows: ColorGradingSection {
@@ -165,12 +165,12 @@ fn setup_scene(
             ..default()
         },
         DistanceFog {
-            color: Color::srgba(0.026, 0.032, 0.031, 0.68),
-            directional_light_color: Color::srgba(0.18, 0.30, 0.28, 0.24),
-            directional_light_exponent: 12.0,
+            color: Color::srgba(0.08, 0.08, 0.075, 0.42),
+            directional_light_color: Color::srgba(0.22, 0.20, 0.16, 0.12),
+            directional_light_exponent: 16.0,
             falloff: FogFalloff::Linear {
-                start: 820.0,
-                end: 1_720.0,
+                start: 1_050.0,
+                end: 1_900.0,
             },
         },
         WorldCamera,
@@ -181,7 +181,7 @@ fn setup_scene(
     ));
 
     let ground_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.072, 0.078, 0.076),
+        base_color: Color::srgb(0.16, 0.15, 0.14),
         perceptual_roughness: 0.96,
         metallic: 0.0,
         ..default()
@@ -270,9 +270,9 @@ fn attach_player_visual(
             ))
             .with_child((
                 PointLight {
-                    color: Color::srgb(0.60, 0.88, 0.78),
-                    intensity: 28_000.0,
-                    range: 165.0,
+                    color: Color::srgb(1.0, 0.86, 0.62),
+                    intensity: 12_000.0,
+                    range: 120.0,
                     radius: 18.0,
                     shadow_maps_enabled: false,
                     ..default()
@@ -300,10 +300,10 @@ fn attach_enemy_visuals(
     >,
 ) {
     for (entity, enemy, position, elite, boss, collider) in &enemies {
-        let (mesh, material, base_height) = match enemy.kind {
-            EnemyKind::Walker => (&assets.walker_mesh, &assets.walker_material, 14.0),
-            EnemyKind::Brute => (&assets.brute_mesh, &assets.brute_material, 17.0),
-            EnemyKind::Hunter => (&assets.hunter_mesh, &assets.hunter_material, 17.0),
+        let (mesh, material, base_height, model) = match enemy.kind {
+            EnemyKind::Walker => (&assets.walker_mesh, &assets.walker_material, 14.0, 1),
+            EnemyKind::Brute => (&assets.brute_mesh, &assets.brute_material, 17.0, 2),
+            EnemyKind::Hunter => (&assets.hunter_mesh, &assets.hunter_material, 17.0, 3),
         };
         let material = if elite.is_some() {
             &assets.elite_material
@@ -318,7 +318,7 @@ fn attach_enemy_visuals(
             MeshMaterial3d(material.clone()),
             world_transform(position.0, center_height).with_scale(Vec3::splat(scale)),
             WorldVisual::at_height(center_height),
-            models::ModelActor(1),
+            models::ModelActor(model),
             models::ModelPriority(if boss.is_some() {
                 200
             } else if elite.is_some() {

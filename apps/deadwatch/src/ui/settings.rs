@@ -1,23 +1,27 @@
-use super::i18n::{UiText, language_name, t};
+use super::i18n::{UiText, t};
 use super::theme;
 use crate::{
     app_state::GameState,
     game::{
         framework::FrameworkConfig,
         input::{Action, InputEditing},
-        profile::{PreferenceRequest, Profile},
+        profile::{
+            Language, PreferenceRequest, Profile,
+            slots::{ProfileSelection, ProfileSlotRequest},
+        },
     },
 };
 use bevy::prelude::*;
 use survivors_gameplay::{
     content::ContentId,
-    metagame::{MetaRequest, MetaView, Requirement},
+    metagame::{MetaRequest, MetaView, Requirement, SlotStatus},
 };
 mod layout;
 pub(super) use layout::{setup, tabs};
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CampTab {
     #[default]
+    Roster,
     Training,
     Missions,
     Settings,
@@ -32,8 +36,10 @@ pub(super) enum Setting {
     Open,
     Close,
     Sound,
-    Language,
+    English,
+    Chinese,
     Save,
+    Slot(usize),
     Tab(CampTab),
     Claim(ContentId),
     Loadout(ContentId),
@@ -58,12 +64,12 @@ fn button(parent: &mut ChildSpawnerCommands, action: Setting, text: &str) {
             action.clone(),
             Node {
                 min_height: px(if matches!(action, Setting::Claim(_)) {
-                    58
+                    64
                 } else {
-                    40
+                    44
                 }),
                 width: percent(100),
-                padding: UiRect::axes(px(14), px(8)),
+                padding: UiRect::axes(px(16), px(10)),
                 align_items: AlignItems::Center,
                 border: UiRect::all(px(1)),
                 border_radius: theme::radius(),
@@ -89,6 +95,7 @@ pub(super) fn update(
     profile: Res<Profile>,
     config: Res<FrameworkConfig>,
     view: Res<MetaView>,
+    selection: Res<ProfileSelection>,
     mut editing: ResMut<InputEditing>,
     mut panels: Query<&mut Node, With<SettingsPanel>>,
     mut labels: Query<(&mut Text, Option<&SettingLabel>, Option<&ProfileSummary>)>,
@@ -147,14 +154,38 @@ pub(super) fn update(
         } else if let Some(label) = label {
             match &label.0 {
                 Setting::Loadout(id) => view.loadouts.get(id).map_or_else(String::new, |d| {
+                    let kit =
+                        config
+                            .metagame
+                            .loadout(id.as_str())
+                            .map_or(String::new(), |loadout| {
+                                let weapons = loadout.starting_weapons.join(" · ");
+                                let skills = loadout
+                                    .starting_skills
+                                    .iter()
+                                    .map(|skill| skill.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(" · ");
+                                if weapons.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!("\n{weapons}   {skills}")
+                                }
+                            });
                     format!(
-                        "{} {}{}",
-                        if &view.selected == id { "(*)" } else { "( )" },
+                        "{} {}\n{}",
+                        if &view.selected == id { "●" } else { "○" },
                         d.name,
-                        if d.unlocked {
-                            String::new()
+                        if !d.unlocked {
+                            format!(
+                                "{} [{}]",
+                                t(language, UiText::Locked),
+                                requirement_label(&d.requirement)
+                            )
+                        } else if &view.selected == id {
+                            format!("{}{kit}", t(language, UiText::Active))
                         } else {
-                            format!(" [{}]", requirement_label(&d.requirement))
+                            kit.trim_start().to_string()
                         }
                     )
                 }),
@@ -224,6 +255,7 @@ pub(super) fn update(
                 Setting::Close => t(language, UiText::Back).into(),
                 Setting::Save => t(language, UiText::SaveProfile).into(),
                 Setting::Reset => t(language, UiText::ResetBindings).into(),
+                Setting::Tab(CampTab::Roster) => t(language, UiText::Roster).into(),
                 Setting::Tab(CampTab::Training) => t(language, UiText::Training).into(),
                 Setting::Tab(CampTab::Missions) => t(language, UiText::Missions).into(),
                 Setting::Tab(CampTab::Settings) => t(language, UiText::Settings).into(),
@@ -232,11 +264,30 @@ pub(super) fn update(
                     t(language, UiText::Sound),
                     t(language, if data.sound { UiText::On } else { UiText::Off })
                 ),
-                Setting::Language => format!(
-                    "{}   {}",
-                    t(language, UiText::Language),
-                    language_name(language)
-                ),
+                Setting::English => "English".into(),
+                Setting::Chinese => "中文".into(),
+                Setting::Slot(index) => {
+                    let Some(entry) = selection.entries.get(*index) else {
+                        continue;
+                    };
+                    let status = match entry.status {
+                        SlotStatus::Empty => t(language, UiText::NewProfile),
+                        SlotStatus::Ready => t(language, UiText::Saved),
+                        SlotStatus::Recovered => t(language, UiText::BackupRecovered),
+                        SlotStatus::Blocked => t(language, UiText::Unavailable),
+                    };
+                    format!(
+                        "{} {}   {}{}",
+                        t(language, UiText::Slot),
+                        index + 1,
+                        status,
+                        if selection.selected == *index {
+                            format!("   [{}]", t(language, UiText::Active))
+                        } else {
+                            String::new()
+                        }
+                    )
+                }
                 Setting::Bind(action) => {
                     let keys = data
                         .bindings
@@ -250,7 +301,7 @@ pub(super) fn update(
                                 .collect::<Vec<_>>()
                                 .join(" / ")
                         })
-                        .unwrap_or_else(|| "Unbound".into());
+                        .unwrap_or_else(|| t(language, UiText::Unbound).into());
                     let action_name = action_name(language, *action);
                     if editing.0 == Some(*action) {
                         format!("{action_name}: ...")
@@ -288,6 +339,9 @@ fn action_name(language: crate::game::profile::Language, action: Action) -> &'st
 
 pub(super) fn style(
     selected: Res<CampTab>,
+    profile: Res<Profile>,
+    selection: Res<ProfileSelection>,
+    view: Res<MetaView>,
     mut buttons: Query<(
         &Setting,
         &Interaction,
@@ -295,8 +349,16 @@ pub(super) fn style(
         &mut BorderColor,
     )>,
 ) {
+    let language = profile.data().language;
     for (setting, interaction, mut background, mut border) in &mut buttons {
-        let active = matches!(setting, Setting::Tab(tab) if *tab == *selected);
+        let active = match setting {
+            Setting::Tab(tab) => *tab == *selected,
+            Setting::English => language == Language::English,
+            Setting::Chinese => language == Language::Chinese,
+            Setting::Slot(index) => selection.selected == *index,
+            Setting::Loadout(id) => &view.selected == id,
+            _ => false,
+        };
         *background = BackgroundColor(if *interaction == Interaction::Pressed {
             theme::accent_strong()
         } else if active {
@@ -341,6 +403,7 @@ pub(super) fn handle(
     mut quests: MessageWriter<survivors_gameplay::quests::ClaimQuest>,
     mut tab: ResMut<CampTab>,
     mut editing: ResMut<InputEditing>,
+    mut slots: MessageWriter<ProfileSlotRequest>,
     keys: Res<ButtonInput<KeyCode>>,
     state: Res<State<GameState>>,
 ) {
@@ -355,9 +418,10 @@ pub(super) fn handle(
     }
     if open.0 && editing.0.is_none() && keys.just_pressed(KeyCode::Tab) {
         *tab = match *tab {
+            CampTab::Roster => CampTab::Training,
             CampTab::Training => CampTab::Missions,
             CampTab::Missions => CampTab::Settings,
-            CampTab::Settings => CampTab::Training,
+            CampTab::Settings => CampTab::Roster,
         };
     }
     if open.0
@@ -399,8 +463,14 @@ pub(super) fn handle(
             Setting::Sound => {
                 preferences.write(PreferenceRequest::ToggleSound);
             }
-            Setting::Language => {
-                preferences.write(PreferenceRequest::ToggleLanguage);
+            Setting::English => {
+                preferences.write(PreferenceRequest::SetLanguage(Language::English));
+            }
+            Setting::Chinese => {
+                preferences.write(PreferenceRequest::SetLanguage(Language::Chinese));
+            }
+            Setting::Slot(index) => {
+                slots.write(ProfileSlotRequest::Select(*index));
             }
             Setting::Save => {
                 preferences.write(PreferenceRequest::Save);

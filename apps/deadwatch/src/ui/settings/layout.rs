@@ -1,6 +1,9 @@
 use super::*;
+use crate::game::profile::slots::SLOT_COUNT;
 #[derive(Component)]
 pub(in crate::ui) struct CampSection(CampTab);
+#[derive(Component)]
+pub(in crate::ui) struct CampHeading(UiText);
 
 pub(in crate::ui) fn setup(
     mut commands: Commands,
@@ -31,15 +34,15 @@ pub(in crate::ui) fn setup(
         .with_children(|root| {
             root.spawn((
                 Node {
-                    width: px(720),
+                    width: px(860),
                     max_width: percent(94),
-                    height: px(660),
+                    height: px(680),
                     max_height: percent(94),
                     flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(px(22)),
+                    padding: UiRect::all(px(26)),
                     row_gap: px(12),
                     border: UiRect::all(px(1)),
-                    border_radius: theme::radius(),
+                    border_radius: theme::radius_lg(),
                     ..default()
                 },
                 BackgroundColor(theme::surface_raised()),
@@ -47,10 +50,10 @@ pub(in crate::ui) fn setup(
             ))
             .with_children(|panel| {
                 panel.spawn((
-                    Text::new("CAMP / PROFILE"),
+                    Text::new("CAMP"),
                     SettingsTitle,
                     TextFont {
-                        font_size: FontSize::Px(24.0),
+                        font_size: FontSize::Px(26.0),
                         ..default()
                     },
                     TextColor(theme::ink()),
@@ -72,14 +75,20 @@ pub(in crate::ui) fn setup(
                     })
                     .with_children(|tabs| {
                         for (tab, label) in [
+                            (CampTab::Roster, "Roster"),
                             (CampTab::Training, "Training"),
                             (CampTab::Missions, "Missions"),
                             (CampTab::Settings, "Settings"),
                         ] {
-                            button(tabs, Setting::Tab(tab), label);
+                            button(tabs, Setting::Tab(tab), label, true);
                         }
                     });
-                for tab in [CampTab::Training, CampTab::Missions, CampTab::Settings] {
+                for tab in [
+                    CampTab::Roster,
+                    CampTab::Training,
+                    CampTab::Missions,
+                    CampTab::Settings,
+                ] {
                     panel
                         .spawn((
                             CampSection(tab),
@@ -90,58 +99,149 @@ pub(in crate::ui) fn setup(
                                 flex_basis: px(0),
                                 min_height: px(0),
                                 overflow: Overflow::scroll_y(),
-                                row_gap: px(8),
+                                row_gap: px(10),
                                 padding: UiRect::vertical(px(4)),
                                 ..default()
                             },
                         ))
                         .with_children(|section| match tab {
+                            CampTab::Roster => {
+                                heading(section, UiText::Characters);
+                                section
+                                    .spawn(Node {
+                                        flex_direction: FlexDirection::Row,
+                                        flex_wrap: FlexWrap::Wrap,
+                                        column_gap: px(10),
+                                        row_gap: px(10),
+                                        ..default()
+                                    })
+                                    .with_children(|row| {
+                                        for loadout in &config.metagame.loadouts {
+                                            card(row, Setting::Loadout(loadout.id.clone()));
+                                        }
+                                    });
+                            }
                             CampTab::Training => {
-                                for loadout in &config.metagame.loadouts {
-                                    button(section, Setting::Loadout(loadout.id.clone()), "");
-                                }
+                                heading(section, UiText::PermanentUpgrades);
                                 for upgrade in &config.metagame.upgrades {
-                                    button(section, Setting::Upgrade(upgrade.id.clone()), "");
+                                    button(section, Setting::Upgrade(upgrade.id.clone()), "", true);
                                 }
                             }
                             CampTab::Missions => {
                                 for quest in &config.quests.quests {
-                                    button(section, Setting::Claim(quest.id.clone()), "");
+                                    button(section, Setting::Claim(quest.id.clone()), "", true);
                                 }
                             }
                             CampTab::Settings => {
-                                button(section, Setting::Sound, "");
-                                button(section, Setting::Language, "");
-                                for action in [
-                                    Action::Up,
-                                    Action::Down,
-                                    Action::Left,
-                                    Action::Right,
-                                    Action::Pause,
-                                    Action::Restart,
-                                ] {
-                                    button(section, Setting::Bind(action), "");
+                                heading(section, UiText::Language);
+                                section
+                                    .spawn(Node {
+                                        column_gap: px(8),
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    })
+                                    .with_children(|row| {
+                                        chip(row, Setting::English, "English");
+                                        chip(row, Setting::Chinese, "中文");
+                                    });
+                                button(section, Setting::Sound, "", true);
+                                heading(section, UiText::SaveSlots);
+                                for index in 0..SLOT_COUNT {
+                                    button(section, Setting::Slot(index), "", true);
                                 }
-                                button(section, Setting::Reset, "Reset bindings");
+                                heading(section, UiText::Controls);
+                                button(section, Setting::Bind(Action::Up), "", true);
+                                button(section, Setting::Bind(Action::Down), "", true);
+                                button(section, Setting::Bind(Action::Left), "", true);
+                                button(section, Setting::Bind(Action::Right), "", true);
+                                button(section, Setting::Bind(Action::Pause), "", true);
+                                button(section, Setting::Bind(Action::Restart), "", true);
+                                button(section, Setting::Reset, "Reset bindings", true);
                                 crate::ui::editor::launcher(section);
                             }
                         });
                 }
                 panel
-                    .spawn((
-                        Node {
-                            column_gap: px(8),
-                            flex_shrink: 0.0,
-                            ..default()
-                        },
-                        BackgroundColor(theme::surface_raised()),
-                    ))
+                    .spawn(Node {
+                        column_gap: px(8),
+                        flex_shrink: 0.0,
+                        ..default()
+                    })
                     .with_children(|footer| {
-                        button(footer, Setting::Save, "Save profile");
-                        button(footer, Setting::Close, "Back");
+                        button(footer, Setting::Save, "Save profile", true);
+                        button(footer, Setting::Close, "Back", true);
                     });
             });
         });
+}
+
+fn heading(parent: &mut ChildSpawnerCommands, text: UiText) {
+    parent.spawn((
+        CampHeading(text),
+        Text::new(""),
+        TextFont {
+            font_size: FontSize::Px(13.0),
+            ..default()
+        },
+        TextColor(theme::accent()),
+    ));
+}
+
+fn button(parent: &mut ChildSpawnerCommands, action: Setting, text: &str, fill: bool) {
+    spawn(parent, action, text, fill, 44.0, 0.0);
+}
+
+fn card(parent: &mut ChildSpawnerCommands, action: Setting) {
+    spawn(parent, action, "", false, 96.0, 220.0);
+}
+
+fn chip(parent: &mut ChildSpawnerCommands, action: Setting, text: &str) {
+    spawn(parent, action, text, false, 42.0, 132.0);
+}
+
+fn spawn(
+    parent: &mut ChildSpawnerCommands,
+    action: Setting,
+    text: &str,
+    fill: bool,
+    height: f32,
+    min_width: f32,
+) {
+    parent
+        .spawn((
+            Button,
+            action.clone(),
+            Node {
+                min_height: px(if matches!(action, Setting::Claim(_)) {
+                    64.0
+                } else {
+                    height
+                }),
+                width: if fill { percent(100) } else { Val::Auto },
+                min_width: if min_width > 0.0 {
+                    px(min_width)
+                } else {
+                    Val::Auto
+                },
+                flex_grow: if fill { 0.0 } else { 1.0 },
+                padding: UiRect::axes(px(16), px(10)),
+                align_items: AlignItems::Center,
+                border: UiRect::all(px(1)),
+                border_radius: theme::radius(),
+                ..default()
+            },
+            BackgroundColor(theme::surface()),
+            BorderColor::all(theme::border()),
+        ))
+        .with_child((
+            Text::new(text),
+            TextFont {
+                font_size: FontSize::Px(14.0),
+                ..default()
+            },
+            TextColor(theme::ink()),
+            SettingLabel(action),
+        ));
 }
 
 pub(in crate::ui) fn tabs(
@@ -149,15 +249,14 @@ pub(in crate::ui) fn tabs(
     profile: Res<Profile>,
     mut sections: Query<(&CampSection, &mut Node, &mut ScrollPosition)>,
     mut titles: Query<&mut Text, With<SettingsTitle>>,
+    mut headings: Query<(&CampHeading, &mut Text), Without<SettingsTitle>>,
 ) {
     let language = profile.data().language;
     for mut title in &mut titles {
-        title.0 = match *selected {
-            CampTab::Training => t(language, UiText::Training),
-            CampTab::Missions => t(language, UiText::Missions),
-            CampTab::Settings => t(language, UiText::Settings),
-        }
-        .into();
+        title.0 = t(language, UiText::Camp).into();
+    }
+    for (heading, mut text) in &mut headings {
+        text.0 = t(language, heading.0).into();
     }
     for (tab, mut node, mut scroll) in &mut sections {
         let display = if tab.0 == *selected {
@@ -181,43 +280,43 @@ mod tests {
         app.init_resource::<CampTab>()
             .insert_resource(Profile::memory(crate::game::profile::ProfileData::default()))
             .add_systems(Update, tabs);
-        let training = app
+        let roster = app
             .world_mut()
             .spawn((
-                CampSection(CampTab::Training),
+                CampSection(CampTab::Roster),
                 Node::default(),
                 ScrollPosition::default(),
             ))
             .id();
-        let missions = app
+        let training = app
             .world_mut()
             .spawn((
-                CampSection(CampTab::Missions),
+                CampSection(CampTab::Training),
                 Node::default(),
                 ScrollPosition(Vec2::Y * 50.0),
             ))
             .id();
         app.update();
         assert_eq!(
-            app.world().get::<Node>(training).unwrap().display,
+            app.world().get::<Node>(roster).unwrap().display,
             Display::Flex
         );
         assert_eq!(
-            app.world().get::<Node>(missions).unwrap().display,
+            app.world().get::<Node>(training).unwrap().display,
             Display::None
         );
-        *app.world_mut().resource_mut::<CampTab>() = CampTab::Missions;
+        *app.world_mut().resource_mut::<CampTab>() = CampTab::Training;
         app.update();
         assert_eq!(
-            app.world().get::<Node>(training).unwrap().display,
+            app.world().get::<Node>(roster).unwrap().display,
             Display::None
         );
         assert_eq!(
-            app.world().get::<Node>(missions).unwrap().display,
+            app.world().get::<Node>(training).unwrap().display,
             Display::Flex
         );
         assert_eq!(
-            app.world().get::<ScrollPosition>(missions).unwrap().0,
+            app.world().get::<ScrollPosition>(training).unwrap().0,
             Vec2::ZERO
         );
     }

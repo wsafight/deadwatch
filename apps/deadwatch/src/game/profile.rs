@@ -23,7 +23,7 @@ pub struct ProfileRun(pub Option<u64>);
 pub enum PreferenceRequest {
     Save,
     ToggleSound,
-    ToggleLanguage,
+    SetLanguage(Language),
     ResetBindings,
     Rebind(Action, KeyCode),
 }
@@ -98,7 +98,7 @@ pub fn handle_requests(
             match *request {
                 PreferenceRequest::Save => {}
                 PreferenceRequest::ToggleSound => data.sound = !data.sound,
-                PreferenceRequest::ToggleLanguage => data.language = data.language.toggled(),
+                PreferenceRequest::SetLanguage(language) => data.language = language,
                 PreferenceRequest::ResetBindings => data.bindings = default_bindings(),
                 PreferenceRequest::Rebind(action, key) => {
                     if matches!(

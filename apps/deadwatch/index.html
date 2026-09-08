@@ -19,7 +19,7 @@
         height: 100%;
         margin: 0;
         overflow: hidden;
-        background: #070b0c;
+        background: #050809;
       }
 
       body {
@@ -33,9 +33,28 @@
         height: 100%;
         outline: none;
       }
+
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #050809;
+        color: #7fe0b8;
+        font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
+        letter-spacing: 0.32em;
+        z-index: 2;
+      }
     </style>
   </head>
   <body>
+    <div id="boot">DEADWATCH</div>
     <canvas id="deadwatch"></canvas>
+    <script>
+      window.addEventListener("TrunkApplicationStarted", () => {
+        document.getElementById("boot")?.remove();
+      });
+    </script>
   </body>
 </html>
+

@@ -29,11 +29,11 @@ pub(super) fn setup_weapon_hud(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: px(18),
-                right: px(18),
-                bottom: px(18),
-                height: px(66),
-                column_gap: px(8),
+                left: px(20),
+                right: px(20),
+                bottom: px(20),
+                height: px(74),
+                column_gap: px(10),
                 ..default()
             },
             GlobalZIndex(100),
@@ -46,7 +46,7 @@ pub(super) fn setup_weapon_hud(
                         flex_grow: 1.0,
                         flex_basis: px(0),
                         min_width: px(0),
-                        padding: UiRect::all(px(8)),
+                        padding: UiRect::all(px(10)),
                         flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
                         border: UiRect::all(px(1)),
@@ -69,18 +69,20 @@ pub(super) fn setup_weapon_hud(
                     slot.spawn((
                         Node {
                             width: percent(100),
-                            height: px(4),
+                            height: px(5),
+                            border_radius: BorderRadius::MAX,
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.15, 0.18, 0.17)),
+                        BackgroundColor(theme::track()),
                     ))
                     .with_child((
                         Node {
                             width: percent(0),
                             height: percent(100),
+                            border_radius: BorderRadius::MAX,
                             ..default()
                         },
-                        BackgroundColor(Color::srgb(0.24, 0.8, 0.6)),
+                        BackgroundColor(theme::accent()),
                         WeaponCooldown(index),
                     ));
                 });
@@ -107,7 +109,7 @@ pub(super) fn update_weapon_hud(
     for (label, mut text, mut color) in &mut labels {
         let equipped = arsenal.0.entries().get(label.0);
         color.0 = if equipped.is_some() {
-            Color::srgb(0.72, 0.92, 0.82)
+            theme::accent()
         } else {
             theme::faint()
         };

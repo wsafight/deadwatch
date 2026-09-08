@@ -46,6 +46,9 @@ impl FromWorld for Arsenal {
 }
 impl Arsenal {
     pub fn new(catalog: &WeaponCatalog) -> Self {
-        Self(equipment::Arsenal::new(catalog).expect("validated initial loadout"))
+        Self::with_weapons(catalog, &[])
+    }
+    pub fn with_weapons(catalog: &WeaponCatalog, ids: &[String]) -> Self {
+        Self(equipment::Arsenal::with_weapons(catalog, ids).expect("validated initial loadout"))
     }
 }

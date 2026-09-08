@@ -26,9 +26,9 @@ impl Default for Arena {
                 obstacles.push(Obstacle {
                     center: Vec2::new(x as f32 * 650.0, y as f32 * 650.0),
                     half_extents: if (x + y) % 2 == 0 {
-                        Vec2::new(140.0, 65.0)
+                        Vec2::new(88.0, 36.0)
                     } else {
-                        Vec2::new(65.0, 140.0)
+                        Vec2::new(36.0, 88.0)
                     },
                 });
             }
@@ -66,10 +66,31 @@ impl Arena {
             return target;
         }
         let cell = Self::cell(point);
-        self.field
-            .as_ref()
-            .and_then(|f| f.next(cell.0, cell.1))
-            .map_or(target, Self::center)
+        if let Some(next) = self.field.as_ref().and_then(|f| f.next(cell.0, cell.1)) {
+            return Self::center(next);
+        }
+        self.nearest_open(cell).map_or(target, Self::center)
+    }
+    fn nearest_open(&self, cell: (usize, usize)) -> Option<(usize, usize)> {
+        for reach in 1..=8 {
+            for dy in -(reach as i32)..=reach as i32 {
+                for dx in -(reach as i32)..=reach as i32 {
+                    if dx.abs().max(dy.abs()) != reach as i32 {
+                        continue;
+                    }
+                    let x = cell.0 as i32 + dx;
+                    let y = cell.1 as i32 + dy;
+                    if x < 0 || y < 0 {
+                        continue;
+                    }
+                    let next = (x as usize, y as usize);
+                    if !self.grid.is_blocked(next.0, next.1) {
+                        return Some(next);
+                    }
+                }
+            }
+        }
+        None
     }
     pub fn spawn_position(&self, point: Vec2, radius: f32) -> Vec2 {
         let limit = ARENA_HALF - radius - 1.0;
@@ -116,9 +137,26 @@ pub fn collide_actors(
 ) {
     for (mut position, previous, collider) in &mut actors {
         let limit = ARENA_HALF - collider.radius;
-        position.0 = arena
+        let mut next = arena
             .obstacles
-            .slide_circle(previous.0, position.0, collider.radius)
-            .clamp(Vec2::splat(-limit), Vec2::splat(limit));
+            .slide_circle(previous.0, position.0, collider.radius);
+        if arena.obstacles.overlaps(next, collider.radius) {
+            next = arena.spawn_position(next, collider.radius);
+        }
+        position.0 = next.clamp(Vec2::splat(-limit), Vec2::splat(limit));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waypoint_escapes_blocked_cells() {
+        let arena = Arena::default();
+        let trapped = Vec2::new(650.0, 0.0);
+        let next = arena.waypoint(trapped, Vec2::ZERO, 20.0);
+        assert!(!arena.obstacles.overlaps(next, 20.0));
+        assert_ne!(next, trapped);
     }
 }

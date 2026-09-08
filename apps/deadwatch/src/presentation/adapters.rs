@@ -9,7 +9,7 @@ use survivors_presentation::{
 pub(super) fn model_catalog() -> ModelCatalog {
     ModelCatalog(vec![
         ModelSource {
-            path: "models/Rogue.glb".into(),
+            path: "models/Knight.glb".into(),
             animations: ["Idle", "Running_A", "Death_A"].map(str::to_owned),
             scale: 27.0,
         },
@@ -17,6 +17,16 @@ pub(super) fn model_catalog() -> ModelCatalog {
             path: "models/Skeleton_Minion.glb".into(),
             animations: ["Idle", "Walking_D_Skeletons", "Death_A"].map(str::to_owned),
             scale: 27.0,
+        },
+        ModelSource {
+            path: "models/Skeleton_Warrior.glb".into(),
+            animations: ["Idle", "Walking_A", "Death_A"].map(str::to_owned),
+            scale: 29.0,
+        },
+        ModelSource {
+            path: "models/Skeleton_Rogue.glb".into(),
+            animations: ["Idle", "Running_A", "Death_A"].map(str::to_owned),
+            scale: 26.0,
         },
     ])
 }

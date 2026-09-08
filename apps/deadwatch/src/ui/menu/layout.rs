@@ -19,14 +19,14 @@ pub(super) fn button(
             Node {
                 width: percent(100),
                 min_height: px(if matches!(action, MenuAction::Slot(_)) {
-                    84
+                    88
                 } else if large {
-                    44
+                    48
                 } else {
-                    36
+                    42
                 }),
                 flex_shrink: 0.0,
-                padding: UiRect::axes(px(18), px(7)),
+                padding: UiRect::axes(px(18), px(10)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
                 border: UiRect::all(px(1)),
@@ -77,28 +77,28 @@ pub(super) fn setup(mut commands: Commands) {
                 height: percent(100),
                 display: Display::None,
                 overflow: Overflow::scroll_y(),
-                padding: UiRect::axes(percent(5), px(12)),
+                padding: UiRect::axes(percent(6), px(24)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(theme::scrim(0.28)),
+            BackgroundColor(theme::scrim(0.62)),
         ))
         .with_children(|root| {
             root.spawn((
                 Node {
-                    width: px(470),
-                    max_width: percent(52),
+                    width: px(520),
+                    max_width: percent(58),
                     min_width: px(320),
-                    padding: UiRect::all(px(18)),
+                    padding: UiRect::all(px(28)),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(7),
+                    row_gap: px(10),
                     flex_shrink: 0.0,
                     border: UiRect::all(px(1)),
-                    border_radius: theme::radius(),
+                    border_radius: theme::radius_lg(),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.025, 0.034, 0.035, 0.91)),
+                BackgroundColor(theme::surface_raised()),
                 BorderColor::all(theme::border()),
             ))
             .with_children(|menu| {
@@ -112,10 +112,19 @@ pub(super) fn setup(mut commands: Commands) {
                     TextColor(theme::accent()),
                 ));
                 menu.spawn((
+                    Node {
+                        width: px(48),
+                        height: px(2),
+                        margin: UiRect::bottom(px(4)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::accent()),
+                ));
+                menu.spawn((
                     MenuHeading(Screen::Home),
                     Text::new("DEADWATCH"),
                     TextFont {
-                        font_size: FontSize::Px(46.0),
+                        font_size: FontSize::Px(48.0),
                         ..default()
                     },
                     TextColor(theme::ink()),
@@ -124,12 +133,12 @@ pub(super) fn setup(mut commands: Commands) {
                     MenuTagline,
                     Text::new("Build your arsenal. Hold the line."),
                     TextFont {
-                        font_size: FontSize::Px(14.0),
+                        font_size: FontSize::Px(15.0),
                         ..default()
                     },
                     TextColor(theme::muted()),
                     Node {
-                        margin: UiRect::bottom(px(8)),
+                        margin: UiRect::bottom(px(10)),
                         ..default()
                     },
                 ));
@@ -188,9 +197,9 @@ pub(super) fn setup(mut commands: Commands) {
                     overflow: Overflow::scroll_y(),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(12),
-                    padding: UiRect::all(px(24)),
+                    padding: UiRect::all(px(28)),
                     border: UiRect::all(px(1)),
-                    border_radius: theme::radius(),
+                    border_radius: theme::radius_lg(),
                     ..default()
                 },
                 BackgroundColor(theme::surface()),
@@ -249,9 +258,9 @@ pub(super) fn setup(mut commands: Commands) {
                 Node {
                     width: px(440),
                     max_width: percent(90),
-                    padding: UiRect::all(px(26)),
+                    padding: UiRect::all(px(32)),
                     border: UiRect::all(px(1)),
-                    border_radius: theme::radius(),
+                    border_radius: theme::radius_lg(),
                     flex_direction: FlexDirection::Column,
                     row_gap: px(16),
                     ..default()
