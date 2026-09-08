@@ -12,9 +12,15 @@ use survivors_presentation::{
     logical_to_world, models, sound, world_transform,
 };
 
-use bevy::camera::ScalingMode;
-use bevy::light::NotShadowCaster;
-use bevy::prelude::*;
+use bevy::{
+    anti_alias::fxaa::Fxaa,
+    camera::ScalingMode,
+    core_pipeline::tonemapping::{DebandDither, Tonemapping},
+    light::{DirectionalLightShadowMap, NotShadowCaster},
+    post_process::bloom::Bloom,
+    prelude::*,
+    render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
+};
 
 use crate::app_state::GameState;
 use crate::game::{
@@ -27,8 +33,6 @@ use weapons::{attach_orbital_visuals, attach_projectile_visuals, setup_weapon_as
 
 const CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 680.0, 760.0);
 const CAMERA_VIEW_HEIGHT: f32 = 820.0;
-const GRID_SIZE: f32 = 80.0;
-const GRID_EXTENT: f32 = 1_100.0;
 
 pub struct PresentationPlugin;
 
@@ -37,6 +41,7 @@ impl Plugin for PresentationPlugin {
         app.init_resource::<PresentationClock>()
             .init_resource::<models::ModelPolicy>()
             .insert_resource(adapters::model_catalog())
+            .insert_resource(DirectionalLightShadowMap { size: 2048 })
             .add_plugins((
                 feedback::FeedbackPlugin,
                 survivors_presentation::ability_fx::AbilityFxPlugin,
@@ -77,12 +82,7 @@ impl Plugin for PresentationPlugin {
                     .in_set(Set::Proxies),
             )
             .add_systems(PostUpdate, map::fade_occluders.in_set(Set::Sync))
-            .add_systems(
-                PostUpdate,
-                (animate_visuals, draw_world_grid)
-                    .chain()
-                    .in_set(Set::Camera),
-            );
+            .add_systems(PostUpdate, animate_visuals.in_set(Set::Camera));
     }
 }
 
@@ -90,6 +90,7 @@ impl Plugin for PresentationPlugin {
 struct VisualAssets {
     player_mesh: Handle<Mesh>,
     player_marker_mesh: Handle<Mesh>,
+    elite_marker_mesh: Handle<Mesh>,
     walker_mesh: Handle<Mesh>,
     brute_mesh: Handle<Mesh>,
     hunter_mesh: Handle<Mesh>,
@@ -97,6 +98,7 @@ struct VisualAssets {
     healing_mesh: Handle<Mesh>,
     player_material: Handle<StandardMaterial>,
     player_marker_material: Handle<StandardMaterial>,
+    elite_marker_material: Handle<StandardMaterial>,
     walker_material: Handle<StandardMaterial>,
     brute_material: Handle<StandardMaterial>,
     hunter_material: Handle<StandardMaterial>,
@@ -112,17 +114,18 @@ fn setup_scene(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.70, 0.78, 0.82),
-        brightness: 260.0,
+        color: Color::srgb(0.62, 0.68, 0.67),
+        brightness: 240.0,
         ..default()
     });
     commands.spawn((
         DirectionalLight {
-            illuminance: 3_200.0,
-            shadow_maps_enabled: false,
+            color: Color::srgb(0.76, 0.88, 1.0),
+            illuminance: 6_800.0,
+            shadow_maps_enabled: true,
             ..default()
         },
-        Transform::default().looking_to(Vec3::new(-0.8, -1.2, -0.5), Vec3::Y),
+        Transform::default().looking_to(Vec3::new(-0.65, -1.25, -0.35), Vec3::Y),
     ));
     commands.spawn((
         Camera3d::default(),
@@ -134,7 +137,42 @@ fn setup_scene(
             ..OrthographicProjection::default_3d()
         }),
         Transform::from_translation(CAMERA_OFFSET).looking_at(Vec3::ZERO, Vec3::Y),
-        Msaa::Sample2,
+        Msaa::Off,
+        Fxaa::default(),
+        Tonemapping::TonyMcMapface,
+        DebandDither::Enabled,
+        Bloom {
+            intensity: 0.10,
+            ..Bloom::NATURAL
+        },
+        ColorGrading {
+            global: ColorGradingGlobal {
+                exposure: 0.10,
+                temperature: -0.04,
+                tint: -0.015,
+                post_saturation: 1.10,
+                ..default()
+            },
+            shadows: ColorGradingSection {
+                saturation: 0.86,
+                contrast: 1.08,
+                ..default()
+            },
+            midtones: ColorGradingSection {
+                contrast: 1.04,
+                ..default()
+            },
+            ..default()
+        },
+        DistanceFog {
+            color: Color::srgba(0.026, 0.032, 0.031, 0.68),
+            directional_light_color: Color::srgba(0.18, 0.30, 0.28, 0.24),
+            directional_light_exponent: 12.0,
+            falloff: FogFalloff::Linear {
+                start: 820.0,
+                end: 1_720.0,
+            },
+        },
         WorldCamera,
         FollowCamera {
             offset: CAMERA_OFFSET,
@@ -143,7 +181,7 @@ fn setup_scene(
     ));
 
     let ground_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.045, 0.055, 0.057),
+        base_color: Color::srgb(0.072, 0.078, 0.076),
         perceptual_roughness: 0.96,
         metallic: 0.0,
         ..default()
@@ -151,14 +189,19 @@ fn setup_scene(
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::default().mesh().size(30_000.0, 30_000.0))),
         MeshMaterial3d(ground_material),
+        Transform::from_xyz(0.0, -0.35, 0.0),
+        map::MapScenery,
     ));
 
     commands.insert_resource(VisualAssets {
         player_mesh: meshes.add(Capsule3d::new(config.player.radius * 0.70, 12.0)),
-        player_marker_mesh: meshes.add(Cuboid::new(
-            config.player.radius * 0.55,
-            5.0,
-            config.player.radius * 0.75,
+        player_marker_mesh: meshes.add(Torus::new(
+            config.player.radius * 0.88,
+            config.player.radius * 1.08,
+        )),
+        elite_marker_mesh: meshes.add(Torus::new(
+            config.enemies.base_radius * 1.05,
+            config.enemies.base_radius * 1.24,
         )),
         walker_mesh: meshes.add(Cylinder::new(config.enemies.base_radius, 28.0)),
         brute_mesh: meshes.add(Cylinder::new(config.enemies.base_radius, 34.0)),
@@ -166,13 +209,14 @@ fn setup_scene(
         gem_mesh: meshes.add(Cuboid::from_length(12.0)),
         healing_mesh: meshes.add(healing_mesh()),
         player_material: materials.add(surface(Color::srgb(0.12, 0.82, 0.55), 0.32)),
-        player_marker_material: materials.add(surface(Color::srgb(0.82, 1.0, 0.92), 0.10)),
+        player_marker_material: materials.add(glow(Color::srgb(0.16, 0.92, 0.64), 8.0)),
+        elite_marker_material: materials.add(glow(Color::srgb(1.0, 0.46, 0.12), 9.0)),
         walker_material: materials.add(surface(Color::srgb(0.92, 0.18, 0.16), 0.18)),
         brute_material: materials.add(surface(Color::srgb(0.58, 0.12, 0.46), 0.30)),
         hunter_material: materials.add(surface(Color::srgb(1.0, 0.43, 0.06), 0.08)),
-        elite_material: materials.add(surface(Color::srgb(0.96, 0.74, 0.12), 0.62)),
-        gem_material: materials.add(surface(Color::srgb(0.10, 0.60, 1.0), 0.38)),
-        healing_material: materials.add(surface(Color::srgb(0.18, 0.92, 0.38), 0.18)),
+        elite_material: materials.add(glow(Color::srgb(0.96, 0.46, 0.10), 4.0)),
+        gem_material: materials.add(glow(Color::srgb(0.08, 0.54, 1.0), 6.0)),
+        healing_material: materials.add(glow(Color::srgb(0.12, 0.94, 0.42), 6.0)),
     });
 }
 
@@ -181,6 +225,15 @@ fn surface(color: Color, metallic: f32) -> StandardMaterial {
         base_color: color,
         perceptual_roughness: 0.52,
         metallic,
+        ..default()
+    }
+}
+fn glow(color: Color, strength: f32) -> StandardMaterial {
+    StandardMaterial {
+        base_color: color,
+        emissive: LinearRgba::from(color) * strength,
+        perceptual_roughness: 0.34,
+        metallic: 0.18,
         ..default()
     }
 }
@@ -212,7 +265,19 @@ fn attach_player_visual(
             .with_child((
                 Mesh3d(assets.player_marker_mesh.clone()),
                 MeshMaterial3d(assets.player_marker_material.clone()),
-                Transform::from_xyz(0.0, 5.0, config.player.radius * 0.72),
+                Transform::from_xyz(0.0, -center_height + 2.0, 0.0),
+                NotShadowCaster,
+            ))
+            .with_child((
+                PointLight {
+                    color: Color::srgb(0.60, 0.88, 0.78),
+                    intensity: 28_000.0,
+                    range: 165.0,
+                    radius: 18.0,
+                    shadow_maps_enabled: false,
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 42.0, 0.0),
             ));
     }
 }
@@ -247,7 +312,8 @@ fn attach_enemy_visuals(
         };
         let scale = collider.radius / config.enemies.base_radius;
         let center_height = base_height * scale;
-        commands.entity(entity).insert((
+        let mut actor = commands.entity(entity);
+        actor.insert((
             Mesh3d(mesh.clone()),
             MeshMaterial3d(material.clone()),
             world_transform(position.0, center_height).with_scale(Vec3::splat(scale)),
@@ -263,6 +329,14 @@ fn attach_enemy_visuals(
             survivors_presentation::interpolation::InterpolatedVisual::default(),
             Visibility::Visible,
         ));
+        if elite.is_some() {
+            actor.with_child((
+                Mesh3d(assets.elite_marker_mesh.clone()),
+                MeshMaterial3d(assets.elite_marker_material.clone()),
+                Transform::from_xyz(0.0, -center_height / scale + 2.0, 0.0),
+                NotShadowCaster,
+            ));
+        }
     }
 }
 
@@ -341,36 +415,5 @@ fn animate_visuals(
         transform.translation.y = visual.center_height + (time.elapsed_secs() * 4.0).sin() * 2.0;
         transform.rotation =
             Quat::from_rotation_y(time.elapsed_secs() * 2.8) * visual.rotation_offset;
-    }
-}
-
-fn draw_world_grid(mut gizmos: Gizmos, players: Query<&WorldPosition, With<Player>>) {
-    let Ok(player) = players.single() else {
-        return;
-    };
-    let min = player.0 - Vec2::splat(GRID_EXTENT);
-    let max = player.0 + Vec2::splat(GRID_EXTENT);
-    let start_x = (min.x / GRID_SIZE).floor() * GRID_SIZE;
-    let start_y = (min.y / GRID_SIZE).floor() * GRID_SIZE;
-    let color = Color::srgba(0.48, 0.58, 0.59, 0.17);
-
-    let mut x = start_x;
-    while x <= max.x {
-        gizmos.line(
-            logical_to_world(Vec2::new(x, min.y), 0.25),
-            logical_to_world(Vec2::new(x, max.y), 0.25),
-            color,
-        );
-        x += GRID_SIZE;
-    }
-
-    let mut y = start_y;
-    while y <= max.y {
-        gizmos.line(
-            logical_to_world(Vec2::new(min.x, y), 0.25),
-            logical_to_world(Vec2::new(max.x, y), 0.25),
-            color,
-        );
-        y += GRID_SIZE;
     }
 }

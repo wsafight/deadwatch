@@ -1,3 +1,4 @@
+use crate::game::profile::Language;
 use crate::game::{Arsenal, PlayerBuild, UpgradeKind, WeaponCatalog};
 #[cfg(test)]
 mod tests;
@@ -14,6 +15,7 @@ pub(super) fn effect(
     build: &PlayerBuild,
     catalog: &WeaponCatalog,
     arsenal: &Arsenal,
+    language: Language,
 ) -> String {
     match choice {
         UpgradeKind::Passive(id) => {
@@ -23,25 +25,39 @@ pub(super) fn effect(
                 let stats = match level.effect {
                     survivors_gameplay::skills::SkillEffect::Lightning {
                         damage, targets, ..
-                    } => format!("DMG {damage:.0}   TARGETS {targets}"),
+                    } => format!(
+                        "{} {damage:.0}   {} {targets}",
+                        term(language, "DMG", "伤害"),
+                        term(language, "TARGETS", "目标")
+                    ),
                     survivors_gameplay::skills::SkillEffect::Frost {
                         damage, duration, ..
-                    } => format!("DMG {damage:.0}\n40% SLOW {duration:.1}s"),
+                    } => format!(
+                        "{} {damage:.0}\n40% {} {duration:.1}s",
+                        term(language, "DMG", "伤害"),
+                        term(language, "SLOW", "减速")
+                    ),
                     survivors_gameplay::skills::SkillEffect::Meteor { damage, burn, .. } => {
-                        format!("DMG {damage:.0}\nBURN {burn:.1}s")
+                        format!(
+                            "{} {damage:.0}\n{} {burn:.1}s",
+                            term(language, "DMG", "伤害"),
+                            term(language, "BURN", "灼烧")
+                        )
                     }
                     survivors_gameplay::skills::SkillEffect::Barrier { capacity } => {
-                        format!("SHIELD {capacity:.0} HP")
+                        format!("{} {capacity:.0}", term(language, "SHIELD", "护盾"))
                     }
                     survivors_gameplay::skills::SkillEffect::Composed {
                         targeting,
                         payload,
                         ..
-                    } => composed_stats(targeting, payload),
+                    } => composed_stats(targeting, payload, language),
                 };
                 return format!(
-                    "LEVEL {next} / {}\n{stats}\nCOOLDOWN {:.1}s",
+                    "{} {next} / {}\n{stats}\n{} {:.1}s",
+                    term(language, "LEVEL", "等级"),
                     skill.levels.len(),
+                    term(language, "COOLDOWN", "冷却"),
                     (level.cooldown * build.stat("cooldown")).clamp(0.25, 60.0)
                 );
             }
@@ -61,19 +77,26 @@ pub(super) fn effect(
                 return String::new();
             };
             let action = if current == 0 {
-                "UNLOCK".into()
+                term(language, "UNLOCK", "解锁").into()
             } else {
-                format!("LEVEL {next}")
+                format!("{} {next}", term(language, "LEVEL", "等级"))
             };
             format!(
-                "{action}\nDMG {:.0}   COUNT {}\nCOOLDOWN {:.2}s{}",
+                "{action}\n{} {:.0}   {} {}\n{} {:.2}s{}",
+                term(language, "DMG", "伤害"),
                 stats.damage,
+                term(language, "COUNT", "数量"),
                 stats.count,
+                term(language, "COOLDOWN", "冷却"),
                 stats.cooldown,
-                weapon
-                    .evolution
-                    .as_ref()
-                    .map_or_else(String::new, |e| format!("\nMAX + {} {}", e.passive, e.rank))
+                weapon.evolution.as_ref().map_or_else(String::new, |e| {
+                    format!(
+                        "\n{} + {} {}",
+                        term(language, "MAX", "满级"),
+                        e.passive,
+                        e.rank
+                    )
+                })
             )
         }
     }
@@ -82,17 +105,39 @@ pub(super) fn effect(
 fn composed_stats(
     targeting: survivors_gameplay::skills::SkillTargeting,
     payload: survivors_gameplay::skills::SkillPayload,
+    language: Language,
 ) -> String {
     use survivors_gameplay::skills::{SkillDamage, SkillStatus};
     let kind = match payload.damage_kind {
-        SkillDamage::Physical => "PHYSICAL",
-        SkillDamage::Fire => "FIRE",
-        SkillDamage::Pure => "PURE",
+        SkillDamage::Physical => term(language, "PHYSICAL", "物理"),
+        SkillDamage::Fire => term(language, "FIRE", "火焰"),
+        SkillDamage::Pure => term(language, "PURE", "真实"),
     };
     let status = match payload.status {
-        Some(SkillStatus::Burning) => format!("BURN {:.1}s", payload.duration),
-        Some(SkillStatus::Chilled) => format!("40% SLOW {:.1}s", payload.duration),
-        None => format!("TARGETS {}", targeting.maximum_targets()),
+        Some(SkillStatus::Burning) => {
+            format!(
+                "{} {:.1}s",
+                term(language, "BURN", "灼烧"),
+                payload.duration
+            )
+        }
+        Some(SkillStatus::Chilled) => format!(
+            "40% {} {:.1}s",
+            term(language, "SLOW", "减速"),
+            payload.duration
+        ),
+        None => format!(
+            "{} {}",
+            term(language, "TARGETS", "目标"),
+            targeting.maximum_targets()
+        ),
     };
     format!("{kind} {:.0}\n{status}", payload.damage)
+}
+
+fn term<'a>(language: Language, english: &'a str, chinese: &'a str) -> &'a str {
+    match language {
+        Language::English => english,
+        Language::Chinese => chinese,
+    }
 }

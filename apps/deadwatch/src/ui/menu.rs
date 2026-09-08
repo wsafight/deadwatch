@@ -1,7 +1,9 @@
 mod layout;
 #[cfg(test)]
 mod tests;
+use super::i18n::{UiText, t};
 use super::settings::{CampTab, SettingsOpen};
+use super::theme;
 use crate::{
     app_state::GameState,
     game::{
@@ -71,6 +73,16 @@ struct SlotLabel(usize);
 struct ActiveProfile;
 #[derive(Component)]
 struct MenuError;
+#[derive(Component)]
+struct MenuButtonLabel(MenuAction);
+#[derive(Component)]
+struct MenuHeading(Screen);
+#[derive(Component)]
+struct MenuEyebrow;
+#[derive(Component)]
+struct MenuTagline;
+#[derive(Component)]
+struct ConfirmBody;
 
 pub(super) fn return_launcher(parent: &mut ChildSpawnerCommands) {
     layout::button(
@@ -231,6 +243,11 @@ fn update(
         Option<&SlotLabel>,
         Option<&ActiveProfile>,
         Option<&MenuError>,
+        Option<&MenuButtonLabel>,
+        Option<&MenuHeading>,
+        Option<&MenuEyebrow>,
+        Option<&MenuTagline>,
+        Option<&ConfirmBody>,
     )>,
     mut buttons: Query<(
         &MenuButton,
@@ -259,16 +276,19 @@ fn update(
     if !menu && !view.confirm {
         return;
     }
-    for (mut text, slot, active, error) in &mut labels {
+    let language = profile.data().language;
+    for (mut text, slot, active, error, button_label, heading, eyebrow, tagline, confirm_body) in
+        &mut labels
+    {
         let value = if let Some(slot) = slot {
             let Some(entry) = selection.entries.get(slot.0) else {
                 continue;
             };
             let status = match entry.status {
-                SlotStatus::Empty => "NEW PROFILE",
-                SlotStatus::Ready => "SAVED",
-                SlotStatus::Recovered => "BACKUP RECOVERED",
-                SlotStatus::Blocked => "UNAVAILABLE",
+                SlotStatus::Empty => t(language, UiText::NewProfile),
+                SlotStatus::Ready => t(language, UiText::Saved),
+                SlotStatus::Recovered => t(language, UiText::BackupRecovered),
+                SlotStatus::Blocked => t(language, UiText::Unavailable),
             };
             let details = entry
                 .data
@@ -276,12 +296,15 @@ fn update(
                 .filter(|_| entry.status != SlotStatus::Blocked)
                 .map_or(String::new(), |data| {
                     format!(
-                        "\n{} credits   |   {} runs   |   {} wins",
+                        "\n{} {}   |   {} {}   |   {} {}",
                         data.progress.credits(),
+                        t(language, UiText::Credits),
                         data.progress
                             .counter(config.metagame.rewards.run_counter.as_str()),
+                        t(language, UiText::Runs),
                         data.progress
-                            .counter(config.metagame.rewards.victory_counter.as_str())
+                            .counter(config.metagame.rewards.victory_counter.as_str()),
+                        t(language, UiText::Wins),
                     )
                 });
             format!(
@@ -289,19 +312,21 @@ fn update(
                 slot.0 + 1,
                 status,
                 if selection.selected == slot.0 {
-                    "   [ACTIVE]"
+                    format!("   [{}]", t(language, UiText::Active))
                 } else {
-                    ""
+                    String::new()
                 },
                 details
             )
         } else if active.is_some() {
             let progress = &profile.data().progress;
             format!(
-                "SLOT {}   /   {} credits   /   {} runs",
+                "SLOT {}   /   {} {}   /   {} {}",
                 selection.selected + 1,
                 progress.credits(),
-                progress.counter(config.metagame.rewards.run_counter.as_str())
+                t(language, UiText::Credits),
+                progress.counter(config.metagame.rewards.run_counter.as_str()),
+                t(language, UiText::Runs),
             )
         } else if error.is_some() {
             selection
@@ -310,6 +335,21 @@ fn update(
                 .or(profile.error())
                 .unwrap_or("")
                 .to_owned()
+        } else if let Some(label) = button_label {
+            menu_action_text(language, label.0).into()
+        } else if let Some(heading) = heading {
+            match heading.0 {
+                Screen::Home => "DEADWATCH",
+                Screen::Slots => t(language, UiText::SaveSlots),
+                Screen::Confirm => t(language, UiText::LeaveRunTitle),
+            }
+            .into()
+        } else if eyebrow.is_some() {
+            t(language, UiText::SurviveTheNight).into()
+        } else if tagline.is_some() {
+            t(language, UiText::Tagline).into()
+        } else if confirm_body.is_some() {
+            t(language, UiText::LeaveRunBody).into()
         } else {
             continue;
         };
@@ -321,20 +361,40 @@ fn update(
         let selected =
             matches!(button.action, MenuAction::Slot(index) if index == selection.selected);
         *color = BackgroundColor(if disabled {
-            Color::srgb(0.12, 0.13, 0.13)
+            Color::srgb(0.09, 0.10, 0.10)
         } else if button.action == MenuAction::Start {
-            Color::srgb(0.13, 0.58, 0.43)
+            if focused {
+                theme::accent()
+            } else {
+                theme::accent_strong()
+            }
         } else if selected || focused {
-            Color::srgb(0.15, 0.22, 0.22)
+            theme::surface_hover()
         } else {
-            Color::srgba(0.06, 0.08, 0.09, 0.92)
+            theme::surface()
         });
         *border = BorderColor::all(if focused && !disabled {
-            Color::srgb(0.5, 0.79, 0.69)
+            theme::border_active()
         } else {
-            Color::srgba(0.4, 0.5, 0.5, 0.22)
+            theme::border()
         });
     }
+}
+
+fn menu_action_text(language: crate::game::profile::Language, action: MenuAction) -> &'static str {
+    let key = match action {
+        MenuAction::Start => UiText::StartGame,
+        MenuAction::Slots => UiText::SaveSlots,
+        MenuAction::Settings => UiText::Settings,
+        MenuAction::Camp => UiText::Camp,
+        MenuAction::Exit => UiText::Exit,
+        MenuAction::Back => UiText::Back,
+        MenuAction::Return => UiText::MainMenu,
+        MenuAction::Confirm => UiText::LeaveRun,
+        MenuAction::Cancel => UiText::Cancel,
+        MenuAction::Slot(_) => return "",
+    };
+    t(language, key)
 }
 
 fn input_focus(

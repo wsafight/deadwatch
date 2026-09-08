@@ -61,6 +61,8 @@ Implementation boundaries and deferred acceptance are tracked in [FOUNDATION.md]
 The configurable gameplay framework follow-up is tracked separately in
 [FRAMEWORK.md](FRAMEWORK.md): optional content/metagame/builds/loadouts/session,
 UI request boundaries, profile migration and an independent no-render host.
+The character, skill and camp expansion plan (design only) is
+[PROGRESSION.md](PROGRESSION.md).
 
 - [ ] Execute the written unit/regression tests, including startup/pause and Boss absence checks.
 - [ ] Play through defeat, victory, restart, progression, save recovery and gamepad workflows.

@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 
+use super::i18n::{UiText, t};
+use super::theme;
 use crate::app_state::GameState;
+use crate::game::profile::Profile;
 use crate::game::{Arsenal, PlayerBuild, UpgradeChoices, WeaponCatalog};
 use survivors_gameplay::builds::ChooseUpgrade;
 mod text;
@@ -16,6 +19,8 @@ pub(super) struct UpgradeCardTitle(usize);
 
 #[derive(Component)]
 pub(super) struct UpgradeCardEffect(usize);
+#[derive(Component)]
+pub(super) struct UpgradeHeading;
 
 pub(super) fn setup_upgrade_ui(mut commands: Commands) {
     commands
@@ -29,7 +34,7 @@ pub(super) fn setup_upgrade_ui(mut commands: Commands) {
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.015, 0.018, 0.02, 0.82)),
+            BackgroundColor(theme::scrim(0.84)),
             GlobalZIndex(250),
             UpgradeOverlay,
         ))
@@ -38,23 +43,24 @@ pub(super) fn setup_upgrade_ui(mut commands: Commands) {
                 display: Display::Flex,
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: px(24),
+                row_gap: px(16),
                 ..default()
             })
             .with_children(|content| {
                 content.spawn((
                     Text::new("CHOOSE AN UPGRADE"),
                     TextFont {
-                        font_size: FontSize::Px(30.0),
+                        font_size: FontSize::Px(27.0),
                         ..default()
                     },
                     TextColor(Color::srgb(0.94, 0.96, 0.95)),
+                    UpgradeHeading,
                 ));
                 content
                     .spawn(Node {
                         display: Display::Flex,
                         flex_direction: FlexDirection::Row,
-                        column_gap: px(16),
+                        column_gap: px(12),
                         ..default()
                     })
                     .with_children(spawn_upgrade_cards);
@@ -68,37 +74,71 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
             .spawn((
                 Button,
                 Node {
-                    width: px(210),
+                    width: px(212),
                     height: px(174),
-                    padding: UiRect::all(px(18)),
+                    padding: UiRect::all(px(16)),
                     display: Display::Flex,
                     flex_direction: FlexDirection::Column,
-                    justify_content: JustifyContent::SpaceBetween,
+                    row_gap: px(10),
                     border: UiRect::all(px(1)),
-                    border_radius: BorderRadius::all(px(6)),
+                    border_radius: theme::radius(),
                     ..default()
                 },
-                BackgroundColor(Color::srgb(0.07, 0.085, 0.088)),
-                BorderColor::all(Color::srgba(0.70, 0.80, 0.78, 0.28)),
+                BackgroundColor(theme::surface()),
+                BorderColor::all(theme::border()),
                 UpgradeCard(index),
             ))
             .with_children(|card| {
+                card.spawn(Node {
+                    width: percent(100),
+                    height: px(15),
+                    align_items: AlignItems::Center,
+                    column_gap: px(8),
+                    ..default()
+                })
+                .with_children(|header| {
+                    header.spawn((
+                        Text::new(format!("0{}", index + 1)),
+                        TextFont {
+                            font_size: FontSize::Px(11.0),
+                            ..default()
+                        },
+                        TextColor(theme::warm()),
+                    ));
+                    header.spawn((
+                        Node {
+                            width: px(30),
+                            height: px(2),
+                            ..default()
+                        },
+                        BackgroundColor(theme::warm()),
+                    ));
+                });
                 card.spawn((
+                    Node {
+                        width: percent(100),
+                        min_height: px(42),
+                        ..default()
+                    },
                     Text::new("POWER"),
                     TextFont {
                         font_size: FontSize::Px(18.0),
                         ..default()
                     },
-                    TextColor(Color::srgb(0.23, 0.94, 0.70)),
+                    TextColor(theme::accent()),
                     UpgradeCardTitle(index),
                 ));
                 card.spawn((
+                    Node {
+                        width: percent(100),
+                        ..default()
+                    },
                     Text::new("+6 projectile damage"),
                     TextFont {
                         font_size: FontSize::Px(14.0),
                         ..default()
                     },
-                    TextColor(Color::srgb(0.70, 0.76, 0.75)),
+                    TextColor(theme::muted()),
                     UpgradeCardEffect(index),
                 ));
             });
@@ -112,12 +152,14 @@ pub(super) fn update_upgrade_ui(
     catalog: Res<WeaponCatalog>,
     arsenal: Res<Arsenal>,
     build: Res<PlayerBuild>,
+    profile: Res<Profile>,
     mut overlays: Query<&mut Node, (With<UpgradeOverlay>, Without<UpgradeCard>)>,
     mut cards: Query<(&UpgradeCard, &mut Node), Without<UpgradeOverlay>>,
     mut texts: Query<(
         &mut Text,
         Option<&UpgradeCardTitle>,
         Option<&UpgradeCardEffect>,
+        Option<&UpgradeHeading>,
     )>,
 ) {
     for mut node in &mut overlays {
@@ -138,7 +180,8 @@ pub(super) fn update_upgrade_ui(
     if *state.get() != GameState::LevelUp {
         return;
     }
-    for (mut text, title, effect) in &mut texts {
+    let language = profile.data().language;
+    for (mut text, title, effect, heading) in &mut texts {
         if let Some(title) = title {
             let value = choices
                 .options()
@@ -152,11 +195,13 @@ pub(super) fn update_upgrade_ui(
                 .options()
                 .get(effect.0)
                 .map_or_else(String::new, |choice| {
-                    text::effect(choice, &build, &catalog, &arsenal)
+                    text::effect(choice, &build, &catalog, &arsenal, language)
                 });
             if text.0 != value {
                 text.0 = value;
             }
+        } else if heading.is_some() {
+            text.0 = t(language, UiText::ChooseUpgrade).into();
         }
     }
 }
@@ -170,7 +215,12 @@ pub(super) fn handle_upgrade_choice(
     state: Res<State<GameState>>,
     choices: Res<UpgradeChoices>,
     mut requests: MessageWriter<ChooseUpgrade>,
-    mut cards: Query<(Ref<Interaction>, &UpgradeCard, &mut BackgroundColor)>,
+    mut cards: Query<(
+        Ref<Interaction>,
+        &UpgradeCard,
+        &mut BackgroundColor,
+        &mut BorderColor,
+    )>,
 ) {
     if *state.get() != GameState::LevelUp || replay.replay.is_some() || choices.options().is_empty()
     {
@@ -210,10 +260,11 @@ pub(super) fn handle_upgrade_choice(
         });
     }
 
-    for (interaction, card, mut color) in &mut cards {
+    for (interaction, card, mut color, mut border) in &mut cards {
         match *interaction {
             Interaction::Pressed => {
                 *color = BackgroundColor(Color::srgb(0.09, 0.34, 0.27));
+                *border = BorderColor::all(theme::accent());
                 if interaction.is_changed()
                     && let Some(choice) = choices.options().get(card.0)
                 {
@@ -224,13 +275,19 @@ pub(super) fn handle_upgrade_choice(
                 }
             }
             Interaction::Hovered => {
-                *color = BackgroundColor(Color::srgb(0.10, 0.16, 0.15));
+                *color = BackgroundColor(theme::surface_hover());
+                *border = BorderColor::all(theme::border_active());
             }
             Interaction::None => {
                 *color = BackgroundColor(if !pads.is_empty() && *selected == card.0 {
-                    Color::srgb(0.10, 0.22, 0.18)
+                    theme::accent_soft()
                 } else {
-                    Color::srgb(0.07, 0.085, 0.088)
+                    theme::surface()
+                });
+                *border = BorderColor::all(if !pads.is_empty() && *selected == card.0 {
+                    theme::border_active()
+                } else {
+                    theme::border()
                 });
             }
         }

@@ -12,7 +12,7 @@ fn composed_upgrade_text_uses_payload_not_visual_preset() {
         visual: SkillKind::Meteor,
     };
     let choice = UpgradeKind::Passive("lightning".parse().unwrap());
-    let text = effect(&choice, &build, &catalog, &arsenal);
+    let text = effect(&choice, &build, &catalog, &arsenal, Language::English);
     assert!(text.contains("PHYSICAL 12") && text.contains("TARGETS 1"));
     assert!(!text.contains("BURN"));
     build.skills.skills[0].levels[0].effect = SkillEffect::Composed {
@@ -30,6 +30,6 @@ fn composed_upgrade_text_uses_payload_not_visual_preset() {
         },
         visual: SkillKind::Lightning,
     };
-    let text = effect(&choice, &build, &catalog, &arsenal);
+    let text = effect(&choice, &build, &catalog, &arsenal, Language::English);
     assert!(text.contains("PURE 12") && text.contains("40% SLOW 3.0s"));
 }

@@ -21,7 +21,7 @@ pub(super) fn refresh_actor_meshes(
         ),
         (
             &assets.player_marker_mesh,
-            Mesh::from(Cuboid::new(next.0 * 0.55, 5.0, next.0 * 0.75)),
+            Mesh::from(Torus::new(next.0 * 0.88, next.0 * 1.08)),
         ),
         (&assets.walker_mesh, Mesh::from(Cylinder::new(next.1, 28.0))),
         (&assets.brute_mesh, Mesh::from(Cylinder::new(next.1, 34.0))),

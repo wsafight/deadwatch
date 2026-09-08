@@ -1,7 +1,7 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
-use super::{WorldVisual, surface, world_transform};
+use super::{WorldVisual, glow, world_transform};
 use crate::game::{
     Collider, OrbitingWeapon, Projectile, WeaponBehavior, WeaponCatalog, WorldPosition,
 };
@@ -71,7 +71,7 @@ pub(super) fn setup_weapon_assets(
             } else {
                 (
                     meshes.add(shape.mesh()),
-                    materials.add(surface(colors[index % colors.len()], 0.35)),
+                    materials.add(glow(colors[index % colors.len()], 5.0)),
                 )
             };
             WeaponVisual {

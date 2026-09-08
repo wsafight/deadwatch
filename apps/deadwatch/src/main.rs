@@ -58,12 +58,18 @@ fn main() -> AppExit {
                 .set(AssetPlugin {
                     file_path: asset_directory(),
                     watch_for_changes_override: Some(cfg!(feature = "hot-reload")),
+                    #[cfg(target_arch = "wasm32")]
+                    meta_check: bevy::asset::AssetMetaCheck::Never,
                     ..default()
                 })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "Deadwatch".into(),
                         resolution,
+                        #[cfg(target_arch = "wasm32")]
+                        canvas: Some("#deadwatch".into()),
+                        #[cfg(target_arch = "wasm32")]
+                        fit_canvas_to_parent: true,
                         resize_constraints: WindowResizeConstraints {
                             // Winit interprets constraints in OS logical units, even with
                             // our rendering scale override. Do not clamp physical benchmarks.
@@ -82,7 +88,7 @@ fn main() -> AppExit {
                     ..default()
                 }),
         )
-        .insert_resource(ClearColor(Color::srgb(0.025, 0.031, 0.033)))
+        .insert_resource(ClearColor(Color::srgb(0.045, 0.052, 0.051)))
         .insert_state(initial_state)
         .add_plugins((
             SurvivorsCorePlugin::default(),
@@ -95,10 +101,15 @@ fn main() -> AppExit {
 }
 
 fn asset_directory() -> String {
+    #[cfg(target_arch = "wasm32")]
+    return "assets".into();
+
+    #[cfg(not(target_arch = "wasm32"))]
     let packaged_assets = std::env::current_exe()
         .ok()
         .and_then(|path| path.parent().map(|parent| parent.join("assets")))
         .filter(|path| path.is_dir());
+    #[cfg(not(target_arch = "wasm32"))]
     packaged_assets
         .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets"))
         .to_string_lossy()

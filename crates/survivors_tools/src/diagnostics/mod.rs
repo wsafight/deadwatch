@@ -1,5 +1,5 @@
-use bevy::prelude::*;
-use std::{path::PathBuf, time::Instant};
+use bevy::{platform::time::Instant, prelude::*};
+use std::path::PathBuf;
 use survivors_core::{SampleWindow, SimulationStage};
 pub mod baseline;
 pub mod capture;

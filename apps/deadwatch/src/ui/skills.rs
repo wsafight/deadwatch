@@ -1,6 +1,8 @@
+use super::i18n::{UiText, t};
+use super::theme;
 use crate::{
     app_state::GameState,
-    game::{Player, PlayerBuild},
+    game::{Player, PlayerBuild, profile::Profile},
 };
 use bevy::prelude::*;
 use survivors_gameplay::skills::{Barrier, SkillBook};
@@ -27,7 +29,7 @@ fn setup(mut commands: Commands) {
                 left: px(18),
                 right: px(18),
                 bottom: px(92),
-                height: px(44),
+                height: px(48),
                 column_gap: px(8),
                 display: Display::None,
                 ..default()
@@ -43,9 +45,12 @@ fn setup(mut commands: Commands) {
                         padding: UiRect::axes(px(8), px(4)),
                         flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
+                        border: UiRect::all(px(1)),
+                        border_radius: theme::radius(),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.025, 0.03, 0.033, 0.82)),
+                    BackgroundColor(theme::surface()),
+                    BorderColor::all(theme::border()),
                 ))
                 .with_children(|slot| {
                     slot.spawn((
@@ -55,7 +60,7 @@ fn setup(mut commands: Commands) {
                             font_size: FontSize::Px(11.0),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.78, 0.85, 0.88)),
+                        TextColor(theme::ink()),
                     ));
                     slot.spawn((
                         Node {
@@ -83,9 +88,10 @@ fn update(
     time: Res<Time>,
     state: Res<State<GameState>>,
     build: Res<PlayerBuild>,
+    profile: Res<Profile>,
     players: Query<(&SkillBook, &Barrier), With<Player>>,
     mut roots: Query<&mut Node, (With<SkillHud>, Without<Fill>)>,
-    mut labels: Query<(&Label, &mut Text)>,
+    mut labels: Query<(&Label, &mut Text, &mut TextColor)>,
     mut fills: Query<(&Fill, &mut Node), Without<SkillHud>>,
     mut elapsed: Local<f32>,
 ) {
@@ -104,27 +110,42 @@ fn update(
         return;
     }
     *elapsed = 0.0;
+    let language = profile.data().language;
     let player = players.single().ok();
-    for (label, mut text) in &mut labels {
+    for (label, mut text, mut color) in &mut labels {
         let Some(def) = build.skills.skills.get(label.0) else {
             text.0.clear();
+            color.0 = theme::faint();
             continue;
         };
         let slot = player.and_then(|(book, _)| book.slots().iter().find(|s| s.id == def.id));
+        color.0 = if slot.is_some() {
+            Color::srgb(0.62, 0.86, 0.95)
+        } else {
+            theme::faint()
+        };
         text.0 = slot.map_or_else(
-            || format!("{}\nLOCKED", def.name),
+            || format!("{}\n{}", def.name, t(language, UiText::Locked)),
             |s| {
                 if !s.level.effect.is_offensive() {
                     let shield = player.map_or(0.0, |(_, b)| b.current());
                     format!(
-                        "{} L{}   {:.0} HP\nREFILL {:.1}s",
+                        "{} {} {}   {:.0} HP\n{} {:.1}s",
                         s.name,
+                        t(language, UiText::Level),
                         s.rank,
                         shield,
+                        t(language, UiText::Refill),
                         s.remaining()
                     )
                 } else {
-                    format!("{} L{}\n{:.1}s", s.name, s.rank, s.remaining())
+                    format!(
+                        "{} {} {}\n{:.1}s",
+                        s.name,
+                        t(language, UiText::Level),
+                        s.rank,
+                        s.remaining()
+                    )
                 }
             },
         );

@@ -1,3 +1,5 @@
+use super::i18n::{UiText, language_name, t};
+use super::theme;
 use crate::{
     app_state::GameState,
     game::{
@@ -30,6 +32,7 @@ pub(super) enum Setting {
     Open,
     Close,
     Sound,
+    Language,
     Save,
     Tab(CampTab),
     Claim(ContentId),
@@ -57,14 +60,17 @@ fn button(parent: &mut ChildSpawnerCommands, action: Setting, text: &str) {
                 min_height: px(if matches!(action, Setting::Claim(_)) {
                     58
                 } else {
-                    32
+                    40
                 }),
                 width: percent(100),
-                padding: UiRect::axes(px(12), px(6)),
+                padding: UiRect::axes(px(14), px(8)),
                 align_items: AlignItems::Center,
+                border: UiRect::all(px(1)),
+                border_radius: theme::radius(),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.11, 0.15, 0.14)),
+            BackgroundColor(theme::surface()),
+            BorderColor::all(theme::border()),
         ))
         .with_child((
             Text::new(text),
@@ -72,6 +78,7 @@ fn button(parent: &mut ChildSpawnerCommands, action: Setting, text: &str) {
                 font_size: FontSize::Px(14.0),
                 ..default()
             },
+            TextColor(theme::ink()),
             SettingLabel(action),
         ));
 }
@@ -97,32 +104,45 @@ pub(super) fn update(
         return;
     }
     let data = profile.data();
+    let language = data.language;
     for (mut text, label, summary) in &mut labels {
         let value = if summary.is_some() {
+            let status = if profile.writable() {
+                profile
+                    .error()
+                    .unwrap_or(if profile.saves() > 0 {
+                        t(language, UiText::ProfileSaved)
+                    } else {
+                        t(language, UiText::ProfileLoaded)
+                    })
+                    .to_owned()
+            } else {
+                format!(
+                    "{}: {}",
+                    t(language, UiText::ReadOnly),
+                    profile.error().unwrap_or(t(language, UiText::Unavailable))
+                )
+            };
+            let location = profile.path().map_or_else(
+                || t(language, UiText::BrowserStorage).to_owned(),
+                |path| path.display().to_string(),
+            );
             format!(
-                "{} credits   |   {} runs   |   {} wins\n{}{}\n{}",
+                "{} {}   |   {} {}   |   {} {}\n{}\n{}",
                 view.credits,
+                t(language, UiText::Credits),
                 view.counters
                     .get(&config.metagame.rewards.run_counter)
                     .copied()
                     .unwrap_or(0),
+                t(language, UiText::Runs),
                 view.counters
                     .get(&config.metagame.rewards.victory_counter)
                     .copied()
                     .unwrap_or(0),
-                if profile.writable() {
-                    ""
-                } else {
-                    "READ-ONLY: "
-                },
-                profile.error().unwrap_or(if profile.saves() > 0 {
-                    "Profile saved"
-                } else {
-                    "Profile loaded"
-                }),
-                profile
-                    .path()
-                    .map_or(String::new(), |p| p.display().to_string())
+                t(language, UiText::Wins),
+                status,
+                location,
             )
         } else if let Some(label) = label {
             match &label.0 {
@@ -145,12 +165,16 @@ pub(super) fn update(
                         u.rank,
                         u.max_rank,
                         if !u.unlocked {
-                            "LOCKED".into()
+                            t(language, UiText::Locked).into()
                         } else {
-                            u.next_cost.map_or("MAX".into(), |cost| {
+                            u.next_cost.map_or(t(language, UiText::Max).into(), |cost| {
                                 format!(
-                                    "[{cost}]{}",
-                                    if u.affordable { "" } else { " - need credits" }
+                                    "[{cost}] {}",
+                                    if u.affordable {
+                                        ""
+                                    } else {
+                                        t(language, UiText::NeedCredits)
+                                    }
                                 )
                             })
                         }
@@ -166,9 +190,9 @@ pub(super) fn update(
                         let stages = quest.resolved_stages();
                         let done = data.quests.completed_stages(quest) as usize;
                         let status = match data.quests.state(quest, &data.progress) {
-                            QuestState::Active => "IN PROGRESS",
-                            QuestState::Ready => "CLAIM",
-                            QuestState::Claimed => "CLAIMED",
+                            QuestState::Active => t(language, UiText::InProgress),
+                            QuestState::Ready => t(language, UiText::Claim),
+                            QuestState::Claimed => t(language, UiText::Claimed),
                         };
                         let current = stages.get(done).or_else(|| stages.last());
                         let credits = current.map(|s| s.credits).unwrap_or(quest.credits);
@@ -188,11 +212,31 @@ pub(super) fn update(
                             String::new()
                         };
                         format!(
-                            "{}{stage}   +{credits} credits   [{}]\n{}   {}",
-                            quest.name, status, quest.description, progress
+                            "{}{stage}   +{credits} {}   [{}]\n{}   {}",
+                            quest.name,
+                            t(language, UiText::Credits),
+                            status,
+                            quest.description,
+                            progress
                         )
                     }),
-                Setting::Sound => format!("[{}] Sound", if data.sound { "x" } else { " " }),
+                Setting::Open => t(language, UiText::CampProfile).into(),
+                Setting::Close => t(language, UiText::Back).into(),
+                Setting::Save => t(language, UiText::SaveProfile).into(),
+                Setting::Reset => t(language, UiText::ResetBindings).into(),
+                Setting::Tab(CampTab::Training) => t(language, UiText::Training).into(),
+                Setting::Tab(CampTab::Missions) => t(language, UiText::Missions).into(),
+                Setting::Tab(CampTab::Settings) => t(language, UiText::Settings).into(),
+                Setting::Sound => format!(
+                    "{}   {}",
+                    t(language, UiText::Sound),
+                    t(language, if data.sound { UiText::On } else { UiText::Off })
+                ),
+                Setting::Language => format!(
+                    "{}   {}",
+                    t(language, UiText::Language),
+                    language_name(language)
+                ),
                 Setting::Bind(action) => {
                     let keys = data
                         .bindings
@@ -207,13 +251,13 @@ pub(super) fn update(
                                 .join(" / ")
                         })
                         .unwrap_or_else(|| "Unbound".into());
+                    let action_name = action_name(language, *action);
                     if editing.0 == Some(*action) {
-                        format!("{action:?}: ...")
+                        format!("{action_name}: ...")
                     } else {
-                        format!("{action:?}: {keys}")
+                        format!("{action_name}: {keys}")
                     }
                 }
-                _ => continue,
             }
         } else {
             continue;
@@ -221,6 +265,52 @@ pub(super) fn update(
         if text.0 != value {
             text.0 = value;
         }
+    }
+}
+
+fn action_name(language: crate::game::profile::Language, action: Action) -> &'static str {
+    use crate::game::profile::Language;
+    match (language, action) {
+        (Language::English, Action::Up) => "Move up",
+        (Language::Chinese, Action::Up) => "向上移动",
+        (Language::English, Action::Down) => "Move down",
+        (Language::Chinese, Action::Down) => "向下移动",
+        (Language::English, Action::Left) => "Move left",
+        (Language::Chinese, Action::Left) => "向左移动",
+        (Language::English, Action::Right) => "Move right",
+        (Language::Chinese, Action::Right) => "向右移动",
+        (Language::English, Action::Pause) => "Pause",
+        (Language::Chinese, Action::Pause) => "暂停",
+        (Language::English, Action::Restart) => "Restart",
+        (Language::Chinese, Action::Restart) => "重新开始",
+    }
+}
+
+pub(super) fn style(
+    selected: Res<CampTab>,
+    mut buttons: Query<(
+        &Setting,
+        &Interaction,
+        &mut BackgroundColor,
+        &mut BorderColor,
+    )>,
+) {
+    for (setting, interaction, mut background, mut border) in &mut buttons {
+        let active = matches!(setting, Setting::Tab(tab) if *tab == *selected);
+        *background = BackgroundColor(if *interaction == Interaction::Pressed {
+            theme::accent_strong()
+        } else if active {
+            theme::accent_soft()
+        } else if *interaction == Interaction::Hovered {
+            theme::surface_hover()
+        } else {
+            theme::surface()
+        });
+        *border = BorderColor::all(if active || *interaction == Interaction::Hovered {
+            theme::border_active()
+        } else {
+            theme::border()
+        });
     }
 }
 
@@ -308,6 +398,9 @@ pub(super) fn handle(
             }
             Setting::Sound => {
                 preferences.write(PreferenceRequest::ToggleSound);
+            }
+            Setting::Language => {
+                preferences.write(PreferenceRequest::ToggleLanguage);
             }
             Setting::Save => {
                 preferences.write(PreferenceRequest::Save);

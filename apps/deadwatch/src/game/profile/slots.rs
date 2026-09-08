@@ -3,8 +3,12 @@ use super::{Profile, ProfileData, ProfileRun};
 mod tests;
 use crate::{app_state::GameState, game::framework::FrameworkConfig};
 use bevy::prelude::*;
+#[cfg(target_arch = "wasm32")]
+use survivors_core::SaveSchema;
+#[cfg(not(target_arch = "wasm32"))]
+use survivors_gameplay::metagame::ProfileSlots;
 use survivors_gameplay::{
-    metagame::{ProfileSlots, SlotPreview, SlotStatus},
+    metagame::{SlotPreview, SlotStatus},
     session::{SessionCommand, SessionRequest},
 };
 
@@ -12,6 +16,7 @@ pub const SLOT_COUNT: usize = 3;
 
 #[derive(Resource)]
 pub struct ProfileSelection {
+    #[cfg(not(target_arch = "wasm32"))]
     slots: Option<ProfileSlots<ProfileData>>,
     pub selected: usize,
     pub entries: Vec<SlotPreview<ProfileData>>,
@@ -26,6 +31,7 @@ pub enum ProfileSlotRequest {
 }
 
 pub fn load(config: &FrameworkConfig) -> (Profile, ProfileSelection) {
+    #[cfg(not(target_arch = "wasm32"))]
     let directory = ["DEADWATCH_PROFILE_DIR", "BEVY_ROUGE_PROFILE_DIR"]
         .into_iter()
         .filter_map(std::env::var_os)
@@ -36,6 +42,7 @@ pub fn load(config: &FrameworkConfig) -> (Profile, ProfileSelection) {
             directories::ProjectDirs::from("org", "survivors", "bevy-rouge")
                 .map(|dirs| dirs.data_local_dir().to_path_buf())
         });
+    #[cfg(not(target_arch = "wasm32"))]
     let slots = directory.and_then(|directory| {
         ProfileSlots::new((0..SLOT_COUNT).map(|index| {
             directory.join(if index == 0 {
@@ -46,6 +53,7 @@ pub fn load(config: &FrameworkConfig) -> (Profile, ProfileSelection) {
         }))
         .ok()
     });
+    #[cfg(not(target_arch = "wasm32"))]
     let mut profile = slots.as_ref().map_or_else(
         || Profile::load(None, ProfileData::for_catalog(&config.metagame)),
         |slots| {
@@ -54,8 +62,16 @@ pub fn load(config: &FrameworkConfig) -> (Profile, ProfileSelection) {
                 .expect("first slot")
         },
     );
+    #[cfg(target_arch = "wasm32")]
+    let mut profile =
+        browser_open(0, ProfileData::for_catalog(&config.metagame)).unwrap_or_else(|error| {
+            let mut profile = Profile::memory(ProfileData::for_catalog(&config.metagame));
+            profile.block(error);
+            profile
+        });
     validate(&mut profile, config);
     let mut selection = ProfileSelection {
+        #[cfg(not(target_arch = "wasm32"))]
         slots,
         selected: 0,
         entries: Vec::new(),
@@ -73,18 +89,27 @@ fn validate(profile: &mut Profile, config: &FrameworkConfig) {
 
 impl ProfileSelection {
     fn refresh(&mut self, config: &FrameworkConfig) {
-        self.entries = self.slots.as_ref().map_or_else(
-            || {
-                (0..SLOT_COUNT)
-                    .map(|_| SlotPreview {
-                        status: SlotStatus::Blocked,
-                        data: None,
-                        error: Some("Profile directory unavailable".into()),
-                    })
-                    .collect()
-            },
-            ProfileSlots::inspect,
-        );
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.entries = (0..SLOT_COUNT)
+                .map(|index| browser_preview(index))
+                .collect();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.entries = self.slots.as_ref().map_or_else(
+                || {
+                    (0..SLOT_COUNT)
+                        .map(|_| SlotPreview {
+                            status: SlotStatus::Blocked,
+                            data: None,
+                            error: Some("Profile directory unavailable".into()),
+                        })
+                        .collect()
+                },
+                ProfileSlots::inspect,
+            );
+        }
         for entry in &mut self.entries {
             if let Some(data) = &entry.data
                 && let Err(error) = data.progress.validate_catalog(&config.metagame)
@@ -121,6 +146,7 @@ pub fn handle(
         match *request {
             ProfileSlotRequest::Refresh => selection.refresh(&config),
             ProfileSlotRequest::Select(index) => {
+                #[cfg(not(target_arch = "wasm32"))]
                 let loaded = selection
                     .slots
                     .as_ref()
@@ -128,6 +154,8 @@ pub fn handle(
                     .and_then(|slots| {
                         slots.open(index, ProfileData::for_catalog(&config.metagame))
                     });
+                #[cfg(target_arch = "wasm32")]
+                let loaded = browser_open(index, ProfileData::for_catalog(&config.metagame));
                 match loaded {
                     Ok(mut loaded) => {
                         validate(&mut loaded, &config);
@@ -180,4 +208,104 @@ pub fn refresh_selected(profile: Res<Profile>, mut selection: ResMut<ProfileSele
         entry.data = Some(profile.data().clone());
         entry.error = profile.error().map(str::to_owned);
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn persist_browser_profile() {}
+
+#[cfg(target_arch = "wasm32")]
+pub fn persist_browser_profile(mut profile: ResMut<Profile>, selection: Res<ProfileSelection>) {
+    if !profile.is_changed() || profile.saves() == 0 || !profile.writable() {
+        return;
+    }
+    if let Err(error) = browser_save(selection.selected, profile.data()) {
+        profile.block(error);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn browser_storage() -> Result<web_sys::Storage, String> {
+    web_sys::window()
+        .ok_or("Browser window unavailable")?
+        .local_storage()
+        .map_err(|error| format!("Cannot access browser storage: {error:?}"))?
+        .ok_or("Browser storage unavailable".into())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn browser_key(index: usize) -> Result<String, String> {
+    if index >= SLOT_COUNT {
+        return Err("unknown profile slot".into());
+    }
+    Ok(format!("deadwatch.profile.{}", index + 1))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn browser_load(index: usize) -> Result<Option<ProfileData>, String> {
+    let Some(raw) = browser_storage()?
+        .get_item(&browser_key(index)?)
+        .map_err(|error| format!("Cannot read browser profile: {error:?}"))?
+    else {
+        return Ok(None);
+    };
+    let envelope: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    if envelope.get("schema").and_then(serde_json::Value::as_str) != Some(ProfileData::ID) {
+        return Err("save schema mismatch".into());
+    }
+    let version = envelope
+        .get("version")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .ok_or("missing save version")?;
+    if version > ProfileData::VERSION {
+        return Err("save was created by a newer version".into());
+    }
+    let payload = envelope
+        .get("payload")
+        .cloned()
+        .ok_or("missing save payload")?;
+    let migrated = ProfileData::migrate(version, payload)?;
+    let value: ProfileData = serde_json::from_value(migrated).map_err(|e| e.to_string())?;
+    value.validate()?;
+    Ok(Some(value))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn browser_open(index: usize, fallback: ProfileData) -> Result<Profile, String> {
+    Ok(Profile::memory(browser_load(index)?.unwrap_or(fallback)))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn browser_preview(index: usize) -> SlotPreview<ProfileData> {
+    match browser_load(index) {
+        Ok(Some(data)) => SlotPreview {
+            status: SlotStatus::Ready,
+            data: Some(data),
+            error: None,
+        },
+        Ok(None) => SlotPreview {
+            status: SlotStatus::Empty,
+            data: None,
+            error: None,
+        },
+        Err(error) => SlotPreview {
+            status: SlotStatus::Blocked,
+            data: None,
+            error: Some(error),
+        },
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn browser_save(index: usize, value: &ProfileData) -> Result<(), String> {
+    value.validate()?;
+    let encoded = serde_json::to_string(&serde_json::json!({
+        "schema": ProfileData::ID,
+        "version": ProfileData::VERSION,
+        "payload": value,
+    }))
+    .map_err(|error| error.to_string())?;
+    browser_storage()?
+        .set_item(&browser_key(index)?, &encoded)
+        .map_err(|error| format!("Cannot save browser profile: {error:?}"))
 }

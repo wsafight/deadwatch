@@ -64,7 +64,7 @@ fn visibility(
     mut previews: Query<&mut Visibility, With<MenuPreview>>,
     mut cameras: Query<&mut Transform, With<WorldCamera>>,
     mut animations: Query<&mut AnimationPlayer, With<PreviewAnimation>>,
-    mut scenery: Query<&mut Visibility, (With<super::map::MapOccluder>, Without<MenuPreview>)>,
+    mut scenery: Query<&mut Visibility, (With<super::map::MapScenery>, Without<MenuPreview>)>,
 ) {
     for mut visibility in &mut scenery {
         visibility.set_if_neq(if *state.get() == GameState::Menu {

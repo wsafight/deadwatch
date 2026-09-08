@@ -1,6 +1,5 @@
 use super::PerformanceReport;
-use bevy::prelude::*;
-use std::time::Instant;
+use bevy::{platform::time::Instant, prelude::*};
 use survivors_core::SimulationStage as Stage;
 
 pub(super) fn register(app: &mut App) {

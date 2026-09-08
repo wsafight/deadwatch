@@ -26,30 +26,34 @@ pub(in crate::ui) fn setup(
                 justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.015, 0.02, 0.018, 0.94)),
+            BackgroundColor(theme::scrim(0.94)),
         ))
         .with_children(|root| {
             root.spawn((
                 Node {
-                    width: px(640),
+                    width: px(720),
                     max_width: percent(94),
                     height: px(660),
                     max_height: percent(94),
                     flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(px(18)),
-                    row_gap: px(10),
+                    padding: UiRect::all(px(22)),
+                    row_gap: px(12),
+                    border: UiRect::all(px(1)),
+                    border_radius: theme::radius(),
                     ..default()
                 },
-                BackgroundColor(Color::srgb(0.045, 0.065, 0.058)),
+                BackgroundColor(theme::surface_raised()),
+                BorderColor::all(theme::border()),
             ))
             .with_children(|panel| {
                 panel.spawn((
                     Text::new("CAMP / PROFILE"),
                     SettingsTitle,
                     TextFont {
-                        font_size: FontSize::Px(20.0),
+                        font_size: FontSize::Px(24.0),
                         ..default()
                     },
+                    TextColor(theme::ink()),
                 ));
                 panel.spawn((
                     ProfileSummary,
@@ -58,6 +62,7 @@ pub(in crate::ui) fn setup(
                         font_size: FontSize::Px(13.0),
                         ..default()
                     },
+                    TextColor(theme::muted()),
                 ));
                 panel
                     .spawn(Node {
@@ -82,9 +87,11 @@ pub(in crate::ui) fn setup(
                             Node {
                                 flex_direction: FlexDirection::Column,
                                 flex_grow: 1.0,
+                                flex_basis: px(0),
                                 min_height: px(0),
                                 overflow: Overflow::scroll_y(),
-                                row_gap: px(6),
+                                row_gap: px(8),
+                                padding: UiRect::vertical(px(4)),
                                 ..default()
                             },
                         ))
@@ -104,6 +111,7 @@ pub(in crate::ui) fn setup(
                             }
                             CampTab::Settings => {
                                 button(section, Setting::Sound, "");
+                                button(section, Setting::Language, "");
                                 for action in [
                                     Action::Up,
                                     Action::Down,
@@ -120,11 +128,14 @@ pub(in crate::ui) fn setup(
                         });
                 }
                 panel
-                    .spawn(Node {
-                        column_gap: px(8),
-                        flex_shrink: 0.0,
-                        ..default()
-                    })
+                    .spawn((
+                        Node {
+                            column_gap: px(8),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        BackgroundColor(theme::surface_raised()),
+                    ))
                     .with_children(|footer| {
                         button(footer, Setting::Save, "Save profile");
                         button(footer, Setting::Close, "Back");
@@ -135,15 +146,16 @@ pub(in crate::ui) fn setup(
 
 pub(in crate::ui) fn tabs(
     selected: Res<CampTab>,
+    profile: Res<Profile>,
     mut sections: Query<(&CampSection, &mut Node, &mut ScrollPosition)>,
-    mut buttons: Query<(&Setting, &mut BackgroundColor)>,
     mut titles: Query<&mut Text, With<SettingsTitle>>,
 ) {
+    let language = profile.data().language;
     for mut title in &mut titles {
         title.0 = match *selected {
-            CampTab::Training => "CAMP / TRAINING",
-            CampTab::Missions => "MISSIONS",
-            CampTab::Settings => "SETTINGS",
+            CampTab::Training => t(language, UiText::Training),
+            CampTab::Missions => t(language, UiText::Missions),
+            CampTab::Settings => t(language, UiText::Settings),
         }
         .into();
     }
@@ -158,15 +170,6 @@ pub(in crate::ui) fn tabs(
             scroll.0 = Vec2::ZERO;
         }
     }
-    for (action, mut color) in &mut buttons {
-        if let Setting::Tab(tab) = action {
-            color.set_if_neq(BackgroundColor(if *tab == *selected {
-                Color::srgb(0.12, 0.35, 0.3)
-            } else {
-                Color::srgb(0.11, 0.15, 0.14)
-            }));
-        }
-    }
 }
 
 #[cfg(test)]
@@ -175,7 +178,9 @@ mod tests {
     #[test]
     fn selecting_a_tab_hides_other_sections_and_resets_scroll() {
         let mut app = App::new();
-        app.init_resource::<CampTab>().add_systems(Update, tabs);
+        app.init_resource::<CampTab>()
+            .insert_resource(Profile::memory(crate::game::profile::ProfileData::default()))
+            .add_systems(Update, tabs);
         let training = app
             .world_mut()
             .spawn((

@@ -8,7 +8,7 @@ use super::{
     input::{Action, default_bindings},
 };
 use bevy::prelude::*;
-pub use schema::ProfileData;
+pub use schema::{Language, ProfileData};
 #[cfg(test)]
 use survivors_core::SaveStore;
 use survivors_gameplay::metagame::MetaView;
@@ -23,6 +23,7 @@ pub struct ProfileRun(pub Option<u64>);
 pub enum PreferenceRequest {
     Save,
     ToggleSound,
+    ToggleLanguage,
     ResetBindings,
     Rebind(Action, KeyCode),
 }
@@ -97,6 +98,7 @@ pub fn handle_requests(
             match *request {
                 PreferenceRequest::Save => {}
                 PreferenceRequest::ToggleSound => data.sound = !data.sound,
+                PreferenceRequest::ToggleLanguage => data.language = data.language.toggled(),
                 PreferenceRequest::ResetBindings => data.bindings = default_bindings(),
                 PreferenceRequest::Rebind(action, key) => {
                     if matches!(

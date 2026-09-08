@@ -6,6 +6,23 @@ use serde::{Deserialize, Serialize};
 use survivors_core::{ActionMap, SaveSchema};
 use survivors_gameplay::metagame::{MetaCatalog, MetaProgress};
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Language {
+    #[default]
+    English,
+    Chinese,
+}
+
+impl Language {
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::English => Self::Chinese,
+            Self::Chinese => Self::English,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileData {
@@ -14,6 +31,8 @@ pub struct ProfileData {
     pub quests: survivors_gameplay::quests::QuestProgress,
     pub bindings: ActionMap<Action>,
     pub sound: bool,
+    #[serde(default)]
+    pub language: Language,
 }
 impl Default for ProfileData {
     fn default() -> Self {
@@ -27,6 +46,7 @@ impl ProfileData {
             quests: default_quests(),
             bindings: default_bindings(),
             sound: true,
+            language: Language::default(),
         }
     }
 }
@@ -111,6 +131,23 @@ impl Default for LegacyProfile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_toggle_round_trips() {
+        assert_eq!(Language::English.toggled(), Language::Chinese);
+        assert_eq!(Language::Chinese.toggled(), Language::English);
+    }
+
+    #[test]
+    fn version_four_profiles_without_language_default_to_english() {
+        let mut value = serde_json::to_value(ProfileData::default()).unwrap();
+        value.as_object_mut().unwrap().remove("language");
+
+        let profile: ProfileData = serde_json::from_value(value).unwrap();
+
+        assert_eq!(profile.language, Language::English);
+    }
+
     #[test]
     fn old_profiles_keep_currency_ranks_selection_and_settings() {
         let migrated = ProfileData::migrate(
@@ -131,5 +168,6 @@ mod tests {
         assert_eq!(profile.progress.rank("health"), 3);
         assert_eq!(profile.progress.selected().as_str(), "medic");
         assert!(!profile.sound);
+        assert_eq!(profile.language, Language::English);
     }
 }

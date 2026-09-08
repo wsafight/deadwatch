@@ -153,7 +153,12 @@ impl Plugin for GamePlugin {
             )
             .add_systems(
                 PostUpdate,
-                (profile::refresh_view, profile::slots::refresh_selected),
+                (
+                    profile::refresh_view,
+                    profile::slots::refresh_selected,
+                    profile::slots::persist_browser_profile,
+                )
+                    .chain(),
             )
             .add_systems(Last, replay::save_on_exit)
             .configure_sets(

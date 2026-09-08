@@ -2290,6 +2290,7 @@ dependencies = [
  "survivors_presentation",
  "survivors_tools",
  "tempfile",
+ "web-sys",
 ]
 
 [[package]]

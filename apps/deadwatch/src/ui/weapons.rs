@@ -1,5 +1,8 @@
 use bevy::prelude::*;
 
+use super::i18n::{UiText, t};
+use super::theme;
+use crate::game::profile::Profile;
 use crate::game::{Arsenal, PlayerBuild, WeaponBehavior, WeaponCatalog};
 
 #[derive(Component)]
@@ -46,10 +49,12 @@ pub(super) fn setup_weapon_hud(
                         padding: UiRect::all(px(8)),
                         flex_direction: FlexDirection::Column,
                         justify_content: JustifyContent::SpaceBetween,
-                        border_radius: BorderRadius::all(px(4)),
+                        border: UiRect::all(px(1)),
+                        border_radius: theme::radius(),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.025, 0.03, 0.033, 0.88)),
+                    BackgroundColor(theme::surface()),
+                    BorderColor::all(theme::border()),
                 ))
                 .with_children(|slot| {
                     slot.spawn((
@@ -58,7 +63,7 @@ pub(super) fn setup_weapon_hud(
                             font_size: FontSize::Px(13.0),
                             ..default()
                         },
-                        TextColor(Color::srgb(0.8, 0.87, 0.84)),
+                        TextColor(theme::ink()),
                         WeaponLabel(index),
                     ));
                     slot.spawn((
@@ -88,8 +93,9 @@ pub(super) fn update_weapon_hud(
     catalog: Res<WeaponCatalog>,
     arsenal: Res<Arsenal>,
     build: Res<PlayerBuild>,
+    profile: Res<Profile>,
     mut elapsed: Local<f32>,
-    mut labels: Query<(&WeaponLabel, &mut Text)>,
+    mut labels: Query<(&WeaponLabel, &mut Text, &mut TextColor)>,
     mut fills: Query<(&WeaponCooldown, &mut Node)>,
 ) {
     *elapsed += time.delta_secs();
@@ -97,15 +103,23 @@ pub(super) fn update_weapon_hud(
         return;
     }
     *elapsed = 0.0;
-    for (label, mut text) in &mut labels {
-        let value = arsenal.0.entries().get(label.0).map_or_else(
-            || "EMPTY".into(),
+    let language = profile.data().language;
+    for (label, mut text, mut color) in &mut labels {
+        let equipped = arsenal.0.entries().get(label.0);
+        color.0 = if equipped.is_some() {
+            Color::srgb(0.72, 0.92, 0.82)
+        } else {
+            theme::faint()
+        };
+        let value = equipped.map_or_else(
+            || t(language, UiText::Empty).into(),
             |slot| {
                 let (_, weapon) = catalog.find(slot.id()).expect("equipped weapon");
                 format!(
-                    "{}\nLV {} / {}",
+                    "{}\n{} {} / {}",
                     crate::game::evolution::evolved(weapon, slot.level(), &build)
                         .map_or(weapon.name.as_str(), |e| e.name.as_str()),
+                    t(language, UiText::Level),
                     slot.level(),
                     weapon.levels.len()
                 )
