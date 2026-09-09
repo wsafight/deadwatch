@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use super::i18n::{UiText, t};
+use super::names;
 use super::theme;
 use crate::game::profile::Profile;
 use crate::game::{Arsenal, PlayerBuild, WeaponBehavior, WeaponCatalog};
@@ -118,10 +119,20 @@ pub(super) fn update_weapon_hud(
             || t(language, UiText::Empty).into(),
             |slot| {
                 let (_, weapon) = catalog.find(slot.id()).expect("equipped weapon");
+                let title = crate::game::evolution::evolved(weapon, slot.level(), &build)
+                    .map_or_else(
+                        || names::item_name(language, weapon.id.as_str(), &weapon.name),
+                        |evolution| {
+                            names::item_name(
+                                language,
+                                &evolution.name.to_ascii_lowercase().replace(' ', "_"),
+                                &evolution.name,
+                            )
+                        },
+                    );
                 format!(
                     "{}\n{} {} / {}",
-                    crate::game::evolution::evolved(weapon, slot.level(), &build)
-                        .map_or(weapon.name.as_str(), |e| e.name.as_str()),
+                    title,
                     t(language, UiText::Level),
                     slot.level(),
                     weapon.levels.len()

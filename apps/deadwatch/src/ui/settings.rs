@@ -1,3 +1,4 @@
+use super::heroes;
 use super::i18n::{UiText, t};
 use super::theme;
 use crate::{
@@ -154,45 +155,21 @@ pub(super) fn update(
         } else if let Some(label) = label {
             match &label.0 {
                 Setting::Loadout(id) => view.loadouts.get(id).map_or_else(String::new, |d| {
-                    let kit =
-                        config
-                            .metagame
-                            .loadout(id.as_str())
-                            .map_or(String::new(), |loadout| {
-                                let weapons = loadout.starting_weapons.join(" · ");
-                                let skills = loadout
-                                    .starting_skills
-                                    .iter()
-                                    .map(|skill| skill.as_str())
-                                    .collect::<Vec<_>>()
-                                    .join(" · ");
-                                if weapons.is_empty() {
-                                    String::new()
-                                } else {
-                                    format!("\n{weapons}   {skills}")
-                                }
-                            });
-                    format!(
-                        "{} {}\n{}",
-                        if &view.selected == id { "●" } else { "○" },
-                        d.name,
-                        if !d.unlocked {
-                            format!(
-                                "{} [{}]",
-                                t(language, UiText::Locked),
-                                requirement_label(&d.requirement)
-                            )
-                        } else if &view.selected == id {
-                            format!("{}{kit}", t(language, UiText::Active))
-                        } else {
-                            kit.trim_start().to_string()
-                        }
+                    heroes::hero_card(
+                        language,
+                        id.as_str(),
+                        &d.name,
+                        config.metagame.loadout(id.as_str()),
+                        d.unlocked,
+                        &view.selected == id,
+                        data.progress.mastery(id.as_str()),
+                        &d.requirement,
                     )
                 }),
                 Setting::Upgrade(id) => view.upgrades.get(id).map_or_else(String::new, |u| {
                     format!(
                         "{} {} / {}  {}",
-                        u.name,
+                        heroes::camp_upgrade_name(language, id.as_str(), &u.name),
                         u.rank,
                         u.max_rank,
                         if !u.unlocked {
@@ -376,29 +353,11 @@ pub(super) fn style(
     }
 }
 
-fn requirement_label(requirement: &Requirement) -> String {
-    match requirement {
-        Requirement::Always => String::new(),
-        Requirement::Counter { id, at_least } => format!("{id} {at_least}"),
-        Requirement::Rank { id, at_least } => format!("{id} rank {at_least}"),
-        Requirement::Mastery { id, at_least } => format!("{id} mastery {at_least}"),
-        Requirement::All(items) => items
-            .iter()
-            .map(requirement_label)
-            .collect::<Vec<_>>()
-            .join(" + "),
-        Requirement::Any(items) => items
-            .iter()
-            .map(requirement_label)
-            .collect::<Vec<_>>()
-            .join(" / "),
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle(
     interactions: Query<(&Interaction, &Setting), Changed<Interaction>>,
     mut open: ResMut<SettingsOpen>,
+    view: Res<MetaView>,
     mut requests: MessageWriter<MetaRequest>,
     mut preferences: MessageWriter<PreferenceRequest>,
     mut quests: MessageWriter<survivors_gameplay::quests::ClaimQuest>,
@@ -480,7 +439,9 @@ pub(super) fn handle(
                 quests.write(survivors_gameplay::quests::ClaimQuest(id.clone()));
             }
             Setting::Loadout(id) => {
-                requests.write(MetaRequest::Select(id.clone()));
+                if view.loadouts.get(id).is_some_and(|d| d.unlocked) {
+                    requests.write(MetaRequest::Select(id.clone()));
+                }
             }
             Setting::Upgrade(id) => {
                 requests.write(MetaRequest::Purchase(id.clone()));

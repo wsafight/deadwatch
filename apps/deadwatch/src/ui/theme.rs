@@ -12,7 +12,7 @@ pub(super) fn apply_font(
     server: Res<AssetServer>,
     mut fonts: Query<&mut TextFont, Added<TextFont>>,
 ) {
-    let font = server.load("fonts/NotoSansSC-Deadwatch.otf");
+    let font = server.load("fonts/NotoSansSC-UI.ttf");
     for mut text_font in &mut fonts {
         text_font.font = bevy::text::FontSource::Handle(font.clone());
     }

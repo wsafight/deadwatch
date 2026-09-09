@@ -14,8 +14,13 @@ pub fn configure(
             continue;
         }
         let synchronize = |book: &mut SkillBook| {
-            book.synchronize(&build.skills, |id| build.rank(id), build.stat("cooldown"))
-                .expect("validated skills")
+            book.synchronize(
+                &build.skills,
+                |id| build.rank(id),
+                build.stat("cooldown"),
+                build.value("range").unwrap_or(1.0),
+            )
+            .expect("validated skills")
         };
         let capacity = if let Some(mut book) = book {
             synchronize(&mut book);

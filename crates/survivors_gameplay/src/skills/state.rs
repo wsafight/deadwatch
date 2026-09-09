@@ -47,10 +47,14 @@ impl SkillBook {
         catalog: &SkillCatalog,
         rank: impl Fn(&str) -> u32,
         haste: f32,
+        range: f32,
     ) -> Result<(), String> {
         catalog.validate()?;
         if !haste.is_finite() || !(0.001..=1000.0).contains(&haste) {
             return Err("invalid skill haste".into());
+        }
+        if !range.is_finite() || !(0.1..=10.0).contains(&range) {
+            return Err("invalid skill range".into());
         }
         let mut next = Vec::with_capacity(catalog.skills.len());
         for (catalog_index, definition) in catalog.skills.iter().enumerate() {
@@ -63,6 +67,7 @@ impl SkillBook {
             }
             let mut level = definition.levels[rank as usize - 1];
             level.cooldown = (level.cooldown * haste).clamp(0.25, 60.0);
+            level.effect = level.effect.scale_range(range);
             let remaining = self
                 .slots
                 .iter()

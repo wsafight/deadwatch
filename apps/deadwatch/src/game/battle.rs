@@ -116,6 +116,7 @@ pub fn resolve_damage(
         Option<&mut Barrier>,
     )>,
     players: Query<&WorldPosition, With<Player>>,
+    mut uniques: Query<&mut super::unique::UniqueState, With<Player>>,
     mut rng: ResMut<RunRng>,
     catalog: Res<WeaponCatalog>,
     build: Res<PlayerBuild>,
@@ -146,7 +147,7 @@ pub fn resolve_damage(
         {
             continue;
         }
-        let impact = rules::impact(
+        let mut impact = rules::impact(
             &hit,
             &actor,
             position.0 - origin,
@@ -154,6 +155,13 @@ pub fn resolve_damage(
             &build,
             &arsenal,
         );
+        if player && let Ok(mut unique) = uniques.single_mut() {
+            let rank = build.rank("iron_wall");
+            if rank > 0 && unique.unhurt >= 3.0 {
+                impact.damage.amount *= 1.0 - super::unique::iron_reduction(rank);
+            }
+            unique.unhurt = 0.0;
+        }
         let mut barrier = barrier;
         let result = resolve_hit(
             HitTarget {

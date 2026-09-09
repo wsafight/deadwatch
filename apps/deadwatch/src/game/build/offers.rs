@@ -99,11 +99,12 @@ fn candidates(
 }
 
 fn passive_choices(build: &PlayerBuild) -> Vec<UpgradeChoice> {
-    const PASSIVES: [&str; 10] = [
+    const PASSIVES: [&str; 11] = [
         "power",
         "haste",
         "multishot",
         "agility",
+        "reach",
         "vitality",
         "magnet",
         "regeneration",

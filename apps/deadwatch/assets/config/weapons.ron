@@ -72,5 +72,36 @@
                 (damage: 29.0, cooldown: 1.8, count: 16),
             ],
         ),
+        (
+            id: "sword",
+            name: "SWORD",
+            evolution: Some((name: "QI WAVE", passive: "haste", rank: 2, damage_multiplier: 1.35, cooldown_multiplier: 0.85, extra_count: 1)),
+            behavior: Projectile((
+                pattern: Aimed,
+                radius: 8.0,
+                speed: 980.0,
+                lifetime: 0.16,
+                range: 150.0,
+                spread: 0.08,
+            )),
+            levels: [
+                (damage: 15.0, cooldown: 0.22, count: 1),
+                (damage: 19.0, cooldown: 0.20, count: 1),
+                (damage: 24.0, cooldown: 0.18, count: 1),
+                (damage: 30.0, cooldown: 0.16, count: 2),
+            ],
+        ),
+        (
+            id: "axe",
+            name: "AXE",
+            evolution: Some((name: "CLEAVE", passive: "armor", rank: 2, damage_multiplier: 1.5, cooldown_multiplier: 0.85, extra_count: 1)),
+            behavior: Orbital((radius: 16.0, orbit_radius: 64.0, angular_speed: 1.55)),
+            levels: [
+                (damage: 22.0, cooldown: 0.40, count: 1),
+                (damage: 28.0, cooldown: 0.36, count: 1),
+                (damage: 34.0, cooldown: 0.32, count: 2),
+                (damage: 42.0, cooldown: 0.28, count: 2),
+            ],
+        ),
     ],
 )

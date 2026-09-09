@@ -66,7 +66,7 @@ impl Plugin for GamePlugin {
             survivors_gameplay::skills::SkillPlugin::<EnemySpatialIndex>::default(),
             SessionPlugin,
         ));
-        let (profile, selection) =
+        let (profile, selection, settings) =
             profile::slots::load(app.world().resource::<framework::FrameworkConfig>());
         let config = app.world().resource::<GameplayConfig>();
         let spawn_director =
@@ -86,6 +86,7 @@ impl Plugin for GamePlugin {
         );
         app.insert_resource(profile)
             .insert_resource(selection)
+            .insert_resource(settings)
             .insert_resource(profile_view)
             .init_resource::<Arsenal>()
             .init_resource::<survivors_gameplay::weapons::ProjectilePoolStats>()

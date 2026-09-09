@@ -84,9 +84,13 @@ pub(super) fn setup_upgrade_ui(mut commands: Commands) {
                             Button,
                             SkipButton,
                             Node {
-                                padding: UiRect::axes(px(16), px(10)),
+                                min_width: px(112),
+                                padding: UiRect::axes(px(20), px(12)),
                                 border: UiRect::all(px(1)),
                                 border_radius: theme::radius(),
+                                flex_shrink: 0.0,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
                                 ..default()
                             },
                             BackgroundColor(theme::surface_raised()),
@@ -105,9 +109,13 @@ pub(super) fn setup_upgrade_ui(mut commands: Commands) {
                             Button,
                             RerollButton,
                             Node {
-                                padding: UiRect::axes(px(16), px(10)),
+                                min_width: px(128),
+                                padding: UiRect::axes(px(20), px(12)),
                                 border: UiRect::all(px(1)),
                                 border_radius: theme::radius(),
+                                flex_shrink: 0.0,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
                                 ..default()
                             },
                             BackgroundColor(theme::surface_raised()),
@@ -247,7 +255,9 @@ pub(super) fn update_upgrade_ui(
             let value = choices
                 .options()
                 .get(title.0)
-                .map_or_else(String::new, |choice| text::title(choice, &build, &catalog));
+                .map_or_else(String::new, |choice| {
+                    text::title(choice, &build, &catalog, language)
+                });
             if text.0 != value {
                 text.0 = value;
             }

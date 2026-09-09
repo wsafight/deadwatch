@@ -1,12 +1,12 @@
-use super::{CAMERA_OFFSET, WorldCamera};
+use super::{CAMERA_OFFSET, WorldCamera, adapters};
 use crate::app_state::GameState;
 use bevy::{gltf::GltfAssetLabel, prelude::*, world_serialization::WorldInstanceReady};
+use survivors_gameplay::metagame::MetaView;
 
 pub(super) struct MenuScenePlugin;
 impl Plugin for MenuScenePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup)
-            .add_systems(Update, visibility);
+        app.add_systems(Update, (sync_preview, visibility).chain());
     }
 }
 
@@ -17,12 +17,31 @@ struct PreviewAnimation;
 #[derive(Resource)]
 struct MenuModel(Handle<Gltf>);
 
-fn setup(mut commands: Commands, server: Res<AssetServer>) {
-    commands.insert_resource(MenuModel(server.load("models/Knight.glb")));
+fn sync_preview(
+    view: Res<MetaView>,
+    server: Res<AssetServer>,
+    mut commands: Commands,
+    previews: Query<Entity, With<MenuPreview>>,
+    mut current: Local<String>,
+) {
+    let path = adapters::player_model_path(view.selected.as_str());
+    if path == current.as_str() && !previews.is_empty() {
+        return;
+    }
+    current.clear();
+    current.push_str(path);
+    for entity in &previews {
+        commands.entity(entity).despawn();
+    }
+    spawn_preview(&mut commands, &server, path);
+}
+
+fn spawn_preview(commands: &mut Commands, server: &AssetServer, path: &'static str) {
+    commands.insert_resource(MenuModel(server.load(path)));
     commands
         .spawn((
             MenuPreview,
-            WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset("models/Knight.glb"))),
+            WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset(path))),
             Transform::from_xyz(260.0, 0.0, 70.0)
                 .with_scale(Vec3::splat(210.0))
                 .with_rotation(Quat::from_rotation_y(-0.35)),

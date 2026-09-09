@@ -84,7 +84,7 @@ pub(super) fn impact(
         }),
         _ => weapon.and_then(|w| match w.id.as_str() {
             "nova" => Some((Status::Burning, 2.0)),
-            "blades" => Some((Status::Chilled, 2.0)),
+            "blades" | "sword" => Some((Status::Chilled, 2.0)),
             _ => None,
         }),
     };

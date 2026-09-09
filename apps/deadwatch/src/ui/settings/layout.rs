@@ -74,13 +74,13 @@ pub(in crate::ui) fn setup(
                         ..default()
                     })
                     .with_children(|tabs| {
-                        for (tab, label) in [
-                            (CampTab::Roster, "Roster"),
-                            (CampTab::Training, "Training"),
-                            (CampTab::Missions, "Missions"),
-                            (CampTab::Settings, "Settings"),
+                        for tab in [
+                            CampTab::Roster,
+                            CampTab::Training,
+                            CampTab::Missions,
+                            CampTab::Settings,
                         ] {
-                            button(tabs, Setting::Tab(tab), label, true);
+                            button(tabs, Setting::Tab(tab), "", false);
                         }
                     });
                 for tab in [
@@ -192,7 +192,7 @@ fn button(parent: &mut ChildSpawnerCommands, action: Setting, text: &str, fill: 
 }
 
 fn card(parent: &mut ChildSpawnerCommands, action: Setting) {
-    spawn(parent, action, "", false, 96.0, 220.0);
+    spawn(parent, action, "", false, 148.0, 240.0);
 }
 
 fn chip(parent: &mut ChildSpawnerCommands, action: Setting, text: &str) {

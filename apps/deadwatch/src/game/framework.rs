@@ -61,6 +61,7 @@ impl FrameworkConfig {
             ("projectiles", 0.0, 16.0),
             ("movement", 0.001, 1000.0),
             ("pickup", 0.0, 1_000_000.0),
+            ("range", 0.1, 10.0),
             ("health", 0.0, 100_000_000.0),
         ] {
             if self
@@ -188,6 +189,11 @@ mod tests {
             config.validate().unwrap();
             assert_eq!(config.metagame.upgrade("health").unwrap().max_rank, 20);
             assert_eq!(config.metagame.loadouts.len(), 6);
+            assert_eq!(
+                config.metagame.loadout("runner").unwrap().requirement,
+                survivors_gameplay::metagame::Requirement::Always
+            );
+            assert!(config.metagame.upgrade("range").is_some());
             assert_eq!(config.builds.upgrade("power").unwrap().effects[0].flat, 6.0);
         }
     }

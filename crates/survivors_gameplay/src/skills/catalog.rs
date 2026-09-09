@@ -105,6 +105,56 @@ impl SkillEffect {
             Self::Composed { payload, .. } => payload,
         })
     }
+    pub fn scale_range(self, multiplier: f32) -> Self {
+        if !multiplier.is_finite() || (multiplier - 1.0).abs() < f32::EPSILON {
+            return self;
+        }
+        match self {
+            Self::Lightning {
+                damage,
+                range,
+                jump_range,
+                targets,
+                falloff,
+            } => Self::Lightning {
+                damage,
+                range: range * multiplier,
+                jump_range,
+                targets,
+                falloff,
+            },
+            Self::Frost {
+                damage,
+                radius,
+                duration,
+            } => Self::Frost {
+                damage,
+                radius: radius * multiplier,
+                duration,
+            },
+            Self::Meteor {
+                damage,
+                range,
+                radius,
+                burn,
+            } => Self::Meteor {
+                damage,
+                range: range * multiplier,
+                radius,
+                burn,
+            },
+            Self::Barrier { .. } => self,
+            Self::Composed {
+                targeting,
+                payload,
+                visual,
+            } => Self::Composed {
+                targeting: targeting.scale_range(multiplier),
+                payload,
+                visual,
+            },
+        }
+    }
     pub fn is_barrier(self) -> bool {
         matches!(self, Self::Barrier { .. })
             || matches!(self, Self::Composed { visual, .. } if visual == SkillKind::Barrier)

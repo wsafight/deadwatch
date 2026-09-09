@@ -1,15 +1,35 @@
 use crate::game::profile::Language;
 use crate::game::{Arsenal, PlayerBuild, UpgradeKind, WeaponCatalog};
+use crate::ui::names::{item_description, item_name};
 #[cfg(test)]
 mod tests;
 
-pub(super) fn title(choice: &UpgradeKind, build: &PlayerBuild, catalog: &WeaponCatalog) -> String {
+pub(super) fn title(
+    choice: &UpgradeKind,
+    build: &PlayerBuild,
+    catalog: &WeaponCatalog,
+    language: Language,
+) -> String {
     match choice {
-        UpgradeKind::Passive(id) => build.catalog().upgrade(id.as_str()).map(|u| u.name.clone()),
-        UpgradeKind::Weapon(id) => catalog.find(id.as_str()).map(|(_, w)| w.name.clone()),
-        UpgradeKind::Augment { id, .. } => Some(id.as_str().to_ascii_uppercase()),
+        UpgradeKind::Passive(id) => {
+            let fallback = build
+                .catalog()
+                .upgrade(id.as_str())
+                .map(|u| u.name.as_str())
+                .unwrap_or("");
+            item_name(language, id.as_str(), fallback)
+        }
+        UpgradeKind::Weapon(id) => {
+            let fallback = catalog
+                .find(id.as_str())
+                .map(|(_, w)| w.name.as_str())
+                .unwrap_or("");
+            item_name(language, id.as_str(), fallback)
+        }
+        UpgradeKind::Augment { id, .. } => {
+            item_name(language, id.as_str(), &id.as_str().to_ascii_uppercase())
+        }
     }
-    .unwrap_or_default()
 }
 pub(super) fn effect(
     choice: &UpgradeKind,
@@ -62,11 +82,12 @@ pub(super) fn effect(
                     (level.cooldown * build.stat("cooldown")).clamp(0.25, 60.0)
                 );
             }
-            build
+            let fallback = build
                 .catalog()
                 .upgrade(id.as_str())
-                .map(|u| u.description.clone())
-                .unwrap_or_default()
+                .map(|u| u.description.as_str())
+                .unwrap_or("");
+            item_description(language, id.as_str(), fallback)
         }
         UpgradeKind::Weapon(id) => {
             let Some((_, weapon)) = catalog.find(id.as_str()) else {
@@ -94,13 +115,17 @@ pub(super) fn effect(
                     format!(
                         "\n{} + {} {}",
                         term(language, "MAX", "满级"),
-                        e.passive,
+                        item_name(language, e.passive.as_str(), e.passive.as_str()),
                         e.rank
                     )
                 })
             )
         }
-        UpgradeKind::Augment { skill, id } => format!("{id} → {skill}"),
+        UpgradeKind::Augment { skill, id } => format!(
+            "{} → {}",
+            item_name(language, id.as_str(), id.as_str()),
+            item_name(language, skill.as_str(), skill.as_str())
+        ),
     }
 }
 

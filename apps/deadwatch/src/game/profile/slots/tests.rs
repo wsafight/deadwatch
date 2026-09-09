@@ -14,6 +14,7 @@ fn app(dir: &std::path::Path) -> App {
         .insert_state(GameState::Menu)
         .insert_resource(config)
         .insert_resource(profile)
+        .insert_resource(crate::game::profile::ClientSettings::default())
         .insert_resource(ProfileSelection {
             slots: Some(slots),
             selected: 0,
@@ -46,6 +47,25 @@ fn selection_is_read_only_and_locked_after_start() {
     assert_eq!(app.world().resource::<ProfileSelection>().selected, 1);
     app.world_mut().write_message(ProfileSlotRequest::Select(0));
     app.update();
+    assert_eq!(app.world().resource::<ProfileSelection>().selected, 1);
+}
+
+#[test]
+fn switching_slots_keeps_device_language() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app(dir.path());
+    app.world_mut()
+        .resource_mut::<crate::game::profile::ClientSettings>()
+        .language = crate::game::profile::Language::Chinese;
+    app.world_mut()
+        .resource_mut::<Profile>()
+        .patch_local(|data| data.language = crate::game::profile::Language::Chinese);
+    app.world_mut().write_message(ProfileSlotRequest::Select(1));
+    app.update();
+    assert_eq!(
+        app.world().resource::<Profile>().data().language,
+        crate::game::profile::Language::Chinese
+    );
     assert_eq!(app.world().resource::<ProfileSelection>().selected, 1);
 }
 

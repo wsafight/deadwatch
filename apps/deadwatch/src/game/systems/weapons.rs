@@ -53,31 +53,33 @@ pub fn automatic_fire(
 
         let level = super::super::evolution::effective_level(definition, slot.level(), &build);
         let count = (level.count + build.stat("projectiles") as u32).min(16);
+        let mut shot = projectile.clone();
+        let reach_mul = build.value("range").unwrap_or(1.0);
+        let reach = shot.range * reach_mul;
+        shot.range = reach;
+        shot.lifetime *= reach_mul;
         if !batch.can_spawn(count as usize) {
             batch.reject(count as usize);
             continue;
         }
-        let base_angle = match projectile.pattern {
+        let base_angle = match shot.pattern {
             ShotPattern::Aimed => {
                 let query = TargetQuery {
                     origin,
-                    range: projectile.range,
+                    range: reach,
                     allegiance: Some(super::super::battle::FRIEND),
                     priority: TargetPriority::Nearest,
                 };
-                let candidates =
-                    spatial_index
-                        .nearby(origin, projectile.range)
-                        .filter_map(|entity| {
-                            let (position, health, allegiance, id) = enemies.get(entity).ok()?;
-                            Some(TargetCandidate {
-                                id: entity,
-                                stable_id: id.map_or(entity.to_bits(), |id| id.0),
-                                position: position.0,
-                                health: health.current,
-                                allegiance: allegiance.copied(),
-                            })
-                        });
+                let candidates = spatial_index.nearby(origin, reach).filter_map(|entity| {
+                    let (position, health, allegiance, id) = enemies.get(entity).ok()?;
+                    Some(TargetCandidate {
+                        id: entity,
+                        stable_id: id.map_or(entity.to_bits(), |id| id.0),
+                        position: position.0,
+                        health: health.current,
+                        allegiance: allegiance.copied(),
+                    })
+                });
                 // Preserve current game policy: walls stop projectiles, not target acquisition.
                 let Some(target) = select_target(&query, candidates, |_, _| true) else {
                     // Retry target acquisition at 20 Hz when the area is empty.
@@ -92,7 +94,7 @@ pub fn automatic_fire(
             &mut commands,
             &mut batch,
             ProjectileVolley {
-                definition: projectile,
+                definition: &shot,
                 origin,
                 base_angle,
                 weapon,

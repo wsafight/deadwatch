@@ -36,7 +36,7 @@ fn fixture() -> (App, Entity, Entity) {
         }],
     };
     let mut book = SkillBook::default();
-    book.synchronize(&catalog, |_| 1, 1.0).unwrap();
+    book.synchronize(&catalog, |_| 1, 1.0, 1.0).unwrap();
     let caster = app
         .world_mut()
         .spawn((
@@ -177,7 +177,7 @@ fn composed_cast_keeps_catalog_identity_after_unlearned_slots_are_removed() {
     app.world_mut()
         .get_mut::<SkillBook>(caster)
         .unwrap()
-        .synchronize(&catalog, |id| u32::from(id == "learned"), 1.0)
+        .synchronize(&catalog, |id| u32::from(id == "learned"), 1.0, 1.0)
         .unwrap();
     let hits = step(&mut app, 0.1);
     assert_eq!(hits.len(), 1);

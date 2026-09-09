@@ -1,4 +1,4 @@
-use super::{Profile, ProfileData, ProfileRun};
+use super::{ClientSettings, Profile, ProfileData, ProfileRun};
 #[cfg(test)]
 mod tests;
 use crate::{app_state::GameState, game::framework::FrameworkConfig};
@@ -30,7 +30,7 @@ pub enum ProfileSlotRequest {
     Start,
 }
 
-pub fn load(config: &FrameworkConfig) -> (Profile, ProfileSelection) {
+pub fn load(config: &FrameworkConfig) -> (Profile, ProfileSelection, ClientSettings) {
     #[cfg(not(target_arch = "wasm32"))]
     let directory = ["DEADWATCH_PROFILE_DIR", "BEVY_ROUGE_PROFILE_DIR"]
         .into_iter()
@@ -43,7 +43,7 @@ pub fn load(config: &FrameworkConfig) -> (Profile, ProfileSelection) {
                 .map(|dirs| dirs.data_local_dir().to_path_buf())
         });
     #[cfg(not(target_arch = "wasm32"))]
-    let slots = directory.and_then(|directory| {
+    let slots = directory.as_ref().and_then(|directory| {
         ProfileSlots::new((0..SLOT_COUNT).map(|index| {
             directory.join(if index == 0 {
                 "profile.json".into()
@@ -70,6 +70,15 @@ pub fn load(config: &FrameworkConfig) -> (Profile, ProfileSelection) {
             profile
         });
     validate(&mut profile, config);
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut settings = ClientSettings::load(directory.as_deref());
+    #[cfg(target_arch = "wasm32")]
+    let mut settings = ClientSettings::load(None);
+    if !settings.stored {
+        settings.pull(profile.data());
+        let _ = settings.save();
+    }
+    profile.patch_local(|data| settings.push(data));
     let mut selection = ProfileSelection {
         #[cfg(not(target_arch = "wasm32"))]
         slots,
@@ -78,7 +87,7 @@ pub fn load(config: &FrameworkConfig) -> (Profile, ProfileSelection) {
         error: None,
     };
     selection.refresh(config);
-    (profile, selection)
+    (profile, selection, settings)
 }
 
 fn validate(profile: &mut Profile, config: &FrameworkConfig) {
@@ -126,6 +135,7 @@ pub fn handle(
     mut requests: MessageReader<ProfileSlotRequest>,
     mut selection: ResMut<ProfileSelection>,
     mut profile: ResMut<Profile>,
+    settings: Res<ClientSettings>,
     config: Res<FrameworkConfig>,
     state: Res<State<GameState>>,
     next: Res<NextState<GameState>>,
@@ -159,6 +169,7 @@ pub fn handle(
                 match loaded {
                     Ok(mut loaded) => {
                         validate(&mut loaded, &config);
+                        loaded.patch_local(|data| settings.push(data));
                         *profile = loaded;
                         selection.selected = index;
                         selection.error = None;

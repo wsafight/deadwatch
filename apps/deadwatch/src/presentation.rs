@@ -26,7 +26,7 @@ use crate::app_state::GameState;
 use crate::game::{
     Elite, Enemy, EnemyKind, ExperienceGem, GameplayConfig, HealingPickup, Health, InactiveEnemy,
     InactiveExperienceGem, InactiveHealingPickup, InactiveProjectile, Invulnerability, Player,
-    WorldPosition,
+    RunKit, WorldPosition,
 };
 use configuration::refresh_actor_meshes;
 use weapons::{attach_orbital_visuals, attach_projectile_visuals, setup_weapon_assets};
@@ -248,8 +248,11 @@ fn attach_player_visual(
     mut commands: Commands,
     assets: Res<VisualAssets>,
     config: Res<GameplayConfig>,
+    kit: Res<RunKit>,
     players: Query<(Entity, &WorldPosition), Added<Player>>,
 ) {
+    let model =
+        adapters::player_model_index(kit.loadout.as_ref().map_or("survivor", |id| id.as_str()));
     for (entity, position) in &players {
         let center_height = config.player.radius;
         commands
@@ -259,7 +262,7 @@ fn attach_player_visual(
                 MeshMaterial3d(assets.player_material.clone()),
                 world_transform(position.0, center_height),
                 WorldVisual::at_height(center_height),
-                models::ModelActor(0),
+                models::ModelActor(model),
                 survivors_presentation::interpolation::InterpolatedVisual::default(),
             ))
             .with_child((

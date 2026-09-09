@@ -75,6 +75,40 @@ impl SkillTargeting {
             | Self::Chain { targets, .. } => usize::from(targets),
         }
     }
+    pub fn scale_range(self, multiplier: f32) -> Self {
+        if !multiplier.is_finite() || multiplier <= 0.0 {
+            return self;
+        }
+        match self {
+            Self::Single { range } => Self::Single {
+                range: range * multiplier,
+            },
+            Self::Area { radius, targets } => Self::Area {
+                radius: radius * multiplier,
+                targets,
+            },
+            Self::TargetArea {
+                range,
+                radius,
+                targets,
+            } => Self::TargetArea {
+                range: range * multiplier,
+                radius,
+                targets,
+            },
+            Self::Chain {
+                range,
+                jump_range,
+                targets,
+                falloff,
+            } => Self::Chain {
+                range: range * multiplier,
+                jump_range,
+                targets,
+                falloff,
+            },
+        }
+    }
     pub fn area_radius(self) -> Option<f32> {
         match self {
             Self::Area { radius, .. } | Self::TargetArea { radius, .. } => Some(radius),

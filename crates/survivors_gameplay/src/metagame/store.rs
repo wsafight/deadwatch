@@ -71,6 +71,10 @@ impl<T: SaveSchema + Clone + Send + Sync + 'static> StoredProfile<T> {
     pub fn report(&mut self, error: String) {
         self.error = Some(error);
     }
+    /// In-memory only. Used for device settings that must not create or rewrite save slots.
+    pub fn patch_local(&mut self, update: impl FnOnce(&mut T)) {
+        update(&mut self.value);
+    }
     pub fn transact<R>(
         &mut self,
         update: impl FnOnce(&mut T) -> Result<R, String>,

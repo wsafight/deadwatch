@@ -1,7 +1,9 @@
 mod chest;
 mod editor;
+mod heroes;
 mod hud;
 mod i18n;
+mod names;
 mod menu;
 mod performance;
 use survivors_presentation::scroll;

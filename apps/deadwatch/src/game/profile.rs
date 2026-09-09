@@ -1,5 +1,7 @@
+mod prefs;
 mod schema;
 pub mod slots;
+pub use prefs::ClientSettings;
 #[cfg(test)]
 mod tests;
 use super::{
@@ -74,6 +76,7 @@ pub fn handle_requests(
     state: Res<State<crate::app_state::GameState>>,
     config: Res<FrameworkConfig>,
     mut profile: ResMut<Profile>,
+    mut settings: ResMut<ClientSettings>,
     session: Res<super::replay::ReplaySession>,
     benchmark: Res<crate::diagnostics::Benchmark>,
 ) {
@@ -94,28 +97,39 @@ pub fn handle_requests(
         if !allowed {
             continue;
         }
-        let _ = profile.transact(|data| {
-            match *request {
-                PreferenceRequest::Save => {}
-                PreferenceRequest::ToggleSound => data.sound = !data.sound,
-                PreferenceRequest::SetLanguage(language) => data.language = language,
-                PreferenceRequest::ResetBindings => data.bindings = default_bindings(),
-                PreferenceRequest::Rebind(action, key) => {
-                    if matches!(
-                        key,
-                        KeyCode::Digit1
-                            | KeyCode::Digit2
-                            | KeyCode::Digit3
-                            | KeyCode::F2
-                            | KeyCode::F3
-                    ) {
-                        return Err("Key reserved".into());
-                    }
-                    data.bindings.rebind(&action, key)?;
-                }
+        match *request {
+            PreferenceRequest::Save => {
+                let _ = profile.save();
             }
-            Ok(())
-        });
+            PreferenceRequest::ToggleSound
+            | PreferenceRequest::SetLanguage(_)
+            | PreferenceRequest::ResetBindings
+            | PreferenceRequest::Rebind(_, _) => {
+                match *request {
+                    PreferenceRequest::ToggleSound => settings.sound = !settings.sound,
+                    PreferenceRequest::SetLanguage(language) => settings.language = language,
+                    PreferenceRequest::ResetBindings => settings.bindings = default_bindings(),
+                    PreferenceRequest::Rebind(action, key) => {
+                        if matches!(
+                            key,
+                            KeyCode::Digit1
+                                | KeyCode::Digit2
+                                | KeyCode::Digit3
+                                | KeyCode::F2
+                                | KeyCode::F3
+                        ) {
+                            continue;
+                        }
+                        if settings.bindings.rebind(&action, key).is_err() {
+                            continue;
+                        }
+                    }
+                    PreferenceRequest::Save => {}
+                }
+                profile.patch_local(|data| settings.push(data));
+                let _ = settings.save();
+            }
+        }
     }
 }
 

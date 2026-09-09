@@ -141,4 +141,34 @@ mod tests {
             .unwrap();
         assert_eq!(content.weapons.weapons[0].levels[0].damage, 23.0);
     }
+
+    #[test]
+    fn melee_heroes_start_with_sword_and_axe() {
+        let content = Content {
+            gameplay: GameplayConfig::default(),
+            weapons: WeaponCatalog::default(),
+            framework: FrameworkConfig::default(),
+        };
+        content.validate().unwrap();
+        assert!(content.weapons.find("sword").is_some());
+        assert!(content.weapons.find("axe").is_some());
+        assert_eq!(
+            content
+                .framework
+                .metagame
+                .loadout("runner")
+                .unwrap()
+                .starting_weapons,
+            ["sword"]
+        );
+        assert_eq!(
+            content
+                .framework
+                .metagame
+                .loadout("warden")
+                .unwrap()
+                .starting_weapons,
+            ["axe"]
+        );
+    }
 }

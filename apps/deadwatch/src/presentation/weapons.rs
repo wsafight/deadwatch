@@ -3,7 +3,8 @@ use bevy::prelude::*;
 
 use super::{WorldVisual, glow, world_transform};
 use crate::game::{
-    Collider, OrbitingWeapon, Projectile, WeaponBehavior, WeaponCatalog, WorldPosition,
+    Collider, OrbitingWeapon, Projectile, WeaponBehavior, WeaponCatalog, WeaponDefinition,
+    WorldPosition,
 };
 
 #[derive(Resource)]
@@ -29,6 +30,18 @@ impl WeaponShape {
             Self::Orbital(radius) => Cuboid::new(radius * 0.75, 7.0, radius * 3.8).into(),
         }
     }
+
+    fn from_weapon(weapon: &WeaponDefinition) -> Self {
+        match (weapon.id.as_str(), &weapon.behavior) {
+            ("sword", WeaponBehavior::Projectile(definition)) => {
+                WeaponShape::Orbital(definition.radius)
+            }
+            (_, WeaponBehavior::Projectile(definition)) => {
+                WeaponShape::Projectile(definition.radius)
+            }
+            (_, WeaponBehavior::Orbital(definition)) => WeaponShape::Orbital(definition.radius),
+        }
+    }
 }
 
 pub(super) fn setup_weapon_assets(
@@ -46,18 +59,15 @@ pub(super) fn setup_weapon_assets(
         Color::srgb(0.45, 0.77, 1.0),
         Color::srgb(1.0, 0.44, 0.18),
         Color::srgb(0.35, 1.0, 0.72),
+        Color::srgb(0.90, 0.92, 0.96),
+        Color::srgb(0.86, 0.36, 0.20),
     ];
     let assets = catalog
         .weapons
         .iter()
         .enumerate()
         .map(|(index, weapon)| {
-            let shape = match &weapon.behavior {
-                WeaponBehavior::Projectile(definition) => {
-                    WeaponShape::Projectile(definition.radius)
-                }
-                WeaponBehavior::Orbital(definition) => WeaponShape::Orbital(definition.radius),
-            };
+            let shape = WeaponShape::from_weapon(weapon);
             let previous = existing
                 .as_ref()
                 .and_then(|assets| assets.0.iter().find(|asset| asset.id == weapon.id));
@@ -98,6 +108,7 @@ pub(super) fn attach_projectile_visuals(
             MeshMaterial3d(visual.material.clone()),
             world_transform(position.0, height),
             WorldVisual::at_height(height),
+            survivors_presentation::interpolation::InterpolatedVisual::default(),
             Visibility::Visible,
             NotShadowCaster,
         ));

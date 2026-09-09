@@ -170,12 +170,12 @@ fn catalog_rejects_invalid_values_duplicate_ids_and_kind_changes() {
 #[test]
 fn upgrades_preserve_cooldown_and_invalid_sync_is_atomic() {
     let mut book = SkillBook::default();
-    book.synchronize(&catalog(), |_| 1, 1.0).unwrap();
+    book.synchronize(&catalog(), |_| 1, 1.0, 1.0).unwrap();
     book.slots_mut()[0].trigger(true);
     book.slots_mut()[0].tick(0.25);
-    book.synchronize(&catalog(), |_| 2, 1.0).unwrap();
+    book.synchronize(&catalog(), |_| 2, 1.0, 1.0).unwrap();
     assert_eq!(book.slots()[0].remaining(), 1.75);
-    assert!(book.synchronize(&catalog(), |_| 0, f32::NAN).is_err());
+    assert!(book.synchronize(&catalog(), |_| 0, f32::NAN, 1.0).is_err());
     assert_eq!(book.slots()[0].rank, 2);
     book.slots_mut()[0].tick(0.0);
     assert_eq!(book.slots()[0].remaining(), 1.75);
@@ -183,8 +183,13 @@ fn upgrades_preserve_cooldown_and_invalid_sync_is_atomic() {
     assert!(book.slots()[0].ready());
     book.slots_mut()[0].trigger(true);
     assert_eq!(book.slots()[0].remaining(), 2.0);
-    book.synchronize(&catalog(), |_| 0, 1.0).unwrap();
+    book.synchronize(&catalog(), |_| 0, 1.0, 1.0).unwrap();
     assert!(book.slots().is_empty());
+    book.synchronize(&catalog(), |_| 1, 1.0, 2.0).unwrap();
+    let SkillEffect::Lightning { range, .. } = book.slots()[0].level.effect else {
+        panic!("expected lightning");
+    };
+    assert!((range - 400.0).abs() < 0.001);
 }
 #[test]
 fn barrier_is_bounded_absorbs_before_health_and_does_not_stack_refills() {

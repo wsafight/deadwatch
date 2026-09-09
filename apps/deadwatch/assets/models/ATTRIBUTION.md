@@ -1,6 +1,7 @@
 # Character Assets
 
-- `Knight.glb`, `Rogue.glb`: KayKit Character Pack: Adventurers 1.0, Kay Lousberg.
+- `Knight.glb`, `Rogue.glb`, `Rogue_Hooded.glb`, `Mage.glb`, `Barbarian.glb`:
+  KayKit Character Pack: Adventurers 1.0, Kay Lousberg.
   https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
 - `Skeleton_Minion.glb`, `Skeleton_Warrior.glb`, `Skeleton_Rogue.glb`:
   KayKit Character Pack: Skeletons 1.0, Kay Lousberg.

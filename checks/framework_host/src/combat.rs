@@ -18,7 +18,7 @@ pub(super) fn verify() -> Result<(), String> {
     let mut book = SkillBook::default();
     let catalog: SkillCatalog =
         ron::from_str(include_str!("../skills.ron")).map_err(|e| e.to_string())?;
-    book.synchronize(&catalog, |_| 1, 1.0)?;
+    book.synchronize(&catalog, |_| 1, 1.0, 1.0)?;
     let mut app = App::new();
     app.add_plugins((
         SurvivorsCorePlugin::default(),

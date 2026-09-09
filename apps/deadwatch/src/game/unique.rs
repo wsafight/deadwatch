@@ -50,9 +50,14 @@ pub fn first_aid_heal(rank: u32) -> (f32, f32) {
     if rank >= 3 { (14.0, 8.0) } else { (8.0, 12.0) }
 }
 
-#[allow(dead_code)]
 pub fn iron_reduction(rank: u32) -> f32 {
-    if rank >= 3 { 0.35 } else { 0.20 }
+    if rank == 0 {
+        0.0
+    } else if rank >= 3 {
+        0.35
+    } else {
+        0.20
+    }
 }
 
 #[allow(dead_code)]
@@ -68,5 +73,17 @@ pub fn echo_chance(rank: u32) -> f32 {
         0.35
     } else {
         0.20
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn iron_wall_does_nothing_until_ranked() {
+        assert_eq!(iron_reduction(0), 0.0);
+        assert_eq!(iron_reduction(1), 0.20);
+        assert_eq!(iron_reduction(3), 0.35);
     }
 }

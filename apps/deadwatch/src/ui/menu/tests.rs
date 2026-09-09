@@ -2,7 +2,7 @@ use super::*;
 use bevy::state::app::StatesPlugin;
 
 fn app() -> App {
-    let (_, selection) = crate::game::profile::slots::load(&FrameworkConfig::default());
+    let (_, selection, _) = crate::game::profile::slots::load(&FrameworkConfig::default());
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, StatesPlugin))
         .insert_state(GameState::Menu)
