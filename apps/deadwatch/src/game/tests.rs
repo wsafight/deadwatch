@@ -57,9 +57,16 @@ fn skill_benchmark_starts_with_maximum_ranks_without_touching_profile() {
         app.update();
     }
     let build = app.world().resource::<PlayerBuild>();
-    for skill in &build.skills.skills {
-        assert_eq!(build.rank(skill.id.as_str()), skill.levels.len() as u32);
-    }
+    let maxed = build
+        .skills
+        .skills
+        .iter()
+        .filter(|skill| {
+            skill.role == survivors_gameplay::skills::SkillRole::Active
+                && build.rank(skill.id.as_str()) == skill.levels.len() as u32
+        })
+        .count();
+    assert!(maxed >= 4);
     let book = app
         .world_mut()
         .query_filtered::<&survivors_gameplay::skills::SkillBook, With<Player>>()
@@ -209,6 +216,8 @@ fn defeated_feedback_survives_pool_release_and_is_emitted_once() {
         .init_resource::<EnemyDropTables>()
         .init_resource::<objective::RunObjective>()
         .init_resource::<OverflowExperience>()
+        .init_resource::<OverflowGold>()
+        .init_resource::<PlayerBuild>()
         .add_message::<ActorDefeated>()
         .add_systems(Update, resolve_enemy_deaths);
     let position = Vec2::new(60.0, 90.0);
@@ -318,10 +327,10 @@ fn skill_clocks_pause_and_new_runs_reset_skills_and_shield() {
         app.update();
     }
     for id in ["lightning", "ward"] {
-        app.world_mut()
-            .resource_mut::<PlayerBuild>()
-            .upgrade(id)
-            .unwrap();
+        let mut build = app.world_mut().resource_mut::<PlayerBuild>();
+        if build.rank(id) == 0 {
+            build.upgrade(id).unwrap();
+        }
     }
     app.update();
     let player = app

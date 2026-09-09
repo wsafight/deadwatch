@@ -241,6 +241,7 @@ mod tests {
             &crate::metagame::RunOutcome {
                 won: false,
                 metrics: default(),
+                gold: 0,
             },
         )
         .unwrap();
@@ -310,6 +311,7 @@ mod tests {
             &crate::metagame::RunOutcome {
                 won: false,
                 metrics: default(),
+                gold: 0,
             },
         )
         .unwrap();
@@ -331,6 +333,7 @@ mod tests {
             &crate::metagame::RunOutcome {
                 won: true,
                 metrics: default(),
+                gold: 0,
             },
         )
         .unwrap();

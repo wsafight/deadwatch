@@ -8,6 +8,7 @@ use survivors_core::RunRng;
 pub enum UpgradeChoice {
     Passive(ContentId),
     Weapon(ContentId),
+    Augment { skill: ContentId, id: ContentId },
 }
 
 #[derive(Message, Debug, Clone)]
@@ -96,11 +97,22 @@ impl UpgradeOffer {
         Ok(())
     }
 }
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkipUpgrade {
+    pub revision: u64,
+}
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RerollUpgrade {
+    pub revision: u64,
+}
+
 pub struct BuildsPlugin;
 impl Plugin for BuildsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<UpgradeOffer>()
             .add_message::<ChooseUpgrade>()
-            .add_message::<UpgradeResponse>();
+            .add_message::<UpgradeResponse>()
+            .add_message::<SkipUpgrade>()
+            .add_message::<RerollUpgrade>();
     }
 }

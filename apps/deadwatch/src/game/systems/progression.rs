@@ -1,12 +1,12 @@
 use super::super::{
-    Arsenal, Health, PendingLevelUps, Player, PlayerBuild, RunRng, RunStats, UpgradeChoices,
-    UpgradeKind, WeaponCatalog, roll_choices,
+    Arsenal, Health, PendingLevelUps, Player, PlayerBuild, RunKit, RunRng, RunStats,
+    UpgradeChoices, UpgradeKind, WeaponCatalog, framework::FrameworkConfig, roll_choices,
 };
 use crate::app_state::GameState;
 use bevy::prelude::*;
 use survivors_gameplay::{
-    builds::{ChooseUpgrade, UpgradeResponse},
-    pickups::ExperienceCollected,
+    builds::{AugmentState, ChooseUpgrade, RerollUpgrade, SkipUpgrade, UpgradeResponse},
+    pickups::{ExperienceCollected, GoldCollected},
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -15,6 +15,9 @@ pub fn collect_experience(
     build: Res<PlayerBuild>,
     arsenal: Res<Arsenal>,
     catalog: Res<WeaponCatalog>,
+    framework: Res<FrameworkConfig>,
+    kit: Res<RunKit>,
+    augments: Res<AugmentState>,
     mut stats: ResMut<RunStats>,
     mut pending: ResMut<PendingLevelUps>,
     mut choices: ResMut<UpgradeChoices>,
@@ -22,18 +25,33 @@ pub fn collect_experience(
     mut next: ResMut<NextState<GameState>>,
 ) {
     let before = pending.0;
+    let wisdom = build.value("xp_find").unwrap_or(1.0).max(0.1);
     for collected in collected.read() {
-        pending.0 = pending
-            .0
-            .saturating_add(stats.gain_experience(collected.value));
+        let value = ((collected.value as f32) * wisdom).round() as u64;
+        pending.0 = pending.0.saturating_add(stats.gain_experience(value));
     }
     if before == 0 && pending.0 > 0 {
-        roll_choices(&mut choices, &build, &arsenal, &catalog, &mut rng);
+        roll_choices(
+            &mut choices,
+            &build,
+            &arsenal,
+            &catalog,
+            &mut rng,
+            &framework,
+            &kit,
+            &augments,
+        );
         if choices.options().is_empty() {
             pending.0 = 0;
         } else {
             next.set(GameState::LevelUp);
         }
+    }
+}
+
+pub fn collect_gold(mut collected: MessageReader<GoldCollected>, mut stats: ResMut<RunStats>) {
+    for gold in collected.read() {
+        stats.gold = stats.gold.saturating_add(gold.value);
     }
 }
 
@@ -49,6 +67,9 @@ pub fn apply_upgrade_selection(
     mut pending: ResMut<PendingLevelUps>,
     mut choices: ResMut<UpgradeChoices>,
     mut rng: ResMut<RunRng>,
+    framework: Res<FrameworkConfig>,
+    kit: Res<RunKit>,
+    mut augments: ResMut<AugmentState>,
     mut players: Query<&mut Health, With<Player>>,
     mut next: ResMut<NextState<GameState>>,
 ) {
@@ -66,6 +87,7 @@ pub fn apply_upgrade_selection(
                 &mut build,
                 &catalog,
                 &mut arsenal,
+                &mut augments,
                 players.single_mut().ok(),
             )
         };
@@ -82,7 +104,16 @@ pub fn apply_upgrade_selection(
             }
             choices.clear().expect("upgrade revision available");
             if pending.0 > 0 {
-                roll_choices(&mut choices, &build, &arsenal, &catalog, &mut rng);
+                roll_choices(
+                    &mut choices,
+                    &build,
+                    &arsenal,
+                    &catalog,
+                    &mut rng,
+                    &framework,
+                    &kit,
+                    &augments,
+                );
             }
             if choices.options().is_empty() {
                 pending.0 = 0;
@@ -96,11 +127,97 @@ pub fn apply_upgrade_selection(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn apply_skip(
+    state: Res<State<GameState>>,
+    mut skips: MessageReader<SkipUpgrade>,
+    build: Res<PlayerBuild>,
+    arsenal: Res<Arsenal>,
+    catalog: Res<WeaponCatalog>,
+    framework: Res<FrameworkConfig>,
+    kit: Res<RunKit>,
+    augments: Res<AugmentState>,
+    mut stats: ResMut<RunStats>,
+    mut pending: ResMut<PendingLevelUps>,
+    mut choices: ResMut<UpgradeChoices>,
+    mut rng: ResMut<RunRng>,
+    mut next: ResMut<NextState<GameState>>,
+) {
+    for skip in skips.read() {
+        if *state.get() != GameState::LevelUp
+            || pending.0 == 0
+            || skip.revision != choices.revision()
+        {
+            continue;
+        }
+        let greed = build.value("gold_find").unwrap_or(1.0).max(0.1);
+        let wisdom = build.value("xp_find").unwrap_or(1.0).max(0.1);
+        stats.gold = stats.gold.saturating_add((12.0 * greed).round() as u64);
+        if let Some(required) = stats.progression.required() {
+            let xp = ((required as f32) * 0.4 * wisdom).round() as u64;
+            pending.0 = pending.0.saturating_add(stats.gain_experience(xp));
+        }
+        pending.0 = pending.0.saturating_sub(1);
+        choices.clear().expect("upgrade revision available");
+        if pending.0 > 0 {
+            roll_choices(
+                &mut choices,
+                &build,
+                &arsenal,
+                &catalog,
+                &mut rng,
+                &framework,
+                &kit,
+                &augments,
+            );
+        }
+        if choices.options().is_empty() {
+            pending.0 = 0;
+            next.set(GameState::Playing);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn apply_reroll(
+    state: Res<State<GameState>>,
+    mut rerolls: MessageReader<RerollUpgrade>,
+    build: Res<PlayerBuild>,
+    arsenal: Res<Arsenal>,
+    catalog: Res<WeaponCatalog>,
+    framework: Res<FrameworkConfig>,
+    mut kit: ResMut<RunKit>,
+    augments: Res<AugmentState>,
+    mut choices: ResMut<UpgradeChoices>,
+    mut rng: ResMut<RunRng>,
+) {
+    for reroll in rerolls.read() {
+        if *state.get() != GameState::LevelUp
+            || reroll.revision != choices.revision()
+            || kit.remaining_rerolls == 0
+        {
+            continue;
+        }
+        kit.remaining_rerolls -= 1;
+        roll_choices(
+            &mut choices,
+            &build,
+            &arsenal,
+            &catalog,
+            &mut rng,
+            &framework,
+            &kit,
+            &augments,
+        );
+    }
+}
+
 fn apply_choice(
     choice: &UpgradeKind,
     build: &mut PlayerBuild,
     catalog: &WeaponCatalog,
     arsenal: &mut Arsenal,
+    augments: &mut AugmentState,
     health: Option<Mut<Health>>,
 ) -> Result<(), String> {
     let mut health = health.ok_or("player is unavailable")?;
@@ -121,6 +238,9 @@ fn apply_choice(
             health.max += build.stat("health") - before;
             health.current = health.current.min(health.max);
             health.heal(applied.healing);
+        }
+        UpgradeKind::Augment { skill, id } => {
+            augments.bind(skill.clone(), id.clone())?;
         }
     }
     Ok(())

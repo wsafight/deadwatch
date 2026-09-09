@@ -7,6 +7,7 @@ pub(super) fn title(choice: &UpgradeKind, build: &PlayerBuild, catalog: &WeaponC
     match choice {
         UpgradeKind::Passive(id) => build.catalog().upgrade(id.as_str()).map(|u| u.name.clone()),
         UpgradeKind::Weapon(id) => catalog.find(id.as_str()).map(|(_, w)| w.name.clone()),
+        UpgradeKind::Augment { id, .. } => Some(id.as_str().to_ascii_uppercase()),
     }
     .unwrap_or_default()
 }
@@ -99,6 +100,7 @@ pub(super) fn effect(
                 })
             )
         }
+        UpgradeKind::Augment { skill, id } => format!("{id} → {skill}"),
     }
 }
 
@@ -126,6 +128,9 @@ fn composed_stats(
             term(language, "SLOW", "减速"),
             payload.duration
         ),
+        Some(SkillStatus::Shocked) => term(language, "SHOCKED", "感电").into(),
+        Some(SkillStatus::Marked) => term(language, "MARKED", "标记").into(),
+        Some(SkillStatus::Fragile) => term(language, "FRAGILE", "脆弱").into(),
         None => format!(
             "{} {}",
             term(language, "TARGETS", "目标"),

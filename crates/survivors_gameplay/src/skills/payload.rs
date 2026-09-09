@@ -24,6 +24,9 @@ impl From<SkillDamage> for DamageKind {
 pub enum SkillStatus {
     Burning,
     Chilled,
+    Shocked,
+    Marked,
+    Fragile,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -36,6 +39,8 @@ pub struct SkillPayload {
     pub status: Option<SkillStatus>,
     #[serde(default)]
     pub duration: f32,
+    #[serde(default)]
+    pub lifesteal: f32,
 }
 impl SkillPayload {
     pub fn physical(damage: f32) -> Self {
@@ -44,10 +49,13 @@ impl SkillPayload {
             damage_kind: SkillDamage::Physical,
             status: None,
             duration: 0.0,
+            lifesteal: 0.0,
         }
     }
     pub fn validate(self) -> bool {
         positive(self.damage, 10000.0)
+            && self.lifesteal.is_finite()
+            && (0.0..=1.0).contains(&self.lifesteal)
             && if self.status.is_some() {
                 positive(self.duration, 10.0)
             } else {

@@ -23,6 +23,7 @@ pub fn effective_level(weapon: &WeaponDefinition, level: u32, build: &PlayerBuil
     )
     .expect("validated effective weapon parameters")
 }
+#[allow(dead_code)]
 pub fn elemental_synergy(arsenal: &Arsenal, catalog: &WeaponCatalog) -> bool {
     ["nova", "blades"].iter().all(|id| {
         catalog

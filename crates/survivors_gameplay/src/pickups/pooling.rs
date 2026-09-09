@@ -28,3 +28,16 @@ pub fn release_healing_pickup(commands: &mut Commands, entity: Entity) {
         ),
     >(commands, entity);
 }
+pub fn release_gold_pickup(commands: &mut Commands, entity: Entity) {
+    release_pooled::<
+        InactiveGoldPickup,
+        (
+            GoldPickup,
+            SimId,
+            WorldPosition,
+            PreviousPosition,
+            PickupAge,
+            RunEntity,
+        ),
+    >(commands, entity);
+}

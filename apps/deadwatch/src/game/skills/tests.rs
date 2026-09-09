@@ -22,6 +22,7 @@ fn app_with(configure_build: impl FnOnce(&mut PlayerBuild)) -> (App, Entity, Ent
         .add_message::<battle::HitFeedback>()
         .add_message::<SkillFeedback>()
         .add_message::<SkillCastHit>()
+        .add_message::<survivors_gameplay::abilities::AbilityHealing>()
         .add_systems(
             FixedUpdate,
             (
@@ -119,6 +120,7 @@ fn composed_pure_chain_applies_chill_and_bypasses_armor() {
                     damage_kind: SkillDamage::Pure,
                     status: Some(SkillStatus::Chilled),
                     duration: 3.0,
+                    lifesteal: 0.0,
                 },
                 visual: SkillKind::Lightning,
             };
@@ -160,7 +162,10 @@ fn composed_pure_chain_applies_chill_and_bypasses_armor() {
 fn switching_visual_presets_does_not_reorder_simulation_damage_or_random_rolls() {
     let capture = |reversed| {
         let (mut app, _, enemy) = app_with(|build| {
-            build.skills.skills.retain(|s| s.id.as_str() != "ward");
+            build
+                .skills
+                .skills
+                .retain(|s| ["lightning", "frost", "meteor"].contains(&s.id.as_str()));
             for (index, skill) in build.skills.skills.iter_mut().enumerate() {
                 for level in &mut skill.levels {
                     level.effect = SkillEffect::Composed {

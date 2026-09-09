@@ -1,6 +1,7 @@
 //! Optional, single-active-run account progression with host-owned content and storage.
 mod catalog;
 mod condition;
+mod items;
 mod progress;
 mod slots;
 mod store;
@@ -10,6 +11,7 @@ mod view;
 
 pub use catalog::*;
 pub use condition::*;
+pub use items::*;
 pub use progress::*;
 pub use slots::*;
 pub use store::*;
@@ -23,6 +25,8 @@ use bevy::prelude::*;
 pub enum MetaRequest {
     Purchase(ContentId),
     Select(ContentId),
+    PinItem(ContentId),
+    UnpinItem(ContentId),
 }
 
 #[derive(Message, Debug, Clone)]

@@ -167,6 +167,7 @@ pub fn settle_profile(
             u64::from(stats.kills),
         )]
         .into(),
+        gold: stats.gold,
     };
     if profile
         .transact(|data| data.progress.settle(&config.metagame, receipt, &outcome))

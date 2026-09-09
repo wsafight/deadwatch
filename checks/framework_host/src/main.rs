@@ -87,6 +87,7 @@ fn main() -> Result<(), String> {
             &RunOutcome {
                 won: true,
                 metrics: [("score".parse()?, 20)].into(),
+                gold: 0,
             },
         )
     })?;

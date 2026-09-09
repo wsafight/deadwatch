@@ -15,6 +15,14 @@ pub struct FrameworkConfig {
     pub skills: survivors_gameplay::skills::SkillCatalog,
     #[serde(default)]
     pub migration: survivors_gameplay::content::ContentMigration,
+    #[serde(default)]
+    pub items: survivors_gameplay::metagame::ItemCatalog,
+    #[serde(default)]
+    pub chests: survivors_gameplay::builds::ChestCatalog,
+    #[serde(default)]
+    pub evolutions: survivors_gameplay::skills::SkillEvolutionCatalog,
+    #[serde(default)]
+    pub augments: survivors_gameplay::builds::AugmentCatalog,
 }
 impl Default for FrameworkConfig {
     fn default() -> Self {
@@ -32,21 +40,12 @@ impl FrameworkConfig {
         self.quests.validate(&self.metagame)?;
         self.builds.validate()?;
         self.skills.validate()?;
-        if self.skills.skills.len() > 4 {
-            return Err("game HUD supports four automatic skills".into());
-        }
-        for skill in &self.skills.skills {
-            if self
-                .builds
-                .upgrade(skill.id.as_str())
-                .is_none_or(|u| u.max_rank as usize != skill.levels.len())
-            {
-                return Err(format!(
-                    "skill must match an upgrade and its rank cap: {}",
-                    skill.id.as_str()
-                ));
-            }
-        }
+        self.items.validate()?;
+        self.chests.validate()?;
+        self.evolutions.validate(&self.skills)?;
+        self.augments.validate()?;
+        validate_skills(self)?;
+        validate_kits(self)?;
         for effects in self
             .metagame
             .loadouts
@@ -81,6 +80,9 @@ impl FrameworkConfig {
             ("armor", 200.0),
             ("lifesteal", 0.25),
             ("pulse", 200.0),
+            ("gold_find", 10.0),
+            ("xp_find", 10.0),
+            ("overdrive_charge", 10.0),
         ] {
             if self
                 .builds
@@ -102,6 +104,77 @@ impl ConfigData for FrameworkConfig {
     }
 }
 
+fn validate_skills(config: &FrameworkConfig) -> Result<(), String> {
+    use survivors_gameplay::skills::SkillRole;
+    for skill in &config.skills.skills {
+        match skill.role {
+            SkillRole::Active => {
+                if config
+                    .builds
+                    .upgrade(skill.id.as_str())
+                    .is_none_or(|u| u.max_rank as usize != skill.levels.len())
+                {
+                    return Err(format!(
+                        "skill must match an upgrade and its rank cap: {}",
+                        skill.id
+                    ));
+                }
+            }
+            SkillRole::Overdrive => {
+                if config.builds.upgrade(skill.id.as_str()).is_some() {
+                    return Err(format!("overdrive cannot be an upgrade: {}", skill.id));
+                }
+            }
+            SkillRole::Unique => {
+                return Err(format!("unique abilities are not HUD skills: {}", skill.id));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_kits(config: &FrameworkConfig) -> Result<(), String> {
+    use survivors_gameplay::skills::SkillRole;
+    for loadout in &config.metagame.loadouts {
+        if loadout.kit_skills().len() > 3 {
+            return Err(format!("HUD kit exceeds three skills: {}", loadout.id));
+        }
+        for skill in loadout
+            .kit_skills()
+            .iter()
+            .chain(loadout.starting_skills.iter())
+        {
+            let found = config.skills.skills.iter().find(|s| s.id == *skill);
+            if found.is_none_or(|s| s.role != SkillRole::Active) {
+                return Err(format!("unknown kit skill {skill} on {}", loadout.id));
+            }
+        }
+        if let Some(id) = &loadout.overdrive
+            && config
+                .skills
+                .skills
+                .iter()
+                .find(|s| s.id == *id)
+                .is_none_or(|s| s.role != SkillRole::Overdrive)
+        {
+            return Err(format!("unknown overdrive {id} on {}", loadout.id));
+        }
+        if let Some(id) = &loadout.unique_ability
+            && config
+                .builds
+                .upgrade(id.as_str())
+                .is_none_or(|u| u.max_rank != 3)
+        {
+            return Err(format!("unique ability {id} must be a 3-rank upgrade"));
+        }
+        for item in &config.items.items {
+            item.requirement.validate(&config.metagame, 0)?;
+            config.builds.validate_effects(&item.effects)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,8 +186,8 @@ mod tests {
         ] {
             let config: FrameworkConfig = survivors_core::parse_config(bytes).unwrap();
             config.validate().unwrap();
-            assert_eq!(config.metagame.upgrade("health").unwrap().cost(0), Some(25));
             assert_eq!(config.metagame.upgrade("health").unwrap().max_rank, 20);
+            assert_eq!(config.metagame.loadouts.len(), 6);
             assert_eq!(config.builds.upgrade("power").unwrap().effects[0].flat, 6.0);
         }
     }

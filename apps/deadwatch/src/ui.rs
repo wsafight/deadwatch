@@ -1,3 +1,4 @@
+mod chest;
 mod editor;
 mod hud;
 mod i18n;
@@ -17,7 +18,7 @@ use performance::{
     update_performance_overlay,
 };
 use settings::SettingsOpen;
-use upgrade::{handle_upgrade_choice, setup_upgrade_ui, update_upgrade_ui};
+use upgrade::{handle_skip_reroll, handle_upgrade_choice, setup_upgrade_ui, update_upgrade_ui};
 use weapons::{setup_weapon_hud, update_weapon_hud};
 
 pub struct GameUiPlugin;
@@ -37,7 +38,12 @@ impl Plugin for GameUiPlugin {
         .init_resource::<settings::CampTab>()
         .add_systems(
             Startup,
-            (setup_upgrade_ui, setup_performance_overlay, settings::setup),
+            (
+                setup_upgrade_ui,
+                chest::setup,
+                setup_performance_overlay,
+                settings::setup,
+            ),
         )
         .add_systems(
             Update,
@@ -46,6 +52,9 @@ impl Plugin for GameUiPlugin {
                 update_upgrade_ui,
                 theme::apply_font,
                 handle_upgrade_choice,
+                handle_skip_reroll,
+                chest::update,
+                chest::handle,
                 toggle_performance_overlay,
                 update_performance_overlay,
                 scroll::scroll_panels,

@@ -24,8 +24,48 @@ pub(super) fn impact(
     } else {
         DamageKind::Physical
     };
+    let mut damage_kind = damage_kind;
+    let chilled = actor.effects.get(Status::Chilled).is_some();
+    let burning = actor.effects.get(Status::Burning).is_some();
+    let shocked = actor.effects.get(Status::Shocked).is_some();
+    let marked = actor.effects.get(Status::Marked).is_some();
+    let fragile = actor.effects.get(Status::Fragile).is_some();
     let fire = damage_kind == DamageKind::Fire;
-    let status = match hit.source {
+    let chain = matches!(hit.source, DamageSource::Skill { .. })
+        && build
+            .skills
+            .skills
+            .get(match hit.source {
+                DamageSource::Skill { skill, .. } => skill,
+                _ => usize::MAX,
+            })
+            .is_some_and(|s| {
+                s.levels.first().is_some_and(|l| {
+                    matches!(
+                        l.effect.targeting(),
+                        Some(survivors_gameplay::skills::SkillTargeting::Chain { .. })
+                    )
+                })
+            });
+    let rupture = matches!(hit.source, DamageSource::Skill { skill, .. } if build.skills.skills.get(skill).is_some_and(|s| s.id.as_str() == "rupture"));
+    if fire && shocked {
+        damage_kind = DamageKind::Pure;
+    }
+    let mut amount = hit.amount;
+    if fire && chilled {
+        amount *= 1.40;
+    }
+    if damage_kind == DamageKind::Pure && chilled {
+        amount *= 1.30;
+    }
+    if fragile {
+        amount *= 1.15;
+    }
+    let _ = crate::game::unique::weakness_multiplier(build, 1.0);
+    if marked && rupture {
+        amount *= 1.35;
+    }
+    let mut status = match hit.source {
         DamageSource::Skill {
             status,
             duration_ms,
@@ -35,6 +75,9 @@ pub(super) fn impact(
                 match status {
                     SkillStatus::Chilled => Status::Chilled,
                     SkillStatus::Burning => Status::Burning,
+                    SkillStatus::Shocked => Status::Shocked,
+                    SkillStatus::Marked => Status::Marked,
+                    SkillStatus::Fragile => Status::Fragile,
                 },
                 duration_ms as f32 / 1000.0,
             )
@@ -45,17 +88,13 @@ pub(super) fn impact(
             _ => None,
         }),
     };
+    if chain && chilled {
+        status = Some((Status::Shocked, 1.5));
+    }
+    let _ = (catalog, arsenal, burning);
     CombatImpact {
         damage: DamagePacket {
-            amount: hit.amount
-                * if fire
-                    && actor.effects.get(Status::Chilled).is_some()
-                    && super::super::evolution::elemental_synergy(arsenal, catalog)
-                {
-                    1.25
-                } else {
-                    1.0
-                },
+            amount,
             kind: damage_kind,
             critical_chance: if player || hit.source == DamageSource::Burning {
                 0.0

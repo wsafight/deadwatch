@@ -3,6 +3,8 @@ mod casting;
 mod catalog;
 #[cfg(test)]
 mod composition_tests;
+mod evolution;
+mod overdrive;
 mod pattern;
 mod payload;
 mod runtime;
@@ -13,7 +15,11 @@ mod tests;
 
 pub use crate::combat::Barrier;
 pub use casting::{CastOrigin, SkillFeedback, SkillHit, cast, cast_with_targets};
-pub use catalog::{SkillCatalog, SkillDefinition, SkillEffect, SkillKind, SkillLevel};
+pub use catalog::{
+    SkillCatalog, SkillDefinition, SkillEffect, SkillKind, SkillLevel, SkillRole, SkillTrigger,
+};
+pub use evolution::{SkillEvolution, SkillEvolutionCatalog};
+pub use overdrive::Overdrive;
 pub use pattern::{MAX_AREA_TARGETS, MAX_CHAIN_TARGETS, SkillTargeting};
 pub use payload::{SkillDamage, SkillPayload, SkillStatus};
 pub use runtime::{SkillCastHit, SkillPlugin, SkillSet, SkillSpatialIndex, SkillWork, tick_skills};

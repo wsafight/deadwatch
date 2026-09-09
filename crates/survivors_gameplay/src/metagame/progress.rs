@@ -14,18 +14,33 @@ pub struct MetaProgress {
     settled_run: u64,
     #[serde(default)]
     grants: BTreeSet<ContentId>,
+    #[serde(default)]
+    mastery: BTreeMap<ContentId, u32>,
+    #[serde(default)]
+    items: ItemProgress,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemProgress {
+    #[serde(default)]
+    pub unlocked: BTreeSet<ContentId>,
+    #[serde(default)]
+    pub starting: Vec<ContentId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MetaChange {
     Purchased { id: ContentId, rank: u32, cost: u64 },
     Selected(ContentId),
+    ItemsChanged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunOutcome {
     pub won: bool,
     pub metrics: BTreeMap<ContentId, u64>,
+    pub gold: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +54,11 @@ pub struct Settlement {
 pub struct RunLoadout {
     pub selected: ContentId,
     pub effects: Vec<ModifierDefinition>,
+    pub mastery: u32,
+    pub rerolls: u32,
+    pub cascade: u32,
+    pub pockets: u32,
+    pub starting_items: Vec<ContentId>,
 }
 
 #[derive(Debug, Clone)]
@@ -62,7 +82,23 @@ impl MetaProgress {
             issued_run: 0,
             settled_run: 0,
             grants: BTreeSet::new(),
+            mastery: BTreeMap::new(),
+            items: ItemProgress::default(),
         }
+    }
+    pub fn mastery(&self, id: &str) -> u32 {
+        self.mastery.get(id).copied().unwrap_or(0)
+    }
+    pub fn items(&self) -> &ItemProgress {
+        &self.items
+    }
+    pub fn unlock_item(&mut self, id: ContentId) -> Result<(), String> {
+        self.validate()?;
+        if self.items.unlocked.len() >= 1024 && !self.items.unlocked.contains(&id) {
+            return Err("item collection capacity exceeded".into());
+        }
+        self.items.unlocked.insert(id);
+        Ok(())
     }
     pub fn credits(&self) -> u64 {
         self.credits
@@ -86,7 +122,11 @@ impl MetaProgress {
             || self.ranks.len() > 1024
             || self.counters.len() > 128
             || self.grants.len() > 1024
+            || self.mastery.len() > 1024
+            || self.items.unlocked.len() > 1024
+            || self.items.starting.len() > 3
             || self.ranks.values().any(|rank| *rank > 1_000_000)
+            || self.mastery.values().any(|rank| *rank > 10)
         {
             return Err("invalid metagame progress".into());
         }
@@ -99,6 +139,16 @@ impl MetaProgress {
         self.ranks = migration.remap_map(std::mem::take(&mut self.ranks))?;
         self.counters = migration.remap_map(std::mem::take(&mut self.counters))?;
         self.grants = migration.remap_set(std::mem::take(&mut self.grants))?;
+        self.mastery = migration.remap_map(std::mem::take(&mut self.mastery))?;
+        self.items.unlocked = migration.remap_set(std::mem::take(&mut self.items.unlocked))?;
+        let mut starting = Vec::new();
+        for id in std::mem::take(&mut self.items.starting) {
+            let next = migration.remap(&id);
+            if !starting.contains(&next) {
+                starting.push(next);
+            }
+        }
+        self.items.starting = starting;
         self.selected = migration.remap(&self.selected);
         self.validate()
     }
@@ -201,6 +251,23 @@ impl MetaProgress {
                     cost,
                 })
             }
+            MetaRequest::PinItem(id) => {
+                if self.items.starting.iter().any(|item| item == id) {
+                    return Ok(MetaChange::ItemsChanged);
+                }
+                if self.items.starting.len() >= 3 {
+                    return Err("starting item slots are full".into());
+                }
+                if !self.items.unlocked.contains(id) {
+                    return Err("item is locked".into());
+                }
+                self.items.starting.push(id.clone());
+                Ok(MetaChange::ItemsChanged)
+            }
+            MetaRequest::UnpinItem(id) => {
+                self.items.starting.retain(|item| item != id);
+                Ok(MetaChange::ItemsChanged)
+            }
         }
     }
     /// Persist this reservation before starting a rewarded run. Older unfinished runs expire.
@@ -231,8 +298,14 @@ impl MetaProgress {
             return Err("invalid outcome metric".into());
         }
         let mut candidate = self.clone();
-        let metric = outcome.metrics.get(&rewards.metric).copied().unwrap_or(0);
-        let credits = (metric / rewards.units_per_credit)
+        let converted = outcome
+            .metrics
+            .get(&rewards.metric)
+            .copied()
+            .unwrap_or(0)
+            .checked_div(rewards.units_per_credit)
+            .unwrap_or(outcome.gold);
+        let credits = converted
             .checked_add(if outcome.won {
                 rewards.victory_credits
             } else {
@@ -251,6 +324,17 @@ impl MetaProgress {
             candidate.increment(&rewards.victory_counter, 1)?;
         }
         candidate.settled_run = run;
+        let mastery_gain = 1u32.saturating_add(if outcome.won { 2 } else { 0 });
+        let mastery = candidate
+            .mastery
+            .get(&candidate.selected)
+            .copied()
+            .unwrap_or(0)
+            .saturating_add(mastery_gain)
+            .min(10);
+        candidate
+            .mastery
+            .insert(candidate.selected.clone(), mastery);
         let newly_unlocked = catalog
             .loadouts
             .iter()
@@ -292,6 +376,11 @@ impl MetaProgress {
         Ok(RunLoadout {
             selected: self.selected.clone(),
             effects,
+            mastery: self.mastery(self.selected.as_str()),
+            rerolls: self.rank("reroll"),
+            cascade: self.rank("cascade"),
+            pockets: self.rank("pockets"),
+            starting_items: self.items.starting.clone(),
         })
     }
 }

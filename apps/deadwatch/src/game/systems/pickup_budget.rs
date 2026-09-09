@@ -18,6 +18,7 @@ pub fn sync_pickup_settings(
     settings.set_if_neq(PickupSettings {
         gems: config.pickup_budget.gems,
         healing: config.pickup_budget.healing,
+        golds: config.pickup_budget.golds,
         lifetime: config.pickup_budget.lifetime,
         collect_radius: config.pickup.collect_radius + bonus,
         magnet_radius: config.pickup.magnet_radius + bonus,

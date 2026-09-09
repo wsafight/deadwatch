@@ -28,6 +28,8 @@ pub struct GameplayConfig {
 pub struct PickupBudgetConfig {
     pub gems: usize,
     pub healing: usize,
+    #[serde(default = "default_gold_budget")]
+    pub golds: usize,
     pub lifetime: f32,
 }
 
@@ -36,6 +38,7 @@ impl Default for PickupBudgetConfig {
         Self {
             gems: 1024,
             healing: 64,
+            golds: 1024,
             lifetime: 90.0,
         }
     }
@@ -128,6 +131,9 @@ pub struct WaveConfig {
 
 fn default_wave_count() -> u32 {
     10
+}
+fn default_gold_budget() -> usize {
+    1024
 }
 
 #[derive(Debug, PartialEq, Clone, Deserialize)]

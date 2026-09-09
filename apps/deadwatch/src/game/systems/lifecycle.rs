@@ -1,3 +1,4 @@
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::app_state::GameState;
@@ -10,6 +11,33 @@ use super::super::{
 
 use survivors_gameplay::session::{SessionCommand, SessionRequest};
 pub use survivors_gameplay::weapons::tick_lifetimes;
+
+#[derive(SystemParam)]
+pub(crate) struct RunStart<'w> {
+    overflow: ResMut<'w, super::super::OverflowExperience>,
+    overflow_gold: ResMut<'w, super::super::OverflowGold>,
+    kit: ResMut<'w, super::super::RunKit>,
+    inventory: ResMut<'w, survivors_gameplay::metagame::ItemInventory>,
+    overdrive: ResMut<'w, survivors_gameplay::skills::Overdrive>,
+    augments: ResMut<'w, survivors_gameplay::builds::AugmentState>,
+    chests: ResMut<'w, super::super::chests::ChestState>,
+}
+
+#[derive(SystemParam)]
+pub(crate) struct RunMessages<'w> {
+    damage: ResMut<'w, Messages<super::super::DamageMessage>>,
+    applied: ResMut<'w, Messages<super::super::DamageApplied>>,
+    feedback: ResMut<'w, Messages<super::super::battle::HitFeedback>>,
+    experience: ResMut<'w, Messages<survivors_gameplay::pickups::ExperienceCollected>>,
+    healing: ResMut<'w, Messages<survivors_gameplay::pickups::HealingCollected>>,
+    gold: ResMut<'w, Messages<survivors_gameplay::pickups::GoldCollected>>,
+    pulses: ResMut<'w, Messages<survivors_gameplay::abilities::AbilityPulse>>,
+    ability_healing: ResMut<'w, Messages<survivors_gameplay::abilities::AbilityHealing>>,
+    fired: ResMut<'w, Messages<survivors_gameplay::WeaponFired>>,
+    defeated: ResMut<'w, Messages<survivors_gameplay::ActorDefeated>>,
+    skill_feedback: ResMut<'w, Messages<survivors_gameplay::skills::SkillFeedback>>,
+    skill_hits: ResMut<'w, Messages<survivors_gameplay::skills::SkillCastHit>>,
+}
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn ensure_run_exists(
@@ -26,20 +54,8 @@ pub fn ensure_run_exists(
     mut upgrade_choices: ResMut<UpgradeChoices>,
     mut run_rng: ResMut<RunRng>,
     players: Query<Entity, With<Player>>,
-    mut overflow: ResMut<super::super::OverflowExperience>,
-    messages: (
-        ResMut<Messages<super::super::DamageMessage>>,
-        ResMut<Messages<super::super::DamageApplied>>,
-        ResMut<Messages<super::super::battle::HitFeedback>>,
-        ResMut<Messages<survivors_gameplay::pickups::ExperienceCollected>>,
-        ResMut<Messages<survivors_gameplay::pickups::HealingCollected>>,
-        ResMut<Messages<survivors_gameplay::abilities::AbilityPulse>>,
-        ResMut<Messages<survivors_gameplay::abilities::AbilityHealing>>,
-        ResMut<Messages<survivors_gameplay::WeaponFired>>,
-        ResMut<Messages<survivors_gameplay::ActorDefeated>>,
-        ResMut<Messages<survivors_gameplay::skills::SkillFeedback>>,
-        ResMut<Messages<survivors_gameplay::skills::SkillCastHit>>,
-    ),
+    mut extras: RunStart,
+    mut messages: RunMessages,
     profile: (
         Res<super::super::profile::Profile>,
         Res<super::super::replay::ReplaySession>,
@@ -62,31 +78,20 @@ pub fn ensure_run_exists(
     };
 
     run_rng.reset(config.run_seed);
-    overflow.0 = 0;
-    let (
-        mut damage,
-        mut applied,
-        mut feedback,
-        mut experience,
-        mut healing,
-        mut pulses,
-        mut ability_healing,
-        mut fired,
-        mut defeated,
-        mut skill_feedback,
-        mut skill_hits,
-    ) = messages;
-    damage.clear();
-    applied.clear();
-    feedback.clear();
-    experience.clear();
-    healing.clear();
-    pulses.clear();
-    ability_healing.clear();
-    fired.clear();
-    defeated.clear();
-    skill_feedback.clear();
-    skill_hits.clear();
+    extras.overflow.0 = 0;
+    extras.overflow_gold.0 = 0;
+    messages.damage.clear();
+    messages.applied.clear();
+    messages.feedback.clear();
+    messages.experience.clear();
+    messages.healing.clear();
+    messages.gold.clear();
+    messages.pulses.clear();
+    messages.ability_healing.clear();
+    messages.fired.clear();
+    messages.defeated.clear();
+    messages.skill_feedback.clear();
+    messages.skill_hits.clear();
     stats.reset(run_rng.seed(), &config.progression);
     spawn_director
         .reset(config.spawning.pacing())
@@ -115,19 +120,60 @@ pub fn ensure_run_exists(
         .unwrap_or(&[]);
     *arsenal = Arsenal::with_weapons(&catalog, starting_weapons);
     *build = PlayerBuild::new(&framework, &snapshot.effects).expect("validated run modifiers");
+    *extras.kit = super::super::RunKit {
+        loadout: Some(snapshot.selected.clone()),
+        mastery: snapshot.mastery,
+        rerolls: snapshot.rerolls,
+        remaining_rerolls: snapshot.rerolls,
+        cascade: snapshot.cascade,
+        pockets: snapshot.pockets,
+    };
+    *extras.inventory = survivors_gameplay::metagame::ItemInventory::with_slots(
+        (8 + snapshot.pockets as usize).min(12),
+    );
+    for id in &snapshot.starting_items {
+        let unique = framework
+            .items
+            .get(id.as_str())
+            .is_some_and(|item| item.unique);
+        let _ = extras.inventory.add(id.clone(), unique);
+    }
+    *extras.augments = survivors_gameplay::builds::AugmentState::default();
+    *extras.chests = super::super::chests::ChestState::new(&framework.chests);
+    *extras.overdrive = survivors_gameplay::skills::Overdrive::from_catalog(
+        &framework.skills,
+        framework
+            .metagame
+            .loadout(snapshot.selected.as_str())
+            .and_then(|d| d.overdrive.as_ref()),
+    );
+    if snapshot.mastery >= 10 {
+        extras.overdrive.energy = 0.25;
+    }
     if let Some(loadout) = framework.metagame.loadout(snapshot.selected.as_str()) {
-        for skill in &loadout.starting_skills {
-            if build.rank(skill.as_str()) == 0 {
-                let _ = build.upgrade(skill.as_str());
+        let ranks = if snapshot.mastery >= 3 { 2 } else { 1 };
+        for skill in loadout.opening_skills() {
+            while build.rank(skill.as_str()) < ranks {
+                if build.upgrade(skill.as_str()).is_err() {
+                    break;
+                }
             }
         }
     }
     if maximum_skills {
+        let mut filled = 0;
         for skill in &framework.skills.skills {
+            if skill.role != survivors_gameplay::skills::SkillRole::Active {
+                continue;
+            }
             for _ in build.rank(skill.id.as_str())..skill.levels.len() as u32 {
                 build
                     .upgrade(skill.id.as_str())
                     .expect("validated skill upgrades");
+            }
+            filled += 1;
+            if filled == 4 {
+                break;
             }
         }
     }
@@ -138,6 +184,7 @@ pub fn ensure_run_exists(
         Player,
         RunEntity,
         Health::new(config.player.health + build.stat("health")),
+        super::super::unique::UniqueState::default(),
         Invulnerability::default(),
         Velocity::default(),
         Facing::default(),
@@ -161,7 +208,12 @@ pub fn read_state_keys(
             GameState::Paused => {
                 requests.write(SessionRequest(SessionCommand::Resume));
             }
-            GameState::Menu | GameState::LevelUp | GameState::GameOver | GameState::Victory => {}
+            GameState::Menu
+            | GameState::LevelUp
+            | GameState::ChestOpen
+            | GameState::MapView
+            | GameState::GameOver
+            | GameState::Victory => {}
         }
     }
 
@@ -170,16 +222,27 @@ pub fn read_state_keys(
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub fn read_player_input(
     input: Res<super::super::input::InputFrame>,
     config: Res<GameplayConfig>,
     build: Res<PlayerBuild>,
-    mut players: Query<(&mut Velocity, &mut Facing), With<Player>>,
+    mut players: Query<
+        (
+            &mut Velocity,
+            &mut Facing,
+            Option<&super::super::unique::UniqueState>,
+        ),
+        With<Player>,
+    >,
 ) {
     let direction = input.movement;
 
-    for (mut velocity, mut facing) in &mut players {
-        velocity.0 = direction * config.player.speed * build.stat("movement");
+    for (mut velocity, mut facing, unique) in &mut players {
+        let gale = unique.map_or(1.0, |state| {
+            super::super::unique::gale_speed(&build, state.moving)
+        });
+        velocity.0 = direction * config.player.speed * build.stat("movement") * gale;
         if direction != Vec2::ZERO {
             facing.0 = direction.normalize();
         }

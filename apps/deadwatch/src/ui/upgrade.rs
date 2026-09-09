@@ -3,9 +3,10 @@ use bevy::prelude::*;
 use super::i18n::{UiText, t};
 use super::theme;
 use crate::app_state::GameState;
+use crate::game::RunKit;
 use crate::game::profile::Profile;
 use crate::game::{Arsenal, PlayerBuild, UpgradeChoices, WeaponCatalog};
-use survivors_gameplay::builds::ChooseUpgrade;
+use survivors_gameplay::builds::{ChooseUpgrade, RerollUpgrade, SkipUpgrade};
 mod text;
 
 #[derive(Component)]
@@ -21,6 +22,14 @@ pub(super) struct UpgradeCardTitle(usize);
 pub(super) struct UpgradeCardEffect(usize);
 #[derive(Component)]
 pub(super) struct UpgradeHeading;
+#[derive(Component)]
+pub(crate) struct SkipButton;
+#[derive(Component)]
+pub(crate) struct RerollButton;
+#[derive(Component)]
+pub(crate) struct RerollLabel;
+#[derive(Component)]
+pub(crate) struct SkipLabel;
 
 pub(super) fn setup_upgrade_ui(mut commands: Commands) {
     commands
@@ -64,6 +73,56 @@ pub(super) fn setup_upgrade_ui(mut commands: Commands) {
                         ..default()
                     })
                     .with_children(spawn_upgrade_cards);
+                content
+                    .spawn(Node {
+                        display: Display::Flex,
+                        column_gap: px(12),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        row.spawn((
+                            Button,
+                            SkipButton,
+                            Node {
+                                padding: UiRect::axes(px(16), px(10)),
+                                border: UiRect::all(px(1)),
+                                border_radius: theme::radius(),
+                                ..default()
+                            },
+                            BackgroundColor(theme::surface_raised()),
+                            BorderColor::all(theme::border()),
+                        ))
+                        .with_child((
+                            Text::new("SKIP"),
+                            SkipLabel,
+                            TextFont {
+                                font_size: FontSize::Px(14.0),
+                                ..default()
+                            },
+                            TextColor(theme::ink()),
+                        ));
+                        row.spawn((
+                            Button,
+                            RerollButton,
+                            Node {
+                                padding: UiRect::axes(px(16), px(10)),
+                                border: UiRect::all(px(1)),
+                                border_radius: theme::radius(),
+                                ..default()
+                            },
+                            BackgroundColor(theme::surface_raised()),
+                            BorderColor::all(theme::border()),
+                        ))
+                        .with_child((
+                            Text::new("REROLL"),
+                            TextFont {
+                                font_size: FontSize::Px(14.0),
+                                ..default()
+                            },
+                            TextColor(theme::ink()),
+                            RerollLabel,
+                        ));
+                    });
             });
         });
 }
@@ -152,6 +211,8 @@ pub(super) fn update_upgrade_ui(
     catalog: Res<WeaponCatalog>,
     arsenal: Res<Arsenal>,
     build: Res<PlayerBuild>,
+    kit: Res<RunKit>,
+    framework: Res<crate::game::framework::FrameworkConfig>,
     profile: Res<Profile>,
     mut overlays: Query<&mut Node, (With<UpgradeOverlay>, Without<UpgradeCard>)>,
     mut cards: Query<(&UpgradeCard, &mut Node), Without<UpgradeOverlay>>,
@@ -201,7 +262,21 @@ pub(super) fn update_upgrade_ui(
                 text.0 = value;
             }
         } else if heading.is_some() {
-            text.0 = t(language, UiText::ChooseUpgrade).into();
+            let complete = kit
+                .loadout
+                .as_ref()
+                .and_then(|id| framework.metagame.loadout(id.as_str()))
+                .is_some_and(|loadout| loadout.kit_complete(|id| build.rank(id)));
+            let _ = UiText::ChooseUpgrade;
+            text.0 = t(
+                language,
+                if complete {
+                    UiText::SkillsAndPassives
+                } else {
+                    UiText::CharacterKit
+                },
+            )
+            .into();
         }
     }
 }
@@ -290,6 +365,55 @@ pub(super) fn handle_upgrade_choice(
                     theme::border()
                 });
             }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(super) fn handle_skip_reroll(
+    state: Res<State<GameState>>,
+    choices: Res<UpgradeChoices>,
+    kit: Res<RunKit>,
+    profile: Res<Profile>,
+    skips: Query<Ref<Interaction>, With<SkipButton>>,
+    mut rerolls: Query<
+        (Ref<Interaction>, &mut BackgroundColor),
+        (With<RerollButton>, Without<SkipButton>),
+    >,
+    mut labels: Query<&mut Text, With<RerollLabel>>,
+    mut skip_labels: Query<&mut Text, (With<SkipLabel>, Without<RerollLabel>)>,
+    mut skip: MessageWriter<SkipUpgrade>,
+    mut reroll: MessageWriter<RerollUpgrade>,
+) {
+    if *state.get() != GameState::LevelUp {
+        return;
+    }
+    let language = profile.data().language;
+    for mut text in &mut labels {
+        text.0 = format!(
+            "{} ({})",
+            t(language, UiText::Reroll),
+            kit.remaining_rerolls
+        );
+    }
+    for mut text in &mut skip_labels {
+        text.0 = t(language, UiText::Skip).into();
+    }
+    for interaction in &skips {
+        if interaction.is_changed() && *interaction == Interaction::Pressed {
+            skip.write(SkipUpgrade {
+                revision: choices.revision(),
+            });
+        }
+    }
+    for (interaction, _) in &mut rerolls {
+        if interaction.is_changed()
+            && *interaction == Interaction::Pressed
+            && kit.remaining_rerolls > 0
+        {
+            reroll.write(RerollUpgrade {
+                revision: choices.revision(),
+            });
         }
     }
 }

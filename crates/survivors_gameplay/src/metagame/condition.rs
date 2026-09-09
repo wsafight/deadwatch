@@ -14,6 +14,10 @@ pub enum Requirement {
         id: ContentId,
         at_least: u32,
     },
+    Mastery {
+        id: ContentId,
+        at_least: u32,
+    },
     All(Vec<Requirement>),
     Any(Vec<Requirement>),
 }
@@ -29,6 +33,7 @@ impl Requirement {
             Self::Always => true,
             Self::Counter { id, at_least } => progress.counter(id.as_str()) >= *at_least,
             Self::Rank { id, at_least } => progress.rank(id.as_str()) >= *at_least,
+            Self::Mastery { id, at_least } => progress.mastery(id.as_str()) >= *at_least,
             Self::All(items) => items.iter().all(|r| r.evaluate(progress, depth + 1)),
             Self::Any(items) => items.iter().any(|r| r.evaluate(progress, depth + 1)),
         }
@@ -63,6 +68,12 @@ impl Requirement {
                         .is_none_or(|u| *at_least > u.max_rank)
                 {
                     return Err(format!("invalid rank requirement: {id}"));
+                }
+                Ok(())
+            }
+            Self::Mastery { id, at_least } => {
+                if *at_least == 0 || *at_least > 10 || catalog.loadout(id.as_str()).is_none() {
+                    return Err(format!("invalid mastery requirement: {id}"));
                 }
                 Ok(())
             }

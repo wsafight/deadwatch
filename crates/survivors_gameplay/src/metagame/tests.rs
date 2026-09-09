@@ -20,6 +20,10 @@ fn catalog() -> MetaCatalog {
             effects: vec![],
             starting_weapons: vec![],
             starting_skills: vec![],
+            unique_ability: None,
+            character_skills: vec![],
+            overdrive: None,
+            tags: vec![],
         }],
         upgrades: vec![PermanentUpgrade {
             id: id("upgrade"),
@@ -55,6 +59,7 @@ fn settlement_and_purchase_are_atomic_and_duplicates_fail() {
     let outcome = RunOutcome {
         won: false,
         metrics: BTreeMap::from([(id("kills"), 20)]),
+        gold: 0,
     };
     assert_eq!(progress.settle(&catalog, run, &outcome).unwrap().credits, 7);
     let settled = progress.clone();
@@ -89,6 +94,7 @@ fn reserving_a_new_run_expires_old_receipts() {
     let outcome = RunOutcome {
         won: false,
         metrics: BTreeMap::new(),
+        gold: 0,
     };
     assert!(progress.settle(&catalog(), old, &outcome).is_err());
     assert!(progress.settle(&catalog(), current, &outcome).is_ok());
@@ -156,6 +162,7 @@ fn settlement_watermark_survives_disk_reload() {
     let outcome = RunOutcome {
         won: true,
         metrics: BTreeMap::new(),
+        gold: 0,
     };
     profile
         .transact(|p| p.progress.settle(&catalog(), run, &outcome))
@@ -197,6 +204,7 @@ fn overflowing_rewards_leave_progress_and_receipt_unchanged() {
     let outcome = RunOutcome {
         won: true,
         metrics: [(id("kills"), 10)].into(),
+        gold: 0,
     };
     assert!(progress.settle(&catalog, run, &outcome).is_err());
     assert_eq!(progress, before);
@@ -215,6 +223,10 @@ fn grants_and_explicit_id_migration_keep_owned_progress() {
         effects: vec![],
         starting_weapons: vec![],
         starting_skills: vec![],
+        unique_ability: None,
+        character_skills: vec![],
+        overdrive: None,
+        tags: vec![],
     });
     catalog.validate().unwrap();
     let mut progress = MetaProgress::new(id("starter"));
@@ -231,6 +243,7 @@ fn grants_and_explicit_id_migration_keep_owned_progress() {
             &RunOutcome {
                 won: false,
                 metrics: [(id("kills"), 20)].into(),
+                gold: 0,
             },
         )
         .unwrap();
@@ -245,4 +258,27 @@ fn grants_and_explicit_id_migration_keep_owned_progress() {
     assert_eq!(progress.rank("might"), 1);
     assert_eq!(progress.rank("upgrade"), 0);
     assert_eq!(progress.selected().as_str(), "hero");
+}
+
+#[test]
+fn gold_settlement_skips_kill_conversion() {
+    let mut catalog = catalog();
+    catalog.rewards.units_per_credit = 0;
+    catalog.validate().unwrap();
+    let mut progress = MetaProgress::new(id("starter"));
+    let run = progress.reserve_run().unwrap();
+    let credits = progress
+        .settle(
+            &catalog,
+            run,
+            &RunOutcome {
+                won: true,
+                metrics: [(id("kills"), 999)].into(),
+                gold: 40,
+            },
+        )
+        .unwrap()
+        .credits;
+    assert_eq!(credits, 90);
+    assert_eq!(progress.mastery("starter"), 3);
 }

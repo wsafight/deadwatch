@@ -97,6 +97,9 @@ pub fn tick_skills<I: SkillSpatialIndex>(
             if !slot.ready() {
                 continue;
             }
+            if slot.trigger != SkillTrigger::Auto {
+                continue;
+            }
             if let SkillEffect::Barrier { .. } = slot.level.effect {
                 if barrier.refill() {
                     feedback.write(SkillFeedback {

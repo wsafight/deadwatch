@@ -76,6 +76,7 @@ fn chain_damage_keeps_legacy_successive_rounding_and_status_does_not_fall_off() 
             damage_kind: SkillDamage::Fire,
             status: Some(SkillStatus::Chilled),
             duration: 3.0,
+            lifesteal: 0.0,
         },
     );
     let (mut hits, mut fx) = (vec![], vec![]);

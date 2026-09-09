@@ -22,6 +22,7 @@ pub struct SkillHit {
     pub duration: f32,
     pub damage_kind: SkillDamage,
     pub status: Option<SkillStatus>,
+    pub lifesteal: f32,
 }
 #[derive(Message, Debug, Clone, Copy)]
 pub struct SkillFeedback {
@@ -82,6 +83,7 @@ pub fn cast_with_targets(
             duration: payload.duration,
             damage_kind: payload.damage_kind,
             status: payload.status,
+            lifesteal: payload.lifesteal,
         });
         if let SkillTargeting::Chain { falloff, .. } = pattern {
             // Keep successive multiplication identical to the legacy lightning calculation.

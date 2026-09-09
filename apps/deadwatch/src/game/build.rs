@@ -1,4 +1,4 @@
-use super::{Arsenal, RunRng, WeaponCatalog, framework::FrameworkConfig};
+use super::{Arsenal, WeaponCatalog, framework::FrameworkConfig};
 use bevy::prelude::*;
 use survivors_gameplay::{
     builds::{BuildState, UpgradeChoice},
@@ -33,49 +33,15 @@ impl PlayerBuild {
     }
 }
 
-pub fn roll_choices(
-    choices: &mut UpgradeChoices,
-    build: &PlayerBuild,
-    arsenal: &Arsenal,
-    catalog: &WeaponCatalog,
-    rng: &mut RunRng,
-) {
-    let passives = build
-        .catalog()
-        .upgrades
-        .iter()
-        .filter(|u| build.available(u.id.as_str()))
-        .map(|u| UpgradeChoice::Passive(u.id.clone()));
-    let weapons = catalog
-        .weapons
-        .iter()
-        .filter(|w| arsenal.0.can_upgrade(&w.id, w.levels.len() as u32))
-        .map(|w| UpgradeChoice::Weapon(w.id.parse().expect("validated weapon ID")));
-    let mut priority = Vec::new();
-    let offensive = build
-        .skills
-        .skills
-        .iter()
-        .filter(|s| s.levels[0].effect.is_offensive());
-    if !offensive.clone().any(|s| build.rank(s.id.as_str()) > 0) {
-        priority.extend(
-            offensive
-                .filter(|s| build.available(s.id.as_str()))
-                .map(|s| UpgradeChoice::Passive(s.id.clone())),
-        );
-    }
-    let guaranteed =
-        (!priority.is_empty()).then(|| priority.swap_remove(rng.index(priority.len())));
-    choices
-        .roll_with_guaranteed(passives.chain(weapons), guaranteed, 3, rng)
-        .expect("bounded game upgrade offer");
-}
+mod offers;
+pub use offers::{RunKit, roll_choices};
 
 #[derive(Resource, Default)]
 pub struct PendingLevelUps(pub u32);
 
 #[cfg(test)]
 mod tests {
+    use super::super::RunRng;
     use super::*;
     #[test]
     fn default_build_preserves_passive_values_and_caps() {
@@ -98,12 +64,16 @@ mod tests {
         let catalog = WeaponCatalog::default();
         let arsenal = Arsenal::new(&catalog);
         let mut choices = UpgradeChoices::default();
+        let framework = FrameworkConfig::default();
         roll_choices(
             &mut choices,
             &build,
             &arsenal,
             &catalog,
             &mut RunRng::new(4),
+            &framework,
+            &RunKit::default(),
+            &survivors_gameplay::builds::AugmentState::default(),
         );
         assert_eq!(choices.options().len(), 3);
         assert!(
@@ -119,6 +89,12 @@ mod tests {
         let catalog = WeaponCatalog::default();
         let arsenal = Arsenal::new(&catalog);
         let mut choices = UpgradeChoices::default();
+        let framework = FrameworkConfig::default();
+        let kit = RunKit {
+            loadout: Some("survivor".parse().unwrap()),
+            ..Default::default()
+        };
+        let augments = survivors_gameplay::builds::AugmentState::default();
         for seed in 0..64 {
             roll_choices(
                 &mut choices,
@@ -126,12 +102,15 @@ mod tests {
                 &arsenal,
                 &catalog,
                 &mut RunRng::new(seed),
+                &framework,
+                &kit,
+                &augments,
             );
             assert!(
-                matches!(&choices.options()[0], UpgradeKind::Passive(id) if ["lightning", "frost", "meteor"].contains(&id.as_str()))
+                matches!(&choices.options()[0], UpgradeKind::Passive(id) if ["lightning", "storm", "meteor"].contains(&id.as_str()))
             );
         }
-        for id in ["lightning", "frost", "meteor", "ward"] {
+        for id in ["lightning", "storm", "meteor"] {
             for _ in 0..5 {
                 build.upgrade(id).unwrap();
             }

@@ -27,6 +27,7 @@ fn composed_upgrade_text_uses_payload_not_visual_preset() {
             damage_kind: SkillDamage::Pure,
             status: Some(SkillStatus::Chilled),
             duration: 3.0,
+            lifesteal: 0.0,
         },
         visual: SkillKind::Lightning,
     };

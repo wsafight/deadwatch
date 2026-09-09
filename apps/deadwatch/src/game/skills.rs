@@ -46,7 +46,10 @@ impl SkillSpatialIndex for EnemySpatialIndex {
 pub fn apply_skill_hits(
     mut casts: MessageReader<SkillCastHit>,
     mut damage: MessageWriter<DamageMessage>,
+    mut players: Query<(Entity, &mut Health), With<Player>>,
+    mut healing: MessageWriter<survivors_gameplay::abilities::AbilityHealing>,
 ) {
+    let mut stolen = 0.0;
     for cast in casts.read() {
         damage.write(DamageMessage {
             target: cast.hit.target,
@@ -58,5 +61,14 @@ pub fn apply_skill_hits(
                 status: cast.hit.status,
             },
         });
+        stolen += cast.hit.damage * cast.hit.lifesteal.max(0.0);
+    }
+    if stolen > 0.0
+        && let Ok((actor, mut health)) = players.single_mut()
+    {
+        let amount = health.heal(stolen);
+        if amount > 0.0 {
+            healing.write(survivors_gameplay::abilities::AbilityHealing { actor, amount });
+        }
     }
 }

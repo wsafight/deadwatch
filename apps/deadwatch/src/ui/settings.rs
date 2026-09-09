@@ -381,6 +381,7 @@ fn requirement_label(requirement: &Requirement) -> String {
         Requirement::Always => String::new(),
         Requirement::Counter { id, at_least } => format!("{id} {at_least}"),
         Requirement::Rank { id, at_least } => format!("{id} rank {at_least}"),
+        Requirement::Mastery { id, at_least } => format!("{id} mastery {at_least}"),
         Requirement::All(items) => items
             .iter()
             .map(requirement_label)

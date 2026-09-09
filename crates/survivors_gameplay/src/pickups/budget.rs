@@ -1,18 +1,24 @@
-use super::{PickupSettings, release_experience_gem, release_healing_pickup};
+use super::{PickupSettings, release_experience_gem, release_gold_pickup, release_healing_pickup};
 use crate::{
-    ExperienceGem, HealingPickup, InactiveExperienceGem, OverflowExperience, PickupAge, Player,
-    RunEntity, SimId,
+    ExperienceGem, GoldPickup, HealingPickup, InactiveExperienceGem, OverflowExperience,
+    OverflowGold, PickupAge, Player, RunEntity, SimId,
 };
 use bevy::prelude::*;
 use survivors_core::{WorldPosition, spawn_pooled};
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn enforce_pickup_budgets(
     mut commands: Commands,
     time: Res<Time<Fixed>>,
     config: Res<PickupSettings>,
     mut overflow: ResMut<OverflowExperience>,
+    mut overflow_gold: ResMut<OverflowGold>,
     mut gems: Query<(Entity, &ExperienceGem, &mut PickupAge), Without<HealingPickup>>,
     mut healing: Query<(Entity, &mut PickupAge), With<HealingPickup>>,
+    mut golds: Query<
+        (Entity, &GoldPickup, &mut PickupAge),
+        (Without<HealingPickup>, Without<ExperienceGem>),
+    >,
 ) {
     if config.validate().is_err() {
         return;
@@ -32,6 +38,16 @@ pub fn enforce_pickup_budgets(
         age.0 += time.delta_secs();
         if retained >= config.healing || age.0 >= config.lifetime {
             release_healing_pickup(&mut commands, entity);
+        } else {
+            retained += 1;
+        }
+    }
+    let mut retained = 0;
+    for (entity, gold, mut age) in &mut golds {
+        age.0 += time.delta_secs();
+        if retained >= config.golds || age.0 >= config.lifetime {
+            overflow_gold.0 = overflow_gold.0.saturating_add(gold.value);
+            release_gold_pickup(&mut commands, entity);
         } else {
             retained += 1;
         }

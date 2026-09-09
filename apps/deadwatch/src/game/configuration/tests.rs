@@ -188,7 +188,7 @@ fn framework_id_migration_rewrites_owned_progress_before_catalog_checks() {
         super::super::profile::Profile::memory(super::super::profile::ProfileData::default());
     profile
         .transact(|data| {
-            data.progress.grant_credits(25)?;
+            data.progress.grant_credits(200)?;
             data.progress.apply(
                 &FrameworkConfig::default().metagame,
                 &survivors_gameplay::metagame::MetaRequest::Purchase("health".parse().unwrap()),

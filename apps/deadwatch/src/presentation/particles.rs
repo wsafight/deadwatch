@@ -134,6 +134,7 @@ fn pickups(
     players: Query<&WorldPosition, With<Player>>,
     mut experience: MessageReader<ExperienceCollected>,
     mut healing: MessageReader<HealingCollected>,
+    mut gold: MessageReader<survivors_gameplay::pickups::GoldCollected>,
     mut requests: MessageWriter<ParticleRequest>,
     mut cooldown: Local<f32>,
 ) {
@@ -142,12 +143,14 @@ fn pickups(
     let healed = healing
         .read()
         .any(|event| event.amount.is_finite() && event.amount > 0.0);
+    let coined = gold.read().any(|event| event.value > 0);
     experience.clear();
     healing.clear();
+    gold.clear();
     if *cooldown > 0.0 || *state.get() == GameState::Menu {
         return;
     }
-    if (collected || healed)
+    if (collected || healed || coined)
         && let Ok(player) = players.single()
     {
         *cooldown = 0.08;

@@ -56,6 +56,14 @@ impl SaveSchema for Recording {
                         .builds
                         .upgrade(id.as_str())
                         .is_none(),
+                    UpgradeKind::Augment { id, .. } => self
+                        .0
+                        .metadata
+                        .content
+                        .framework
+                        .augments
+                        .get(id.as_str())
+                        .is_none(),
                 }
             {
                 return Err("invalid replay upgrade".into());

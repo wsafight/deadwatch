@@ -53,7 +53,11 @@ impl Content {
                     return Err(format!("unknown starting weapon {id} on {}", loadout.id));
                 }
             }
-            for skill in &loadout.starting_skills {
+            for skill in loadout
+                .kit_skills()
+                .iter()
+                .chain(loadout.starting_skills.iter())
+            {
                 if self.framework.skills.skills.iter().all(|s| s.id != *skill) {
                     return Err(format!("unknown starting skill {skill} on {}", loadout.id));
                 }

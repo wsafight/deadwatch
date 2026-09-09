@@ -385,9 +385,11 @@ fn update(
                 || format!("{} MAX", t(language, UiText::Experience)),
                 |required| {
                     format!(
-                        "{} {} / {required}",
+                        "{} {} / {required}   {} {}",
                         t(language, UiText::Experience),
-                        stats.progression.current()
+                        stats.progression.current(),
+                        t(language, UiText::Gold),
+                        stats.gold
                     )
                 },
             );
@@ -420,7 +422,11 @@ fn update(
             };
         } else if title.is_some() {
             text.0 = match state.get() {
-                GameState::Menu | GameState::Playing | GameState::LevelUp => String::new(),
+                GameState::Menu
+                | GameState::Playing
+                | GameState::LevelUp
+                | GameState::ChestOpen
+                | GameState::MapView => String::new(),
                 GameState::Paused => t(language, UiText::Paused).into(),
                 GameState::GameOver => t(language, UiText::RunOver).into(),
                 GameState::Victory => t(language, UiText::Victory).into(),

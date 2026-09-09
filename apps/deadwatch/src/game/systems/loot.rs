@@ -1,10 +1,12 @@
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use survivors_core::spawn_pooled;
 
 use super::super::{
-    Elite, Enemy, EnemyDrop, EnemyDropTables, ExperienceGem, GameplayConfig, HealingPickup, Health,
-    InactiveExperienceGem, InactiveHealingPickup, OverflowExperience, PickupAge, RunEntity, RunRng,
-    RunStats, WorldPosition,
+    Elite, Enemy, EnemyDrop, EnemyDropTables, EnemyKind, ExperienceGem, GameplayConfig, GoldPickup,
+    HealingPickup, Health, InactiveExperienceGem, InactiveGoldPickup, InactiveHealingPickup,
+    OverflowExperience, OverflowGold, PickupAge, PlayerBuild, RunEntity, RunRng, RunStats,
+    WorldPosition,
 };
 use super::release_enemy;
 
@@ -29,6 +31,7 @@ pub fn resolve_enemy_deaths(
     gems: Query<(), With<ExperienceGem>>,
     healing: Query<(), With<HealingPickup>>,
     mut overflow: ResMut<OverflowExperience>,
+    mut gold: GoldDrops,
     ids: Query<&super::super::identity::SimId>,
     mut defeated: MessageWriter<survivors_gameplay::ActorDefeated>,
 ) {
@@ -37,8 +40,14 @@ pub fn resolve_enemy_deaths(
         .pickup_budget
         .healing
         .saturating_sub(healing.iter().len());
+    let mut gold_slots = config
+        .pickup_budget
+        .golds
+        .saturating_sub(gold.active.iter().len());
     let mut pooled_gems = inactive_gems.iter();
     let mut pooled_healing = inactive_healing.iter();
+    let mut pooled_gold = gold.inactive.iter();
+    let greed = gold.build.value("gold_find").unwrap_or(1.0).max(0.1);
 
     let mut ordered: Vec<_> = enemies.iter().collect();
     ordered.sort_by_key(|enemy| ids.get(enemy.0).map_or(enemy.0.to_bits(), |id| id.0));
@@ -59,6 +68,22 @@ pub fn resolve_enemy_deaths(
         objective.boss_defeated |= boss.is_some();
         release_enemy(&mut commands, entity);
         stats.kills = stats.kills.saturating_add(1);
+        let coins = gold_drop(enemy.kind, elite.is_some(), boss.is_some(), greed);
+        if gold_slots == 0 {
+            gold.overflow.0 = gold.overflow.0.saturating_add(coins);
+        } else {
+            gold_slots -= 1;
+            spawn_pooled::<InactiveGoldPickup, _>(
+                &mut commands,
+                &mut pooled_gold,
+                (
+                    GoldPickup { value: coins },
+                    PickupAge::default(),
+                    RunEntity,
+                    WorldPosition(drop_position + Vec2::new(-16.0, 8.0)),
+                ),
+            );
+        }
 
         for drop in drop_tables.roll(
             elite.is_some(),
@@ -108,4 +133,25 @@ pub fn resolve_enemy_deaths(
             }
         }
     }
+}
+
+#[derive(SystemParam)]
+pub(crate) struct GoldDrops<'w, 's> {
+    inactive: Query<'w, 's, Entity, With<InactiveGoldPickup>>,
+    active: Query<'w, 's, (), With<GoldPickup>>,
+    overflow: ResMut<'w, OverflowGold>,
+    build: Res<'w, PlayerBuild>,
+}
+
+fn gold_drop(kind: EnemyKind, elite: bool, boss: bool, greed: f32) -> u64 {
+    let base = if boss {
+        40.0
+    } else if elite {
+        10.0
+    } else if matches!(kind, EnemyKind::Brute) {
+        3.0
+    } else {
+        1.0
+    };
+    (base * greed).round().max(1.0) as u64
 }

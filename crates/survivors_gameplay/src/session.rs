@@ -9,6 +9,8 @@ pub enum RunState {
     #[default]
     Playing,
     LevelUp,
+    ChestOpen,
+    MapView,
     Paused,
     GameOver,
     Victory,

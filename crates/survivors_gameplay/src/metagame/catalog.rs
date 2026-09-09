@@ -29,6 +29,40 @@ pub struct LoadoutDefinition {
     pub starting_weapons: Vec<String>,
     #[serde(default)]
     pub starting_skills: Vec<ContentId>,
+    #[serde(default)]
+    pub unique_ability: Option<ContentId>,
+    #[serde(default)]
+    pub character_skills: Vec<ContentId>,
+    #[serde(default)]
+    pub overdrive: Option<ContentId>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+impl LoadoutDefinition {
+    pub fn kit_skills(&self) -> &[ContentId] {
+        if self.character_skills.is_empty() {
+            &self.starting_skills
+        } else {
+            &self.character_skills
+        }
+    }
+    pub fn opening_skills(&self) -> &[ContentId] {
+        if !self.starting_skills.is_empty() {
+            &self.starting_skills
+        } else {
+            self.character_skills
+                .first()
+                .map(std::slice::from_ref)
+                .unwrap_or(&[])
+        }
+    }
+    pub fn kit_complete(&self, rank: impl Fn(&str) -> u32) -> bool {
+        self.unique_ability
+            .as_ref()
+            .is_none_or(|id| rank(id.as_str()) >= 3)
+            && self.kit_skills().iter().all(|id| rank(id.as_str()) >= 5)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -96,8 +130,7 @@ impl MetaCatalog {
             return Err("duplicate counter".into());
         }
         let rewards = &self.rewards;
-        if rewards.units_per_credit == 0
-            || rewards.run_counter == rewards.victory_counter
+        if rewards.run_counter == rewards.victory_counter
             || rewards.metric == rewards.run_counter
             || rewards.metric == rewards.victory_counter
             || [
@@ -120,6 +153,13 @@ impl MetaCatalog {
             validate_label(&item.name)?;
             item.requirement.validate(self, 0)?;
             validate_effects(&item.effects, 1)?;
+            if item.starting_weapons.len() > 2
+                || item.character_skills.len() > 3
+                || item.starting_skills.len() > 3
+                || item.tags.len() > 8
+            {
+                return Err(format!("invalid kit size for {}", item.id));
+            }
         }
         for item in &self.upgrades {
             validate_label(&item.name)?;

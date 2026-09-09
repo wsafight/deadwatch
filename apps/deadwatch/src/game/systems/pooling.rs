@@ -2,10 +2,10 @@ use bevy::prelude::*;
 use survivors_core::{PreviousPosition, release_pooled, trim_pool};
 
 use super::super::{
-    Collider, Elite, Enemy, ExperienceGem, Facing, GameplayConfig, HealingPickup, Health,
-    InactiveEnemy, InactiveExperienceGem, InactiveHealingPickup, InactiveProjectile,
-    OrbitalHitCooldown, OverflowExperience, Player, RunEntity, Velocity, WeaponCatalog,
-    WorldPosition,
+    Collider, Elite, Enemy, ExperienceGem, Facing, GameplayConfig, GoldPickup, HealingPickup,
+    Health, InactiveEnemy, InactiveExperienceGem, InactiveGoldPickup, InactiveHealingPickup,
+    InactiveProjectile, OrbitalHitCooldown, OverflowExperience, OverflowGold, Player, RunEntity,
+    Velocity, WeaponCatalog, WorldPosition,
 };
 
 pub use survivors_gameplay::weapons::release_projectile;
@@ -48,7 +48,9 @@ pub fn release_enemy(commands: &mut Commands, entity: Entity) {
     >(commands, entity);
 }
 
-pub use survivors_gameplay::pickups::{release_experience_gem, release_healing_pickup};
+pub use survivors_gameplay::pickups::{
+    release_experience_gem, release_gold_pickup, release_healing_pickup,
+};
 
 #[allow(clippy::too_many_arguments)]
 pub fn trim_inactive_pools(
@@ -60,6 +62,7 @@ pub fn trim_inactive_pools(
     projectiles: Query<Entity, With<InactiveProjectile>>,
     gems: Query<Entity, With<InactiveExperienceGem>>,
     healing: Query<Entity, With<InactiveHealingPickup>>,
+    golds: Query<Entity, With<InactiveGoldPickup>>,
     mut elapsed: Local<f32>,
 ) {
     *elapsed += time.delta_secs();
@@ -71,9 +74,10 @@ pub fn trim_inactive_pools(
     trim_pool(&mut commands, projectiles.iter(), catalog.max_projectiles);
     trim_pool(&mut commands, gems.iter(), 1024);
     trim_pool(&mut commands, healing.iter(), 128);
+    trim_pool(&mut commands, golds.iter(), 1024);
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn recycle_distant_entities(
     mut commands: Commands,
     config: Res<GameplayConfig>,
@@ -81,7 +85,9 @@ pub fn recycle_distant_entities(
     enemies: Query<(Entity, &WorldPosition), (With<Enemy>, Without<super::super::Boss>)>,
     gems: Query<(Entity, &WorldPosition, &ExperienceGem)>,
     healing_pickups: Query<(Entity, &WorldPosition), With<HealingPickup>>,
+    golds: Query<(Entity, &WorldPosition, &GoldPickup)>,
     mut overflow: ResMut<OverflowExperience>,
+    mut overflow_gold: ResMut<OverflowGold>,
 ) {
     let Ok(player) = players.single() else {
         return;
@@ -103,6 +109,12 @@ pub fn recycle_distant_entities(
     for (entity, position) in &healing_pickups {
         if player.0.distance_squared(position.0) > gem_limit_squared {
             release_healing_pickup(&mut commands, entity);
+        }
+    }
+    for (entity, position, gold) in &golds {
+        if player.0.distance_squared(position.0) > gem_limit_squared {
+            overflow_gold.0 = overflow_gold.0.saturating_add(gold.value);
+            release_gold_pickup(&mut commands, entity);
         }
     }
 }

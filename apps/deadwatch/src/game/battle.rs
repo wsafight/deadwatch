@@ -18,6 +18,9 @@ pub const HOSTILE: Allegiance = Allegiance {
 pub enum Status {
     Burning,
     Chilled,
+    Shocked,
+    Marked,
+    Fragile,
 }
 
 pub type Combatant = survivors_gameplay::combat::Combatant<Status>;

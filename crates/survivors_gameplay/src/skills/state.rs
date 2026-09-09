@@ -1,4 +1,4 @@
-use super::{SkillCatalog, SkillEffect, SkillLevel};
+use super::{SkillCatalog, SkillEffect, SkillLevel, SkillRole, SkillTrigger};
 use crate::content::ContentId;
 use bevy::prelude::*;
 
@@ -10,6 +10,7 @@ pub struct SkillSlot {
     pub name: String,
     pub rank: u32,
     pub level: SkillLevel,
+    pub trigger: SkillTrigger,
     remaining: f32,
 }
 impl SkillSlot {
@@ -53,6 +54,9 @@ impl SkillBook {
         }
         let mut next = Vec::with_capacity(catalog.skills.len());
         for (catalog_index, definition) in catalog.skills.iter().enumerate() {
+            if definition.role != SkillRole::Active {
+                continue;
+            }
             let rank = rank(definition.id.as_str()).min(definition.levels.len() as u32);
             if rank == 0 {
                 continue;
@@ -70,6 +74,7 @@ impl SkillBook {
                 name: definition.name.clone(),
                 rank,
                 level,
+                trigger: definition.trigger,
                 remaining,
             });
         }
@@ -81,6 +86,11 @@ impl SkillBook {
             .iter()
             .filter_map(|s| match s.level.effect {
                 SkillEffect::Barrier { capacity } => Some(capacity),
+                SkillEffect::Composed {
+                    visual: super::SkillKind::Barrier,
+                    payload,
+                    ..
+                } => Some(payload.damage),
                 _ => None,
             })
             .fold(0.0, f32::max)

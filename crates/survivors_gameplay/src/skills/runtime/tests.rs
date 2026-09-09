@@ -31,6 +31,8 @@ fn fixture() -> (App, Entity, Entity) {
                     duration: 1.0,
                 },
             }],
+            role: Default::default(),
+            trigger: Default::default(),
         }],
     };
     let mut book = SkillBook::default();
@@ -159,10 +161,13 @@ fn composed_cast_keeps_catalog_identity_after_unlearned_slots_are_removed() {
                     damage_kind: SkillDamage::Fire,
                     status: Some(SkillStatus::Chilled),
                     duration: 3.0,
+                    lifesteal: 0.0,
                 },
                 visual: SkillKind::Lightning,
             },
         }],
+        role: Default::default(),
+        trigger: Default::default(),
     };
     let mut catalog = SkillCatalog {
         skills: vec![definition.clone()],

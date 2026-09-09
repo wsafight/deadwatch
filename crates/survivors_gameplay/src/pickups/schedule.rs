@@ -8,6 +8,7 @@ pub enum PickupSet {
     Consolidate,
     Healing,
     Experience,
+    Gold,
     Consume,
 }
 pub(super) fn configure(app: &mut App) {
@@ -19,6 +20,7 @@ pub(super) fn configure(app: &mut App) {
                 PickupSet::Consolidate,
                 PickupSet::Healing,
                 PickupSet::Experience,
+                PickupSet::Gold,
                 PickupSet::Consume,
             )
                 .chain()
@@ -42,6 +44,7 @@ impl Plugin for PickupSystemsPlugin {
                 consolidate_experience.in_set(PickupSet::Consolidate),
                 collect_healing_pickups.in_set(PickupSet::Healing),
                 collect_experience_pickups.in_set(PickupSet::Experience),
+                collect_gold_pickups.in_set(PickupSet::Gold),
             ),
         );
     }

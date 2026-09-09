@@ -24,7 +24,11 @@ pub(super) fn handle_button(
                     GameState::GameOver | GameState::Victory => {
                         requests.write(SessionRequest(SessionCommand::Restart));
                     }
-                    GameState::Menu | GameState::Playing | GameState::LevelUp => {}
+                    GameState::Menu
+                    | GameState::Playing
+                    | GameState::LevelUp
+                    | GameState::ChestOpen
+                    | GameState::MapView => {}
                 }
             }
             Interaction::Hovered => *color = BackgroundColor(theme::accent()),

@@ -3,6 +3,7 @@ mod arsenal;
 pub mod authoring;
 pub mod battle;
 mod build;
+pub mod chests;
 mod components;
 mod config;
 mod config_live;
@@ -16,6 +17,7 @@ pub mod input;
 pub mod map;
 mod messages;
 pub mod objective;
+mod overdrive;
 pub mod profile;
 mod random;
 pub mod replay;
@@ -25,6 +27,7 @@ mod spatial;
 mod systems;
 #[cfg(test)]
 mod tests;
+mod unique;
 
 pub use arsenal::*;
 pub use build::*;
@@ -103,8 +106,15 @@ impl Plugin for GamePlugin {
             .insert_resource(spawn_director)
             .insert_resource(wave_director)
             .init_resource::<PlayerBuild>()
+            .init_resource::<RunKit>()
+            .init_resource::<survivors_gameplay::builds::AugmentState>()
+            .init_resource::<survivors_gameplay::metagame::ItemInventory>()
+            .init_resource::<survivors_gameplay::skills::Overdrive>()
+            .init_resource::<chests::ChestState>()
+            .init_resource::<OverflowGold>()
             .init_resource::<UpgradeChoices>()
             .init_resource::<PendingLevelUps>()
+            .add_message::<chests::ChooseChest>()
             .init_resource::<EnemySpatialIndex>()
             .init_resource::<CrowdWork>()
             .init_resource::<RunRng>()
@@ -159,6 +169,9 @@ impl Plugin for GamePlugin {
                     profile::handle_quests,
                     replay::drive_upgrade,
                     apply_upgrade_selection,
+                    apply_skip,
+                    apply_reroll,
+                    chests::apply_chest_choice,
                 )
                     .chain(),
             )
@@ -221,6 +234,17 @@ impl Plugin for GamePlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    unique::tick_unique,
+                    overdrive::charge_overdrive,
+                    chests::spawn_timed_chests,
+                )
+                    .chain()
+                    .in_set(Stage::Prepare)
+                    .run_if(in_state(GameState::Playing)),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
                     steer_enemies,
                     objective::steer_boss,
                     attract_experience.in_set(PickupSet::Attract),
@@ -249,6 +273,7 @@ impl Plugin for GamePlugin {
                     survivors_gameplay::abilities::tick_abilities,
                     abilities::pulse_hits,
                     skills::apply_skill_hits,
+                    overdrive::tick_overdrive,
                     identity::assign_ids,
                 )
                     .chain()
@@ -278,6 +303,17 @@ impl Plugin for GamePlugin {
                     trim_inactive_pools,
                     identity::assign_ids,
                     replay::after_step,
+                )
+                    .chain()
+                    .in_set(Stage::Resolve)
+                    .run_if(in_state(GameState::Playing)),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
+                    survivors_gameplay::pickups::collect_gold_pickups.in_set(PickupSet::Gold),
+                    collect_gold.in_set(PickupSet::Consume),
+                    chests::open_chests,
                 )
                     .chain()
                     .in_set(Stage::Resolve)

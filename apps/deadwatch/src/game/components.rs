@@ -2,9 +2,10 @@ use bevy::prelude::*;
 pub use survivors_core::{Collider, Facing, Health, Lifetime, Velocity, WorldPosition};
 
 pub use survivors_gameplay::{
-    ExperienceGem, HealingPickup, InactiveEnemy, InactiveExperienceGem, InactiveHealingPickup,
-    InactiveProjectile, Invulnerability, OrbitalHitCooldown, OrbitingWeapon, OverflowExperience,
-    PickupAge, Player, Projectile, RunEntity, tick_invulnerability,
+    ExperienceGem, GoldPickup, HealingPickup, InactiveEnemy, InactiveExperienceGem,
+    InactiveGoldPickup, InactiveHealingPickup, InactiveProjectile, Invulnerability,
+    OrbitalHitCooldown, OrbitingWeapon, OverflowExperience, OverflowGold, PickupAge, Player,
+    Projectile, RunEntity, tick_invulnerability,
 };
 
 #[derive(Component, Clone, Copy)]

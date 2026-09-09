@@ -18,8 +18,9 @@ impl GameplayConfig {
         }
         if !(1..=4096).contains(&self.pickup_budget.gems)
             || !(1..=512).contains(&self.pickup_budget.healing)
+            || !(1..=4096).contains(&self.pickup_budget.golds)
         {
-            return Err("pickup budgets must be 1..4096 gems and 1..512 healing items".into());
+            return Err("pickup budgets must be 1..4096 gems/gold and 1..512 healing items".into());
         }
         number(
             "pickup_budget.lifetime",

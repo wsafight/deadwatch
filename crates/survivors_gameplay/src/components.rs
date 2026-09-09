@@ -46,10 +46,16 @@ pub struct ExperienceGem {
 pub struct HealingPickup {
     pub amount: f32,
 }
+#[derive(Component)]
+pub struct GoldPickup {
+    pub value: u64,
+}
 #[derive(Component, Default)]
 pub struct PickupAge(pub f32);
 #[derive(Resource, Default)]
 pub struct OverflowExperience(pub u64);
+#[derive(Resource, Default)]
+pub struct OverflowGold(pub u64);
 #[derive(Component, Default)]
 pub struct InactiveEnemy;
 #[derive(Component, Default)]
@@ -58,6 +64,8 @@ pub struct InactiveProjectile;
 pub struct InactiveExperienceGem;
 #[derive(Component, Default)]
 pub struct InactiveHealingPickup;
+#[derive(Component, Default)]
+pub struct InactiveGoldPickup;
 #[derive(Component, Default)]
 pub struct Invulnerability {
     pub remaining: f32,

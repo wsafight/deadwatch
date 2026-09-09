@@ -49,6 +49,8 @@ fn catalog() -> SkillCatalog {
                 };
                 2
             ],
+            role: SkillRole::Active,
+            trigger: SkillTrigger::Auto,
         }],
     }
 }

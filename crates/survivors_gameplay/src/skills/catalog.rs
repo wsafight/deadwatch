@@ -55,7 +55,7 @@ impl SkillEffect {
         self.targeting().map_or(0.0, SkillTargeting::reach)
     }
     pub fn is_offensive(self) -> bool {
-        !matches!(self, Self::Barrier { .. })
+        !self.is_barrier()
     }
     pub fn targeting(self) -> Option<SkillTargeting> {
         Some(match self {
@@ -99,10 +99,15 @@ impl SkillEffect {
                 damage_kind: SkillDamage::Fire,
                 status: Some(SkillStatus::Burning),
                 duration: burn,
+                lifesteal: 0.0,
             },
             Self::Barrier { .. } => return None,
             Self::Composed { payload, .. } => payload,
         })
+    }
+    pub fn is_barrier(self) -> bool {
+        matches!(self, Self::Barrier { .. })
+            || matches!(self, Self::Composed { visual, .. } if visual == SkillKind::Barrier)
     }
     pub fn validate(self) -> bool {
         if let Self::Barrier { capacity } = self {
@@ -113,6 +118,23 @@ impl SkillEffect {
                 && self.payload().is_some_and(SkillPayload::validate)
         }
     }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillRole {
+    #[default]
+    Active,
+    Overdrive,
+    Unique,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillTrigger {
+    #[default]
+    Auto,
+    OnHit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -127,6 +149,10 @@ pub struct SkillDefinition {
     pub id: ContentId,
     pub name: String,
     pub levels: Vec<SkillLevel>,
+    #[serde(default)]
+    pub role: SkillRole,
+    #[serde(default)]
+    pub trigger: SkillTrigger,
 }
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -135,8 +161,8 @@ pub struct SkillCatalog {
 }
 impl SkillCatalog {
     pub fn validate(&self) -> Result<(), String> {
-        if self.skills.len() > 16 {
-            return Err("skill catalog exceeds 16 entries".into());
+        if self.skills.len() > 32 {
+            return Err("skill catalog exceeds 32 entries".into());
         }
         let mut ids = BTreeSet::new();
         for skill in &self.skills {

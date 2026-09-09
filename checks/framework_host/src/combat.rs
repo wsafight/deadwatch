@@ -125,6 +125,9 @@ pub(super) fn verify() -> Result<(), String> {
                     kind: match status {
                         SkillStatus::Burning => 10,
                         SkillStatus::Chilled => 20,
+                        SkillStatus::Shocked => 30,
+                        SkillStatus::Marked => 40,
+                        SkillStatus::Fragile => 50,
                     },
                     duration: hit.hit.duration,
                     period: None,

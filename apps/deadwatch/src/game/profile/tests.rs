@@ -55,6 +55,7 @@ fn quests_purchases_and_preferences_survive_disk_reload() {
                 &RunOutcome {
                     won: false,
                     metrics: [("kills".parse().unwrap(), 100)].into(),
+                    gold: 300,
                 },
             )?;
             data.quests.claim(
@@ -75,7 +76,7 @@ fn quests_purchases_and_preferences_survive_disk_reload() {
     assert!(path.with_extension("backup.json").exists());
     let mut restored = Profile::load(Some(SaveStore::new(&path)), ProfileData::default());
     assert!(restored.writable());
-    assert_eq!(restored.data().progress.credits(), 10);
+    assert_eq!(restored.data().progress.credits(), 80);
     assert_eq!(restored.data().progress.rank("armor"), 1);
     assert!(!restored.data().sound);
     assert!(
@@ -88,7 +89,7 @@ fn quests_purchases_and_preferences_survive_disk_reload() {
             ))
             .is_err()
     );
-    assert_eq!(restored.data().progress.credits(), 10);
+    assert_eq!(restored.data().progress.credits(), 80);
     let build = crate::game::PlayerBuild::new(
         &config,
         &restored
