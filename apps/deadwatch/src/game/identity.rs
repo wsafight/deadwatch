@@ -58,7 +58,8 @@ pub fn assign_ids(
         })
     });
     for (entity, _, _) in pending {
-        ids.0 += 1;
-        commands.entity(entity).insert(SimId(ids.0));
+        commands
+            .entity(entity)
+            .insert(ids.allocate().expect("bounded run entity count"));
     }
 }

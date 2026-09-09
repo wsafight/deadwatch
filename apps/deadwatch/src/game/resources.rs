@@ -46,17 +46,6 @@ impl RunStats {
     }
 }
 
-#[derive(Resource)]
-pub struct SpawnClock {
-    pub cooldown: f32,
-}
-
-impl Default for SpawnClock {
-    fn default() -> Self {
-        Self { cooldown: 0.35 }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

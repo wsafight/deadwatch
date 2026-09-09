@@ -94,7 +94,7 @@ pub(super) fn bind_attacks(
 pub(super) fn hit(
     mut commands: Commands,
     session: Res<Session>,
-    mut damage: MessageWriter<DamageRequest<()>>,
+    mut impacts: MessageWriter<WeaponImpact>,
     mut projectiles: Query<(
         Entity,
         &Projectile,
@@ -106,38 +106,54 @@ pub(super) fn hit(
         &mut HitLedger,
     )>,
     targets: Query<(Entity, &WorldPosition, &Collider, &Health, &Allegiance), With<Target>>,
-    mut scratch: Local<Vec<(f32, Entity)>>,
+    mut scratch: Local<Vec<SweptCircleHit<Entity>>>,
 ) {
     for (entity, shot, position, previous, radius, source, filter, mut ledger) in &mut projectiles {
-        scratch.clear();
-        for (target, destination, collider, health, allegiance) in &targets {
-            if health.current <= 0.0 || !filter.allows(*source, target, Some(*allegiance)) {
-                continue;
-            }
-            if let Some(impact) = sweep_circles(
-                previous.map_or(position.0, |p| p.0),
-                position.0,
-                radius.radius,
-                destination.0,
-                destination.0,
-                collider.radius,
-            ) {
-                scratch.push((impact, target));
-            }
-        }
-        scratch.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        for &(_, target) in scratch.iter() {
-            if ledger.try_hit(target, f64::from(session.seconds)) {
-                damage.write(DamageRequest {
+        collect_swept_circle_hits(
+            previous.map_or(position.0, |p| p.0),
+            position.0,
+            radius.radius,
+            targets
+                .iter()
+                .filter(|(target, _, _, health, allegiance)| {
+                    health.current > 0.0 && filter.allows(*source, *target, Some(**allegiance))
+                })
+                .map(|(target, destination, collider, _, _)| SweptCircleTarget {
                     target,
+                    stable_id: target.to_bits(),
+                    start: destination.0,
+                    end: destination.0,
+                    radius: collider.radius,
+                }),
+            None,
+            &mut scratch,
+        );
+        for hit in scratch.iter() {
+            if ledger.try_hit(hit.target, f64::from(session.seconds)) {
+                impacts.write(WeaponImpact {
+                    target: hit.target,
                     amount: shot.damage,
-                    source: (),
+                    weapon: shot.weapon,
+                    orbital: false,
                 });
             }
         }
         if ledger.exhausted() {
             release_projectile(&mut commands, entity);
         }
+    }
+}
+
+pub(super) fn apply_impacts(
+    mut impacts: MessageReader<WeaponImpact>,
+    mut damage: MessageWriter<DamageRequest<()>>,
+) {
+    for impact in impacts.read() {
+        damage.write(DamageRequest {
+            target: impact.target,
+            amount: impact.amount,
+            source: (),
+        });
     }
 }
 pub(super) fn drop_experience(

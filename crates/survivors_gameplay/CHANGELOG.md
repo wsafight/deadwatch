@@ -2,6 +2,11 @@
 
 ## 0.1.0 (Unreleased)
 
+- Add opt-in `director` spawn pacing and wave/elite state while leaving spawn
+  composition, locations, pooling and objectives in the host.
+- Add the host-neutral `WeaponImpact` message for collision-to-damage adapters.
+- Add checked `RunIds` allocation/reset and a shared fixed-clock invulnerability tick.
+
 - Add `ContentMigration` one-hop aliases and `MetaProgress::remap_ids` / `grant`.
 - Quests accept optional `stages` with per-stage credits and loadout unlocks;
   legacy single-requirement definitions stay readable.

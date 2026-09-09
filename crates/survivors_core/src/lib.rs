@@ -16,6 +16,8 @@ mod config;
 mod damage;
 #[cfg(feature = "effects")]
 mod effects;
+#[cfg(feature = "flow-navigation")]
+mod flow_navigation;
 #[cfg(feature = "input")]
 mod input;
 #[cfg(feature = "metrics")]
@@ -71,6 +73,8 @@ pub use config::*;
 pub use damage::*;
 #[cfg(feature = "effects")]
 pub use effects::*;
+#[cfg(feature = "flow-navigation")]
+pub use flow_navigation::*;
 #[cfg(feature = "input")]
 pub use input::*;
 #[cfg(feature = "metrics")]
@@ -167,20 +171,28 @@ pub mod prelude {
     #[cfg(feature = "metrics")]
     pub use crate::{BudgetVerdict, LatencyBudget, Percentiles, SampleWindow};
     #[cfg(feature = "replay")]
-    pub use crate::{Checkpoint, ReplayTape, checksum};
+    pub use crate::{Checkpoint, CheckpointAction, ReplayCursor, ReplayStep, ReplayTape, checksum};
     pub use crate::{
         Collider, Facing, Health, Lifetime, SurvivorsCorePlugin, Velocity, WorldPosition,
     };
     #[cfg(feature = "collision")]
-    pub use crate::{CollisionLayers, Obstacle, ObstacleIndex, slide_circle, sweep_circles};
+    pub use crate::{
+        CollisionLayers, Obstacle, ObstacleIndex, SweptCircleHit, SweptCircleTarget,
+        collect_swept_circle_hits, slide_circle, sweep_circles,
+    };
     #[cfg(feature = "config")]
-    pub use crate::{ConfigData, ConfigStore, RonConfig, RonConfigPlugin, parse_config};
+    pub use crate::{
+        ConfigData, ConfigStore, RonConfig, RonConfigChanged, RonConfigLoadFailed, RonConfigPlugin,
+        RonConfigWatchPlugin, RonConfigWatchSet, parse_config,
+    };
     #[cfg(feature = "loot")]
     pub use crate::{DropTable, LootTableError, WeightedTable};
     #[cfg(feature = "progression")]
     pub use crate::{Experience, ExperienceGain, LevelCurve, LevelCurveError};
     #[cfg(feature = "navigation")]
     pub use crate::{FlowField, NavigationGrid};
+    #[cfg(feature = "flow-navigation")]
+    pub use crate::{FlowNavigation2d, FlowNavigationSettings};
     #[cfg(feature = "persistence")]
     pub use crate::{LoadedSave, SaveSchema, SaveStore, atomic_write};
     #[cfg(feature = "pool")]

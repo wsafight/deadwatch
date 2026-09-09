@@ -19,6 +19,7 @@ skills = ["content", "targeting", "combat"]
 builds = ["content", "survivors_core/stats", "survivors_core/random"]
 loadouts = ["content", "weapons", "survivors_core/weapons"]
 session = ["bevy/bevy_state", "bevy/bevy_log"]
+director = ["survivors_core/waves"]
 
 [dependencies]
 bevy.workspace = true

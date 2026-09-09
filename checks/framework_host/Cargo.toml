@@ -11,4 +11,4 @@ bevy = { version = "0.19.1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 ron = "0.12"
 survivors_core = { path = "../../crates/survivors_core", default-features = false, features = ["persistence", "random"] }
-survivors_gameplay = { path = "../../crates/survivors_gameplay", default-features = false, features = ["metagame", "builds", "loadouts", "session", "skills", "quests"] }
+survivors_gameplay = { path = "../../crates/survivors_gameplay", default-features = false, features = ["metagame", "builds", "loadouts", "session", "skills", "quests", "director"] }

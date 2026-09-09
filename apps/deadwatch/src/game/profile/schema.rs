@@ -15,6 +15,7 @@ pub enum Language {
 }
 
 impl Language {
+    #[cfg(test)]
     pub fn toggled(self) -> Self {
         match self {
             Self::English => Self::Chinese,

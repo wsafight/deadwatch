@@ -20,6 +20,7 @@ casting supports multiple actors ordered by stable simulation ID.
 | `builds` | `BuildCatalog`, cached `BuildState`, revisioned `UpgradeOffer`, choice messages | `content`, core `stats`, `random` |
 | `loadouts` | Weapon catalog validation/live merge, `Arsenal`, evolution computation | `content`, `weapons`, core `weapons` |
 | `session` | `RunState`, menu/start/pause/resume/restart/return commands, `SessionPlugin` | Bevy state/log support |
+| `director` | `SpawnDirector`, `SpawnPacing`, wave/elite event state | Core `waves` |
 
 ## Abilities And Quests
 
@@ -150,6 +151,10 @@ recycling (importance 0/1/2 for normal/elite/boss). Hosts register the message
 channels and emit once at the corresponding simulation boundary; presentation
 consumers choose their own visuals/audio. Clear pending feedback on a new run.
 
+`RunIds::allocate` returns monotonically increasing `SimId`s with checked overflow;
+call `reset` only at a run boundary. `tick_invulnerability` decreases the shared
+`Invulnerability` component on Bevy's fixed clock and ignores invalid deltas.
+
 `AbilityPlugin` registers messages, not a simulation schedule. Give actors
 `AbilityStats`, `AbilityClock`, `Health` and `WorldPosition`; schedule `tick_abilities`
 in a playing-only fixed stage. Hosts resolve `AbilityPulse` through their own
@@ -205,6 +210,9 @@ and triggers its weapon cooldown only after successful spawning. The library
 rejects zero count, insufficient budget and nonfinite/nonpositive basic shot data.
 Range/targeting rules and practical count/angle limits remain host policy.
 `weapon: usize` refers to the host's stable per-run catalog index, not a library ID.
+Hit detection can emit `WeaponImpact`, carrying the target, amount, weapon index and
+orbital flag without selecting a damage/status policy. The host translates impacts
+into its own authorized damage request after applying any weapon-specific rules.
 
 Schedule `tick_lifetimes` in Prepare, `move_orbiting_weapons` and
 `tick_orbital_hit_cooldowns` in Move. The host supplies movement integration and
@@ -213,6 +221,19 @@ when to call `release_projectile`. Release clears simulation state, preserving
 unlisted presentation components for reuse.
 With `attacks` enabled, standard source/filter/ledger components are removed too.
 Other custom extension components still require host reset/release logic.
+
+## Spawn And Wave Directors
+
+Enable `director` for bounded spawn pacing and once-consumable elite-wave state.
+`SpawnPacing` validates the active limit, initial delay, decaying interval and
+batch growth. `SpawnDirector::poll` returns only the number of slots admitted for
+the current step; the host chooses enemy kinds, positions, pools and randomness.
+Disabled spawning preserves a minimum cooldown instead of accumulating bursts.
+
+`WaveDirector` wraps core's `WaveTimeline` and `WaveCadence`, exposing the current
+snapshot, active-phase spawn gate and one pending elite signal per qualifying wave.
+The host supplies validated schedules, advances it only while playing, and decides
+whether a completed timeline triggers victory or another game-specific objective.
 
 ## Pickups
 

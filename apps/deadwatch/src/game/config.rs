@@ -73,6 +73,19 @@ impl ProgressionConfig {
     }
 }
 
+impl WaveConfig {
+    pub fn schedule(&self) -> Result<survivors_core::WaveSchedule, survivors_core::WaveError> {
+        survivors_core::WaveSchedule::new(
+            f64::from(self.duration),
+            f64::from(self.intermission_duration),
+            Some(self.count),
+        )
+    }
+    pub fn elite_cadence(&self) -> Result<survivors_core::WaveCadence, survivors_core::WaveError> {
+        survivors_core::WaveCadence::new(self.elite_first_wave, self.elite_every_waves)
+    }
+}
+
 #[derive(Debug, PartialEq, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[derive(serde::Serialize)]
@@ -138,6 +151,20 @@ pub struct SpawningConfig {
     pub recycle_distance: f32,
 }
 
+impl SpawningConfig {
+    pub fn pacing(&self) -> survivors_gameplay::director::SpawnPacing {
+        survivors_gameplay::director::SpawnPacing {
+            active_limit: self.max_enemies,
+            initial_delay: self.initial_delay,
+            interval_start: self.interval_start,
+            interval_decay_per_second: self.interval_decay_per_second,
+            minimum_interval: self.minimum_interval,
+            batch_growth_seconds: self.batch_growth_seconds,
+            maximum_batch: self.maximum_batch,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[derive(serde::Serialize)]
@@ -179,17 +206,6 @@ impl GameplayConfig {
         }
     }
 
-    pub fn spawn_interval(&self, elapsed: f32) -> f32 {
-        (self.spawning.interval_start - elapsed * self.spawning.interval_decay_per_second)
-            .clamp(self.spawning.minimum_interval, self.spawning.interval_start)
-    }
-
-    pub fn spawn_batch(&self, elapsed: f32) -> usize {
-        ((elapsed / self.spawning.batch_growth_seconds) as usize)
-            .saturating_add(1)
-            .min(self.spawning.maximum_batch)
-    }
-
     pub fn max_enemy_radius(&self) -> f32 {
         let max_scale = self
             .enemies
@@ -221,8 +237,9 @@ mod tests {
     fn difficulty_is_bounded() {
         let config = GameplayConfig::default();
 
-        assert_eq!(config.spawn_batch(0.0), 1);
-        assert_eq!(config.spawn_batch(500.0), 4);
-        assert!((config.spawn_interval(500.0) - 0.16).abs() < f32::EPSILON);
+        let pacing = config.spawning.pacing();
+        assert_eq!(pacing.batch(0.0), 1);
+        assert_eq!(pacing.batch(500.0), 4);
+        assert!((pacing.interval(500.0) - 0.16).abs() < f32::EPSILON);
     }
 }

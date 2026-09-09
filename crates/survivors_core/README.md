@@ -21,13 +21,14 @@ Default features are empty. Components (`WorldPosition`, `Velocity`, `Facing`,
 | Cargo feature | API | Additional dependency |
 | --- | --- | --- |
 | `movement` | `integrate_velocity` | None |
-| `collision` | `sweep_circles`, `Obstacle`, `ObstacleIndex`, `slide_circle`, `CollisionLayers` | Parry 2D |
+| `collision` | Swept-circle queries/ordered hit collection, `Obstacle`, `ObstacleIndex`, sliding and layers | Parry 2D |
 | `navigation` | `NavigationGrid`, `FlowField` | pathfinding |
+| `flow-navigation` | `FlowNavigation2d`, bounded obstacle-aware routing/projection/motion | `navigation`, `collision` |
 | `stats` | `Attribute`, `StatModifier` | None |
 | `effects` | `Effects<K>`, `EffectSpec<K>`, `StackPolicy` | None |
 | `persistence` | `SaveSchema`, `SaveStore<T>`, `atomic_write` | Serde, JSON, tempfile |
 | `input` | `ActionMap<A>`, `ActionBinding<A>` | Serde, Bevy keyboard/gamepad/serialize |
-| `replay` | `ReplayTape<I,M>`, `Checkpoint`, `checksum` | Serde, JSON, BLAKE3 |
+| `replay` | `ReplayTape<I,M>`, `ReplayCursor`, checkpoints and `checksum` | Serde, JSON, BLAKE3 |
 | `metrics` | `SampleWindow`, `Percentiles`, `LatencyBudget`, `BudgetVerdict` | None |
 | `random` | `RunRng` | None |
 | `spatial` | `SpatialHash2d<T>`, `SeparationSolver<T>` | None |
@@ -37,11 +38,12 @@ Default features are empty. Components (`WorldPosition`, `Velocity`, `Facing`,
 | `progression` | `LevelCurve`, `Experience`, `ExperienceGain` | None |
 | `waves` | `WaveSchedule`, `WaveTimeline`, `WaveCadence` | None |
 | `loot` | `WeightedTable<T>`, `DropTable<T>` | `random` |
-| `config` | `ConfigData`, `parse_config`, `ConfigStore<T>`, `RonConfig<T>`, `RonConfigPlugin<T>` | RON, Serde, Bevy assets |
+| `config` | Parsing/staging plus typed RON asset loading and change/failure messages | RON, Serde, Bevy assets |
 | `hot-reload` | Native configuration file watching | `config`, Bevy file watcher |
 
-Each capability is independent except `loot`, which includes `random`, and
-`hot-reload`, which includes `config`.
+Each capability is independent except `flow-navigation`, which includes
+`navigation` and `collision`; `loot`, which includes `random`; and `hot-reload`,
+which includes `config`.
 The `prelude` exports only enabled APIs. Enabling a feature makes its API
 available; the host still registers and schedules the systems it needs.
 
@@ -71,6 +73,10 @@ mitigation. `Allegiance::can_damage` checks explicit hostile masks, not entity t
 uses Parry shape casting, at most three sliding iterations and penetration recovery.
 `NavigationGrid` has at most 65536 four-connected cells. A reverse Dijkstra search
 produces one reusable field; the host supplies geometry inflation and refresh policy.
+`FlowNavigation2d` composes those APIs for one bounded static map: it rebuilds
+blocked cells when actor clearance changes, refreshes a field when the goal cell
+changes, bypasses the field for unobstructed paths, and constrains actor motion.
+The host still supplies obstacle layout, clearance and goal-update cadence.
 
 `SaveStore` validates a versioned JSON envelope, bounds reads/writes to 16 MiB,
 atomically replaces files and retains the previous valid snapshot as a backup.
@@ -85,6 +91,9 @@ and native gamepad backend as appropriate; this feature does not add a window.
 `ReplayTape` bounds input via the caller's frame limit and validates ordered
 checkpoints. `checksum` hashes serialized values; canonical ordering and full-state
 coverage belong to the host. It is not a deterministic simulation engine.
+`ReplayCursor` shares frame/choice positions, checkpoint scheduling and completion
+checks between recording and playback. The host captures snapshots, compares or
+persists digests, and performs state transitions.
 `SampleWindow` bounds memory and calculates nearest-rank percentiles on demand.
 
 ## Performance APIs
@@ -118,6 +127,11 @@ The solver does not truncate dense neighborhoods or own movement systems.
 returns an immutable slice for host inspection. Replace the whole index when map
 geometry changes; never maintain a separate mutable list that can invalidate it.
 The existing slice-based `slide_circle` remains available for small/simple callers.
+
+`collect_swept_circle_hits` tests moving circles and writes contacts into a reused
+vector in time/stable-ID order; stable IDs must be unique. An optional maximum time
+excludes contacts at or behind an earlier blocker, and an invalid supplied cutoff
+rejects the query. It does not decide hostility, piercing or damage.
 
 `checksum` streams canonical JSON through a bounded stack buffer into BLAKE3,
 without allocating an entire encoded document. Hosts still own snapshot lifetime,
@@ -295,12 +309,14 @@ For Bevy's async asset loading, register `AssetPlugin` first, then
 the appropriate loader, so multiple configuration types can share `.ron`.
 Headless hosts need `AssetPlugin` in addition to `MinimalPlugins` for this path.
 
-Read `AssetEvent<RonConfig<T>>` Added/Modified events and obtain the candidate
-from `Assets<RonConfig<T>>`. Invalid input produces an
-`AssetLoadFailedEvent<RonConfig<T>>`, not a valid replacement. The host owns a
-separate active snapshot, any bundled fallback, and the choice to apply values
-immediately or queue them for the next run. The loader does not mutate gameplay
-resources or guarantee transactions across multiple configuration files.
+For the common one-path-per-type case, add
+`RonConfigWatchPlugin::<T>::new("config/gameplay.ron")`. It installs the loader,
+retains the handle and publishes cloned validated candidates as
+`RonConfigChanged<T>` in `RonConfigWatchSet`; failures become
+`RonConfigLoadFailed<T>` so logging remains host-owned. Schedule consumers after
+the set. Use the lower-level plugin and asset events when one type needs several
+simultaneous paths. Neither plugin mutates the host's active snapshot, selects a
+fallback, or guarantees transactions across configuration files.
 
 `hot-reload` enables Bevy's native watcher for platforms that support it. Set
 `AssetPlugin::watch_for_changes_override` explicitly to select whether a build

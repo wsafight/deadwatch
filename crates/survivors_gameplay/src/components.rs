@@ -8,6 +8,15 @@ pub struct Player;
 pub struct SimId(pub u64);
 #[derive(Resource, Default)]
 pub struct RunIds(pub u64);
+impl RunIds {
+    pub fn reset(&mut self) {
+        self.0 = 0;
+    }
+    pub fn allocate(&mut self) -> Result<SimId, &'static str> {
+        self.0 = self.0.checked_add(1).ok_or("simulation ID exhausted")?;
+        Ok(SimId(self.0))
+    }
+}
 
 #[derive(Component)]
 pub struct Projectile {
@@ -52,6 +61,15 @@ pub struct InactiveHealingPickup;
 #[derive(Component, Default)]
 pub struct Invulnerability {
     pub remaining: f32,
+}
+pub fn tick_invulnerability(time: Res<Time<Fixed>>, mut entities: Query<&mut Invulnerability>) {
+    let delta = time.delta_secs();
+    if !delta.is_finite() || delta < 0.0 {
+        return;
+    }
+    for mut invulnerability in &mut entities {
+        invulnerability.remaining = (invulnerability.remaining - delta).max(0.0);
+    }
 }
 
 /// Simulation-produced feedback; consumers choose visual/audio representation.

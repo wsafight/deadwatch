@@ -90,6 +90,7 @@ pub(super) fn setup_weapon_hud(
         });
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn update_weapon_hud(
     time: Res<Time>,
     catalog: Res<WeaponCatalog>,

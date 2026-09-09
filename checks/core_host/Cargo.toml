@@ -9,4 +9,4 @@ publish = false
 [dependencies]
 bevy = { version = "0.19.1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
-survivors_core = { path = "../../crates/survivors_core", default-features = false, features = ["movement", "collision", "navigation", "stats", "effects", "persistence", "input", "replay", "metrics", "combat", "spatial"] }
+survivors_core = { path = "../../crates/survivors_core", default-features = false, features = ["movement", "flow-navigation", "stats", "effects", "persistence", "input", "replay", "metrics", "combat", "spatial"] }

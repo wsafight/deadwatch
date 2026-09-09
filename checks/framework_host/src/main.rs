@@ -4,6 +4,7 @@ use survivors_core::{RunRng, SaveSchema};
 use survivors_gameplay::{
     builds::{BuildCatalog, BuildState, BuildsPlugin, ChooseUpgrade, UpgradeChoice, UpgradeOffer},
     content::ContentMigration,
+    director::{SpawnDirector, SpawnPacing},
     loadouts::{Arsenal, WeaponCatalog},
     metagame::{MetaCatalog, MetaProgress, MetaRequest, MetagamePlugin, RunOutcome, StoredProfile},
     quests::{QuestCatalog, QuestProgress},
@@ -33,6 +34,17 @@ type Profile = StoredProfile<ProfileData>;
 
 fn main() -> Result<(), String> {
     combat::verify()?;
+    let pacing = SpawnPacing {
+        active_limit: 32,
+        initial_delay: 0.25,
+        interval_start: 0.5,
+        interval_decay_per_second: 0.01,
+        minimum_interval: 0.1,
+        batch_growth_seconds: 30.0,
+        maximum_batch: 4,
+    };
+    let mut spawns = SpawnDirector::new(pacing)?;
+    assert_eq!(spawns.poll(pacing, 0.25, 0.0, 0, true), 1);
     let content: Content =
         ron::from_str(include_str!("../content.ron")).map_err(|e| e.to_string())?;
     content.metagame.validate()?;

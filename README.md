@@ -181,9 +181,9 @@ bevy = { version = "0.19.1", default-features = false, features = ["std"] }
 survivors_core = { path = "../bevy-rouge/crates/survivors_core", default-features = false, features = ["movement", "spatial", "weapons"] }
 ```
 
-库默认只包含二维逻辑组件、生命值 damage/heal 和固定步长插件。其他能力用 Cargo features 按需编译，新增 `collision`、`navigation`、`stats`、`effects`、`persistence`、`input`、`replay`、`metrics`；完整能力表见 [基础库 README](crates/survivors_core/README.md)。`loot` 自动包含 `random`，`hot-reload` 自动包含 `config`。当前游戏显式选择所需能力，不做运行时启停。
+库默认只包含二维逻辑组件、生命值 damage/heal 和固定步长插件。其他能力用 Cargo features 按需编译，包括 `collision`、`navigation`、`flow-navigation`、`stats`、`effects`、`persistence`、`input`、`replay`、`metrics`；完整能力表见 [基础库 README](crates/survivors_core/README.md)。`flow-navigation` 自动包含 `navigation` 与 `collision`，`loot` 自动包含 `random`，`hot-reload` 自动包含 `config`。当前游戏显式选择所需能力，不做运行时启停。
 
-通用池只负责实体复用、释放和裁剪；通用伤害管线只负责扣血和结果消息；core 配置模块只负责解析、校验和资源加载。gameplay 的可选模块进一步提供构筑、装备进化、局外成长和对局控制机制；具体数值、内容、资源、UI 与插件装配由 app 提供。这些组合机制不反向塞进 core。
+通用池只负责实体复用、释放和裁剪；通用伤害管线只负责扣血和结果消息；core 配置模块负责解析、校验、资源加载和类型化变更通知。流场导航组合负责静态障碍绕行与运动约束，回放游标负责帧/选择/检查点进度。gameplay 的可选模块进一步提供构筑、装备进化、局外成长、对局控制和生成节奏；具体数值、内容、敌人、资源、UI 与插件装配由 app 提供。这些组合机制不反向塞进 core。
 
 成长模块负责等级曲线与经验进度，波次模块负责阶段时序和周期判断，掉落模块负责权重抽样与必掉/概率组合。升级选项、精英定义和具体掉落物仍由游戏决定。新能力均已接入当前游戏，另有 [无渲染组合示例](crates/survivors_core/examples/simulation.rs) 可供其他项目参考。
 
@@ -193,7 +193,7 @@ survivors_core = { path = "../bevy-rouge/crates/survivors_core", default-feature
 
 | 库 | 可选 features | 接入说明 |
 | --- | --- | --- |
-| `survivors_gameplay` | `weapons`、`pickups`、`targeting`、`attacks`、`content`、`metagame`、`quests`、`abilities`、`skills`、`builds`、`loadouts`、`session` | [玩法库](crates/survivors_gameplay/README.md) |
+| `survivors_gameplay` | `weapons`、`pickups`、`targeting`、`attacks`、`content`、`metagame`、`quests`、`abilities`、`skills`、`builds`、`loadouts`、`session`、`director` | [玩法库](crates/survivors_gameplay/README.md) |
 | `survivors_presentation` | `view`、`interpolation`、`sprite-view`、`models`、`ability-fx`、`particles`、`skill-fx`、`feedback`、`audio`、`ui` | [表现库](crates/survivors_presentation/README.md) |
 | `survivors_tools` | `diagnostics`、`render-timing`、`content` | [工具库](crates/survivors_tools/README.md) |
 
@@ -220,7 +220,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 ```
 
-CI 包含格式、Clippy、测试、单向依赖检查及各库的 feature 编译和文档矩阵，避免工作区特性合并掩盖缺失依赖。依赖检查脚本需 `jq` 和 `rg`，从仓库根目录运行。粒子接入已通过工作区测试、格式、Clippy、分层检查，以及 `particles` 单独启用时的编译和文档检查；原生窗口已检查战斗显示和小窗口布局。这不等于所有历史功能或各平台均完成运行验收。
+CI 包含格式、Clippy、测试、单向依赖检查及各库的 feature 编译和文档矩阵，避免工作区特性合并掩盖缺失依赖。依赖检查脚本需 `jq` 和 `rg`，从仓库根目录运行。本轮 crates 提取已通过 184 项全 feature 工作区测试、Clippy、格式、分层检查、API 文档及独立 core/layer/framework/starter 宿主；这不等于所有历史功能或各平台均完成运行验收。
 
 ## 内容与诊断
 

@@ -1,6 +1,6 @@
 use std::{io, marker::PhantomData};
 
-use bevy::asset::{AssetLoader, LoadContext, io::Reader};
+use bevy::asset::{AssetLoadFailedEvent, AssetLoader, LoadContext, io::Reader};
 use bevy::prelude::*;
 use serde::de::DeserializeOwned;
 
@@ -136,6 +136,89 @@ pub struct RonConfigPlugin<T: ConfigData>(PhantomData<T>);
 impl<T: ConfigData> Default for RonConfigPlugin<T> {
     fn default() -> Self {
         Self(PhantomData)
+    }
+}
+
+#[derive(Resource)]
+struct RonConfigWatch<T: ConfigData> {
+    handle: Handle<RonConfig<T>>,
+}
+
+#[derive(Message, Debug, Clone)]
+pub struct RonConfigChanged<T: ConfigData>(pub T);
+
+#[derive(Message, Debug, Clone)]
+pub struct RonConfigLoadFailed<T: ConfigData> {
+    pub path: String,
+    pub error: String,
+    marker: PhantomData<fn() -> T>,
+}
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RonConfigWatchSet;
+
+/// Publishes validated asset snapshots without deciding whether they are live,
+/// structural, or compatible with a host-owned configuration bundle.
+pub struct RonConfigWatchPlugin<T: ConfigData + Clone> {
+    path: String,
+    marker: PhantomData<T>,
+}
+impl<T: ConfigData + Clone> RonConfigWatchPlugin<T> {
+    pub fn new(path: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            marker: PhantomData,
+        }
+    }
+}
+impl<T: ConfigData + Clone> Plugin for RonConfigWatchPlugin<T> {
+    fn build(&self, app: &mut App) {
+        if !app.is_plugin_added::<RonConfigPlugin<T>>() {
+            app.add_plugins(RonConfigPlugin::<T>::default());
+        }
+        let handle = app
+            .world()
+            .resource::<AssetServer>()
+            .load(self.path.clone());
+        app.insert_resource(RonConfigWatch::<T> { handle })
+            .add_message::<RonConfigChanged<T>>()
+            .add_message::<RonConfigLoadFailed<T>>()
+            .add_systems(
+                PreUpdate,
+                (publish_config_changes::<T>, report_config_failures::<T>)
+                    .in_set(RonConfigWatchSet),
+            );
+    }
+}
+
+fn publish_config_changes<T: ConfigData + Clone>(
+    watch: Res<RonConfigWatch<T>>,
+    assets: Res<Assets<RonConfig<T>>>,
+    mut events: MessageReader<AssetEvent<RonConfig<T>>>,
+    mut changed: MessageWriter<RonConfigChanged<T>>,
+) {
+    let updated = events.read().fold(false, |updated, event| {
+        updated || event.is_added(watch.handle.id()) || event.is_modified(watch.handle.id())
+    });
+    if updated && let Some(RonConfig(candidate)) = assets.get(&watch.handle) {
+        changed.write(RonConfigChanged(candidate.clone()));
+    }
+}
+
+fn report_config_failures<T: ConfigData + Clone>(
+    watch: Res<RonConfigWatch<T>>,
+    mut events: MessageReader<AssetLoadFailedEvent<RonConfig<T>>>,
+    mut failures: MessageWriter<RonConfigLoadFailed<T>>,
+) {
+    for event in events.read() {
+        if event.id != watch.handle.id() {
+            continue;
+        }
+        failures.write(RonConfigLoadFailed {
+            path: event.path.to_string(),
+            error: event.error.to_string(),
+            marker: PhantomData,
+        });
     }
 }
 

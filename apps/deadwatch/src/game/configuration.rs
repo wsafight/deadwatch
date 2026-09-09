@@ -1,8 +1,10 @@
 use std::path::Path;
 
-use bevy::asset::AssetLoadFailedEvent;
 use bevy::prelude::*;
-use survivors_core::{ConfigData, ConfigStore, RonConfig, RonConfigPlugin, parse_config};
+use survivors_core::{
+    ConfigData, ConfigStore, RonConfigChanged, RonConfigLoadFailed, RonConfigWatchPlugin,
+    RonConfigWatchSet, parse_config,
+};
 
 use super::framework::FrameworkConfig;
 use super::{GameplayConfig, Player, WeaponCatalog};
@@ -11,13 +13,6 @@ use super::{GameplayConfig, Player, WeaponCatalog};
 mod tests;
 
 pub(super) struct ConfigurationPlugin;
-
-#[derive(Resource)]
-struct ConfigHandles {
-    gameplay: Handle<RonConfig<GameplayConfig>>,
-    weapons: Handle<RonConfig<WeaponCatalog>>,
-    framework: Handle<RonConfig<FrameworkConfig>>,
-}
 
 #[derive(Resource, Default)]
 pub(crate) struct PendingConfig {
@@ -40,11 +35,10 @@ impl Plugin for ConfigurationPlugin {
         ))
         .init_resource::<PendingConfig>()
         .add_plugins((
-            RonConfigPlugin::<GameplayConfig>::default(),
-            RonConfigPlugin::<WeaponCatalog>::default(),
-            RonConfigPlugin::<FrameworkConfig>::default(),
+            RonConfigWatchPlugin::<GameplayConfig>::new("config/gameplay.ron"),
+            RonConfigWatchPlugin::<WeaponCatalog>::new("config/weapons.ron"),
+            RonConfigWatchPlugin::<FrameworkConfig>::new("config/framework.ron"),
         ))
-        .add_systems(PreStartup, load_config_handles)
         .add_systems(
             PreUpdate,
             (
@@ -54,7 +48,8 @@ impl Plugin for ConfigurationPlugin {
                 report_failures::<GameplayConfig>,
                 report_failures::<WeaponCatalog>,
                 report_failures::<FrameworkConfig>,
-            ),
+            )
+                .after(RonConfigWatchSet),
         );
         let content = super::authoring::Content {
             gameplay: app.world().resource::<GameplayConfig>().clone(),
@@ -83,39 +78,24 @@ fn initial<T: ConfigData + Default>(path: impl AsRef<Path>) -> T {
     }
 }
 
-fn load_config_handles(mut commands: Commands, server: Res<AssetServer>) {
-    commands.insert_resource(ConfigHandles {
-        gameplay: server.load("config/gameplay.ron"),
-        weapons: server.load("config/weapons.ron"),
-        framework: server.load("config/framework.ron"),
-    });
-}
-
 fn update_gameplay_config(
     session: Option<Res<super::replay::ReplaySession>>,
     benchmark: Option<Res<crate::diagnostics::Benchmark>>,
-    handles: Res<ConfigHandles>,
-    assets: Res<Assets<RonConfig<GameplayConfig>>>,
-    mut events: MessageReader<AssetEvent<RonConfig<GameplayConfig>>>,
+    mut events: MessageReader<RonConfigChanged<GameplayConfig>>,
     mut active: ResMut<GameplayConfig>,
     mut pending: ResMut<PendingConfig>,
 ) {
-    let changed = events.read().fold(false, |changed, event| {
-        changed || event.is_added(handles.gameplay.id()) || event.is_modified(handles.gameplay.id())
-    });
+    let candidate = events.read().last().map(|event| event.0.clone());
     if session.is_some_and(|s| s.replay.is_some()) || benchmark.is_some_and(|b| b.0.is_some()) {
         return;
     }
-    if !changed {
-        return;
-    }
-    let Some(RonConfig(candidate)) = assets.get(&handles.gameplay) else {
+    let Some(candidate) = candidate else {
         return;
     };
     queue_snapshot(
         &mut *active,
         &mut pending.gameplay,
-        candidate,
+        &candidate,
         "gameplay.ron",
         |live, next| live.apply_live_values(next),
     );
@@ -124,28 +104,21 @@ fn update_gameplay_config(
 fn update_weapon_config(
     session: Option<Res<super::replay::ReplaySession>>,
     benchmark: Option<Res<crate::diagnostics::Benchmark>>,
-    handles: Res<ConfigHandles>,
-    assets: Res<Assets<RonConfig<WeaponCatalog>>>,
-    mut events: MessageReader<AssetEvent<RonConfig<WeaponCatalog>>>,
+    mut events: MessageReader<RonConfigChanged<WeaponCatalog>>,
     mut active: ResMut<WeaponCatalog>,
     mut pending: ResMut<PendingConfig>,
 ) {
-    let changed = events.read().fold(false, |changed, event| {
-        changed || event.is_added(handles.weapons.id()) || event.is_modified(handles.weapons.id())
-    });
+    let candidate = events.read().last().map(|event| event.0.clone());
     if session.is_some_and(|s| s.replay.is_some()) || benchmark.is_some_and(|b| b.0.is_some()) {
         return;
     }
-    if !changed {
-        return;
-    }
-    let Some(RonConfig(candidate)) = assets.get(&handles.weapons) else {
+    let Some(candidate) = candidate else {
         return;
     };
     queue_snapshot(
         &mut *active,
         &mut pending.weapons,
-        candidate,
+        &candidate,
         "weapons.ron",
         |live, next| live.apply_live_values(next),
     );
@@ -154,26 +127,17 @@ fn update_weapon_config(
 fn update_framework_config(
     session: Option<Res<super::replay::ReplaySession>>,
     benchmark: Option<Res<crate::diagnostics::Benchmark>>,
-    handles: Res<ConfigHandles>,
-    assets: Res<Assets<RonConfig<FrameworkConfig>>>,
-    mut events: MessageReader<AssetEvent<RonConfig<FrameworkConfig>>>,
+    mut events: MessageReader<RonConfigChanged<FrameworkConfig>>,
     active: Res<FrameworkConfig>,
     mut pending: ResMut<PendingConfig>,
 ) {
-    let changed = events.read().fold(false, |changed, event| {
-        changed
-            || event.is_added(handles.framework.id())
-            || event.is_modified(handles.framework.id())
-    });
-    if !changed
-        || session.is_some_and(|s| s.replay.is_some())
-        || benchmark.is_some_and(|b| b.0.is_some())
-    {
+    let candidate = events.read().last().map(|event| event.0.clone());
+    if session.is_some_and(|s| s.replay.is_some()) || benchmark.is_some_and(|b| b.0.is_some()) {
         return;
     }
-    if let Some(RonConfig(candidate)) = assets.get(&handles.framework) {
+    if let Some(candidate) = candidate {
         let mut store = ConfigStore::from_parts(active.clone(), None);
-        if store.stage(candidate.clone()).ok() == Some(true) {
+        if store.stage(candidate).ok() == Some(true) {
             pending.framework = store.into_pending();
         } else {
             pending.framework = None;
@@ -266,11 +230,11 @@ fn queue_snapshot<T: ConfigData + Clone + PartialEq>(
     }
 }
 
-fn report_failures<T: ConfigData>(mut events: MessageReader<AssetLoadFailedEvent<RonConfig<T>>>) {
-    for event in events.read() {
+fn report_failures<T: ConfigData>(mut failures: MessageReader<RonConfigLoadFailed<T>>) {
+    for failure in failures.read() {
         warn!(
             "{}: configuration rejected; keeping last valid snapshot: {}",
-            event.path, event.error
+            failure.path, failure.error
         );
     }
 }

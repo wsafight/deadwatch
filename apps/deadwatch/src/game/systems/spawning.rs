@@ -5,7 +5,7 @@ use survivors_core::spawn_pooled;
 
 use super::super::{
     Collider, Elite, Enemy, EnemyKind, Facing, GameplayConfig, Health, InactiveEnemy,
-    OrbitalHitCooldown, Player, RunEntity, RunRng, RunStats, SpawnClock, Velocity, WaveDirector,
+    OrbitalHitCooldown, Player, RunEntity, RunRng, RunStats, SpawnDirector, Velocity, WaveDirector,
     WorldPosition,
 };
 
@@ -16,35 +16,28 @@ pub fn spawn_enemies(
     config: Res<GameplayConfig>,
     stats: Res<RunStats>,
     mut director: ResMut<WaveDirector>,
-    mut clock: ResMut<SpawnClock>,
+    mut spawns: ResMut<SpawnDirector>,
     mut run_rng: ResMut<RunRng>,
     players: Query<&WorldPosition, With<Player>>,
     enemies: Query<Entity, With<Enemy>>,
     inactive_enemies: Query<Entity, With<InactiveEnemy>>,
     arena: Res<super::super::map::Arena>,
 ) {
-    if !director.spawning_enabled() {
-        clock.cooldown = clock.cooldown.max(config.spawning.minimum_interval);
-        return;
-    }
-
-    clock.cooldown = (clock.cooldown - time.delta_secs()).max(0.0);
-    if clock.cooldown > 0.0 {
-        return;
-    }
-
     let active_enemies = enemies.iter().count();
-    if active_enemies >= config.spawning.max_enemies {
+    let spawn_count = spawns.poll(
+        config.spawning.pacing(),
+        time.delta_secs(),
+        stats.elapsed,
+        active_enemies,
+        director.spawning_enabled(),
+    );
+    if spawn_count == 0 {
         return;
     }
 
     let Ok(player_position) = players.single() else {
         return;
     };
-    clock.cooldown = config.spawn_interval(stats.elapsed);
-
-    let available_slots = config.spawning.max_enemies - active_enemies;
-    let spawn_count = config.spawn_batch(stats.elapsed).min(available_slots);
     let mut pooled_enemies = inactive_enemies.iter();
     for _ in 0..spawn_count {
         let angle = run_rng.range_f32(0.0, TAU);

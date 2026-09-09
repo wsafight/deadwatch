@@ -37,8 +37,25 @@ fn main() {
             policy: StackPolicy::Stack,
         })
         .unwrap();
-    let grid = NavigationGrid::new(8, 8).unwrap();
-    let _field = grid.flow((4, 4));
+    let mut navigation = FlowNavigation2d::new(
+        FlowNavigationSettings {
+            min: Vec2::splat(-100.0),
+            max: Vec2::splat(100.0),
+            cell_size: 20.0,
+            direct_path_padding: 1.0,
+            boundary_margin: 1.0,
+            fallback_search_cells: 4,
+        },
+        vec![Obstacle {
+            center: Vec2::ZERO,
+            half_extents: Vec2::new(5.0, 40.0),
+        }],
+        3.0,
+    )
+    .unwrap();
+    navigation.update_goal(Vec2::X * 80.0);
+    let waypoint = navigation.waypoint(Vec2::X * -80.0, Vec2::X * 80.0, 2.0);
+    assert_ne!(waypoint, Vec2::X * 80.0);
     let _store = SaveStore::<Settings>::new("settings.json");
     let mut samples = SampleWindow::new(120).unwrap();
     samples.push(16.0);
@@ -67,7 +84,16 @@ fn main() {
         },
     );
     let _work = separation.work();
-    let _tape = ReplayTape::<[f32; 2], ()>::new(());
+    let mut tape = ReplayTape::<[f32; 2], ()>::new(());
+    tape.record([0.0, 1.0], 4).unwrap();
+    let mut cursor = ReplayCursor::new(2).unwrap();
+    assert_eq!(cursor.playback_frame(&tape), Some(&[0.0, 1.0]));
+    assert!(
+        cursor
+            .advance(Some((tape.frames.len(), &tape.checkpoints)), false)
+            .unwrap()
+            .finished
+    );
     let _map: ActionMap<u8> = ActionMap {
         bindings: vec![ActionBinding {
             action: 1,

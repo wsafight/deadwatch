@@ -30,6 +30,13 @@ impl GameplayConfig {
         self.progression
             .curve()
             .map_err(|error| format!("progression: {error}"))?;
+        self.waves
+            .schedule()
+            .map_err(|error| format!("waves: {error}"))?;
+        self.waves
+            .elite_cadence()
+            .map_err(|error| format!("waves: {error}"))?;
+        self.spawning.pacing().validate().map_err(str::to_owned)?;
         if self.progression.maximum_level > 1_000_000 {
             return Err("progression.maximum_level must not exceed 1000000".into());
         }

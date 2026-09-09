@@ -2,7 +2,9 @@ use super::{authoring::Content, input::InputFrame, profile::ProfileData, *};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use survivors_core::{Checkpoint, ReplayTape, SaveSchema, SaveStore};
+use survivors_core::{
+    Checkpoint, CheckpointAction, ReplayCursor, ReplayTape, SaveSchema, SaveStore,
+};
 use survivors_gameplay::builds::ChooseUpgrade;
 mod snapshot;
 use snapshot::{Snapshot, SnapshotSource};
@@ -68,11 +70,10 @@ pub struct ReplaySession {
     pub replay: Option<Recording>,
     pub capture: Option<Recording>,
     pub output: Option<PathBuf>,
-    pub tick: usize,
     pub error: Option<String>,
     pub finished: bool,
-    choice: usize,
     saved: bool,
+    cursor: ReplayCursor,
     snapshot: Snapshot,
 }
 impl ReplaySession {
@@ -106,16 +107,11 @@ impl ReplaySession {
             return;
         }
         if let Some(capture) = &mut self.capture
-            && self.tick > 0
-            && capture
-                .0
-                .checkpoints
-                .last()
-                .is_none_or(|last| last.tick != self.tick)
+            && self.cursor.needs_final_checkpoint(&capture.0.checkpoints)
         {
             match self.snapshot.digest() {
                 Ok(digest) => capture.0.checkpoints.push(Checkpoint {
-                    tick: self.tick,
+                    tick: self.cursor.tick(),
                     digest,
                 }),
                 Err(error) => {
@@ -134,6 +130,9 @@ impl ReplaySession {
             }
         }
     }
+    pub fn tick(&self) -> usize {
+        self.cursor.tick()
+    }
 }
 pub fn begin_run(
     players: Query<(), With<Player>>,
@@ -147,9 +146,8 @@ pub fn begin_run(
     if !players.is_empty() {
         return;
     }
-    ids.0 = 0;
-    session.tick = 0;
-    session.choice = 0;
+    ids.reset();
+    session.cursor.reset();
     session.finished = false;
     session.saved = false;
     session.error = None;
@@ -181,7 +179,7 @@ pub fn before_step(
         return;
     }
     if let Some(recording) = &session.replay {
-        if let Some(frame) = recording.0.frames.get(session.tick) {
+        if let Some(frame) = session.cursor.playback_frame(&recording.0) {
             input.movement = Vec2::from_array(*frame);
         }
     } else if let Some(recording) = &mut session.capture {
@@ -212,19 +210,31 @@ pub fn drive_upgrade(
     if session.error.is_some() {
         return;
     }
-    let Some((tick, kind)) = recording.0.metadata.choices.get(session.choice).cloned() else {
-        session.error = Some("Replay ended before an upgrade selection".into());
-        return;
+    let kind = match session
+        .cursor
+        .expected_choice(&recording.0.metadata.choices)
+        .cloned()
+    {
+        Ok(kind) => kind,
+        Err(error) => {
+            session.error = Some(error.into());
+            return;
+        }
     };
-    if tick != session.tick || !choices.options().contains(&kind) {
-        session.error = Some(format!("Replay upgrade mismatch at tick {}", session.tick));
+    if !choices.options().contains(&kind) {
+        session.error = Some(format!(
+            "Replay upgrade mismatch at tick {}",
+            session.cursor.tick()
+        ));
         return;
     }
     requests.write(ChooseUpgrade {
         revision: choices.revision(),
         choice: kind,
     });
-    session.choice += 1;
+    if let Err(error) = session.cursor.accept_choice() {
+        session.error = Some(error.into());
+    }
 }
 pub fn save_terminal(mut session: ResMut<ReplaySession>) {
     session.save();
@@ -243,22 +253,25 @@ pub fn after_step(
     if !session.active() || session.error.is_some() {
         return;
     }
-    session.tick += 1;
-    let tick = session.tick;
-    let expected = session
-        .replay
-        .as_ref()
-        .and_then(|r| {
-            r.0.checkpoints
-                .binary_search_by_key(&tick, |c| c.tick)
-                .ok()
-                .map(|index| &r.0.checkpoints[index])
-        })
-        .map(|c| c.digest.clone());
-    if session.capture.is_some() || expected.is_some() {
+    let recording = session.capture.is_some();
+    let step = {
+        let ReplaySession { cursor, replay, .. } = &mut *session;
+        let playback = replay.as_ref();
+        let playback = playback
+            .map(|recording| (recording.0.frames.len(), recording.0.checkpoints.as_slice()));
+        cursor.advance(playback, recording)
+    };
+    let step = match step {
+        Ok(step) => step,
+        Err(error) => {
+            session.error = Some(error.into());
+            return;
+        }
+    };
+    if recording || !matches!(step.checkpoint, CheckpointAction::None) {
         source.capture(&mut session.snapshot);
     }
-    if (session.capture.is_some() && tick.is_multiple_of(60)) || expected.is_some() {
+    if !matches!(step.checkpoint, CheckpointAction::None) {
         let digest = match session.snapshot.digest() {
             Ok(digest) => digest,
             Err(error) => {
@@ -266,22 +279,22 @@ pub fn after_step(
                 return;
             }
         };
-        if let Some(expected) = expected {
+        if let CheckpointAction::Verify(expected) = step.checkpoint {
             if expected != digest {
                 session.error = Some(format!(
-                    "Replay diverged at tick {tick}: expected {expected}, actual {digest}"
+                    "Replay diverged at tick {}: expected {expected}, actual {digest}",
+                    step.tick
                 ));
                 next.set(crate::app_state::GameState::Paused);
             }
         } else if let Some(capture) = &mut session.capture {
-            capture.0.checkpoints.push(Checkpoint { tick, digest });
+            capture.0.checkpoints.push(Checkpoint {
+                tick: step.tick,
+                digest,
+            });
         }
     }
-    if session
-        .replay
-        .as_ref()
-        .is_some_and(|r| tick >= r.0.frames.len())
-    {
+    if step.finished {
         session.finished = true;
         if matches!(*next, NextState::Unchanged) {
             next.set(crate::app_state::GameState::Paused);
@@ -295,7 +308,6 @@ mod tests {
     #[test]
     fn saving_between_checkpoints_captures_the_last_tick_once() {
         let mut session = ReplaySession {
-            tick: 7,
             capture: Some(Recording(ReplayTape::new(ReplayMetadata {
                 build: env!("REPLAY_BUILD_ID").into(),
                 content: Content {
@@ -308,6 +320,9 @@ mod tests {
             }))),
             ..default()
         };
+        for _ in 0..7 {
+            session.cursor.advance(None, false).unwrap();
+        }
         session
             .capture
             .as_mut()

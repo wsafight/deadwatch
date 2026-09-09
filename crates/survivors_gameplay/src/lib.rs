@@ -11,6 +11,8 @@ pub mod builds;
 pub mod combat;
 #[cfg(feature = "content")]
 pub mod content;
+#[cfg(feature = "director")]
+pub mod director;
 #[cfg(feature = "loadouts")]
 pub mod loadouts;
 #[cfg(feature = "metagame")]

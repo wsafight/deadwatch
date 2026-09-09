@@ -42,6 +42,56 @@ pub fn sweep_circles(
     .map(|hit| hit.time_of_impact)
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct SweptCircleTarget<T> {
+    pub target: T,
+    pub stable_id: u64,
+    pub start: Vec2,
+    pub end: Vec2,
+    pub radius: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SweptCircleHit<T> {
+    pub target: T,
+    pub time: f32,
+    stable_id: u64,
+}
+
+/// Collect contacts in deterministic time/stable-ID order. Callers must provide
+/// unique stable IDs for deterministic ties. `maximum_time` can be supplied by a
+/// wall cast so targets at or behind the first blocker are excluded.
+pub fn collect_swept_circle_hits<T: Copy>(
+    start: Vec2,
+    end: Vec2,
+    radius: f32,
+    targets: impl IntoIterator<Item = SweptCircleTarget<T>>,
+    maximum_time: Option<f32>,
+    output: &mut Vec<SweptCircleHit<T>>,
+) {
+    output.clear();
+    if maximum_time.is_some_and(|time| !time.is_finite() || time < 0.0) {
+        return;
+    }
+    for target in targets {
+        if let Some(time) =
+            sweep_circles(start, end, radius, target.start, target.end, target.radius)
+            && maximum_time.is_none_or(|maximum| time < maximum)
+        {
+            output.push(SweptCircleHit {
+                target: target.target,
+                time,
+                stable_id: target.stable_id,
+            });
+        }
+    }
+    output.sort_unstable_by(|a, b| {
+        a.time
+            .total_cmp(&b.time)
+            .then(a.stable_id.cmp(&b.stable_id))
+    });
+}
+
 #[derive(Component, Clone, Copy, Debug)]
 pub struct CollisionLayers {
     pub membership: u32,
@@ -91,5 +141,54 @@ mod tests {
             )
             .is_some()
         );
+    }
+
+    #[test]
+    fn collected_hits_are_stable_and_stop_at_blockers() {
+        let targets = [
+            SweptCircleTarget {
+                target: 'b',
+                stable_id: 2,
+                start: Vec2::new(50.0, 0.0),
+                end: Vec2::new(50.0, 0.0),
+                radius: 2.0,
+            },
+            SweptCircleTarget {
+                target: 'a',
+                stable_id: 1,
+                start: Vec2::new(50.0, 0.0),
+                end: Vec2::new(50.0, 0.0),
+                radius: 2.0,
+            },
+            SweptCircleTarget {
+                target: 'c',
+                stable_id: 3,
+                start: Vec2::new(90.0, 0.0),
+                end: Vec2::new(90.0, 0.0),
+                radius: 2.0,
+            },
+        ];
+        let mut hits = Vec::new();
+        collect_swept_circle_hits(
+            Vec2::ZERO,
+            Vec2::X * 100.0,
+            2.0,
+            targets,
+            Some(0.75),
+            &mut hits,
+        );
+        assert_eq!(
+            hits.iter().map(|hit| hit.target).collect::<Vec<_>>(),
+            ['a', 'b']
+        );
+        collect_swept_circle_hits(
+            Vec2::ZERO,
+            Vec2::X * 100.0,
+            2.0,
+            targets,
+            Some(f32::NAN),
+            &mut hits,
+        );
+        assert!(hits.is_empty());
     }
 }

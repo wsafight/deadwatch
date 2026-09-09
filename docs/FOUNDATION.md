@@ -69,12 +69,15 @@ remain measurement-driven follow-ups, not claimed results of this work.
 - [x] P2: Multi-stage quests and generalized rewards/content unlocks.
 - [x] Independent host exercises skill casting and the combat resolver without Deadwatch.
 - [x] P2: Extend independent host coverage as the remaining mechanisms land.
+- [x] Extract swept-hit ordering, flow navigation, spawn/wave pacing, replay cursor
+  state and typed configuration watching while retaining host policies.
 
 ### Current Verification
 
-The configuration/quest/quality pass completed 176 workspace tests. All-feature
-Clippy, formatting and source-size checks passed. The independent framework host
-compiled and executed multi-stage quest claims, loadout grants and ID remapping.
+The current all-feature workspace suite completes 184 tests. All-feature Clippy,
+formatting, documentation and source-size checks pass. The independent framework
+host compiles and executes multi-stage quest claims, loadout grants, ID remapping
+and spawn pacing.
 
 A native Metal Debug `skills-low` run completed 90 simulated seconds with 84
 capture rows, no capture error, actual 1280x720 physical resolution, four learned
@@ -95,5 +98,6 @@ files through it and commits the three-file bundle only after extra catalog and
 optional ID-migration checks. `ContentMigration` is one-hop and fails on
 collisions. Existing single-stage quests remain readable; `campaign` is an added
 two-stage quest. Presentation quality defaults to High. Map, enemy roster, Boss
-policy, elemental synergy, collision orchestration and replay orchestration still
-live in the app.
+policy and elemental synergy still live in the app. Their host-neutral collision
+ordering, routing, pacing and cursor mechanics now live in core/gameplay;
+map/content/damage/snapshot policy stays local.

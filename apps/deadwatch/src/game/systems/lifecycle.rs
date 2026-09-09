@@ -4,8 +4,8 @@ use crate::app_state::GameState;
 
 use super::super::{
     Arsenal, Collider, Facing, GameplayConfig, Health, Invulnerability, PendingLevelUps, Player,
-    PlayerBuild, RunEntity, RunRng, RunStats, SpawnClock, UpgradeChoices, Velocity, WaveDirector,
-    WeaponCatalog, WorldPosition,
+    PlayerBuild, RunEntity, RunRng, RunStats, SpawnDirector, UpgradeChoices, Velocity,
+    WaveDirector, WeaponCatalog, WorldPosition,
 };
 
 use survivors_gameplay::session::{SessionCommand, SessionRequest};
@@ -17,7 +17,7 @@ pub fn ensure_run_exists(
     config: Res<GameplayConfig>,
     framework: Res<super::super::framework::FrameworkConfig>,
     mut stats: ResMut<RunStats>,
-    mut spawn_clock: ResMut<SpawnClock>,
+    mut spawn_director: ResMut<SpawnDirector>,
     mut wave_director: ResMut<WaveDirector>,
     catalog: Res<WeaponCatalog>,
     mut arsenal: ResMut<Arsenal>,
@@ -88,10 +88,16 @@ pub fn ensure_run_exists(
     skill_feedback.clear();
     skill_hits.clear();
     stats.reset(run_rng.seed(), &config.progression);
-    *spawn_clock = SpawnClock {
-        cooldown: config.spawning.initial_delay,
-    };
-    wave_director.reset(&config.waves);
+    spawn_director
+        .reset(config.spawning.pacing())
+        .expect("validated spawn pacing");
+    wave_director.reset(
+        config.waves.schedule().expect("validated wave schedule"),
+        config
+            .waves
+            .elite_cadence()
+            .expect("validated elite cadence"),
+    );
     let snapshot = profile
         .progress
         .snapshot(&framework.metagame)
@@ -182,10 +188,4 @@ pub fn read_player_input(
 
 pub fn advance_run_clock(time: Res<Time<Fixed>>, mut stats: ResMut<RunStats>) {
     stats.elapsed += time.delta_secs();
-}
-
-pub fn tick_invulnerability(time: Res<Time<Fixed>>, mut entities: Query<&mut Invulnerability>) {
-    for mut invulnerability in &mut entities {
-        invulnerability.remaining = (invulnerability.remaining - time.delta_secs()).max(0.0);
-    }
 }

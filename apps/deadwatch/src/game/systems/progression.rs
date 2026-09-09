@@ -72,7 +72,7 @@ pub fn apply_upgrade_selection(
         if result.is_ok() {
             consumed = true;
             pending.0 -= 1;
-            let tick = session.tick;
+            let tick = session.tick();
             if let Some(recording) = &mut session.capture {
                 recording
                     .0

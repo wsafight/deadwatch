@@ -35,6 +35,7 @@ impl Plugin for StarterGamePlugin {
             .init_resource::<Targets>()
             .add_message::<DamageRequest<()>>()
             .add_message::<DamageApplied<()>>()
+            .add_message::<WeaponImpact>()
             .add_systems(Startup, setup)
             .add_systems(PreUpdate, restart.in_set(StarterReset))
             .configure_sets(
@@ -65,7 +66,12 @@ impl Plugin for StarterGamePlugin {
             )
             .add_systems(
                 FixedUpdate,
-                (combat::hit, apply_damage::<()>, combat::drop_experience)
+                (
+                    combat::hit,
+                    combat::apply_impacts,
+                    apply_damage::<()>,
+                    combat::drop_experience,
+                )
                     .chain()
                     .in_set(Stage::Resolve)
                     .before(PickupSet::Consolidate),

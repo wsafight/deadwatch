@@ -125,22 +125,13 @@ fn incompatible_live_merge_keeps_active_snapshot_and_queues_candidate() {
     assert!(active.validate().is_ok());
     assert!(candidate.validate().is_ok());
 
-    let mut assets = Assets::<RonConfig<WeaponCatalog>>::default();
-    let handle = assets.add(RonConfig(candidate.clone()));
     let mut app = App::new();
     app.insert_resource(active.clone())
         .init_resource::<PendingConfig>()
-        .insert_resource(assets)
-        .insert_resource(ConfigHandles {
-            gameplay: Handle::default(),
-            weapons: handle.clone(),
-            framework: Handle::default(),
-        })
-        .add_message::<AssetEvent<RonConfig<WeaponCatalog>>>()
+        .add_message::<RonConfigChanged<WeaponCatalog>>()
         .add_systems(Update, update_weapon_config);
     app.world_mut()
-        .resource_mut::<Messages<AssetEvent<RonConfig<WeaponCatalog>>>>()
-        .write(AssetEvent::Modified { id: handle.id() });
+        .write_message(RonConfigChanged(candidate.clone()));
     app.update();
 
     assert_eq!(*app.world().resource::<WeaponCatalog>(), active);

@@ -56,6 +56,15 @@ pub struct ProjectileVolley<'a> {
 }
 #[derive(Resource, Default)]
 pub struct ProjectilePoolStats(pub PoolStats);
+
+/// Host-neutral collision result. Hosts map this to their own damage/status policy.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct WeaponImpact {
+    pub target: Entity,
+    pub amount: f32,
+    pub weapon: usize,
+    pub orbital: bool,
+}
 /// Reuse one pool iterator and one active budget across all volleys in a simulation step.
 /// A volley is all-or-nothing. Targeting, effective stats and cooldown policy belong to the host.
 pub fn spawn_volley(

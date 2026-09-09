@@ -145,7 +145,7 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(super) fn update_upgrade_ui(
     state: Res<State<GameState>>,
     choices: Res<UpgradeChoices>,

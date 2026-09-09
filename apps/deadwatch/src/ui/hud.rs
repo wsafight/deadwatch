@@ -439,7 +439,7 @@ fn update(
             if let Some(error) = &session.error {
                 text.0 = error.clone();
             } else if session.finished {
-                text.0 = format!("REPLAY COMPLETE   {} ticks", session.tick);
+                text.0 = format!("REPLAY COMPLETE   {} ticks", session.tick());
             }
         } else if button.is_some() {
             text.0 = match state.get() {

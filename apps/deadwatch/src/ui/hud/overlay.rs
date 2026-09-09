@@ -4,6 +4,7 @@ use crate::app_state::GameState;
 use bevy::prelude::*;
 use survivors_gameplay::session::{SessionCommand, SessionRequest};
 
+#[allow(clippy::type_complexity)]
 pub(super) fn handle_button(
     mut interactions: Query<
         (&Interaction, &mut BackgroundColor),

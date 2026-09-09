@@ -18,6 +18,8 @@ fn catalog() -> MetaCatalog {
             name: "Starter".into(),
             requirement: Requirement::Always,
             effects: vec![],
+            starting_weapons: vec![],
+            starting_skills: vec![],
         }],
         upgrades: vec![PermanentUpgrade {
             id: id("upgrade"),
@@ -211,6 +213,8 @@ fn grants_and_explicit_id_migration_keep_owned_progress() {
             at_least: 99,
         },
         effects: vec![],
+        starting_weapons: vec![],
+        starting_skills: vec![],
     });
     catalog.validate().unwrap();
     let mut progress = MetaProgress::new(id("starter"));

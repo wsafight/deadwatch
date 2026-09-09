@@ -36,6 +36,7 @@ The original compile-only milestone has now been followed by workspace regressio
 | session | Optional run-state ownership and guarded control requests |
 | abilities | Regeneration, lifesteal, defense parameters and timed pulse messages |
 | quests | Configurable milestone requirements, completion/claim state, durable reward receipts |
+| director | Bounded spawn timing/batches and wave/elite transition state |
 
 All features default off. Metagame currently models one configurable currency,
 linear upgrade costs and outcome-plus-metric rewards, matching the existing app.
@@ -97,15 +98,17 @@ captures with different fingerprints cannot be treated as identical workloads.
 
 - [x] Default workspace all-target compilation, all-feature/all-target Clippy with
   warnings denied, and all-feature workspace docs with warnings denied.
-- [x] All 24 upper-library feature combinations compile independently with API docs;
+- [x] All listed upper-library feature combinations compile independently with API docs;
   minimal core, core/layer/framework hosts and headless/flat/angled starters compile.
-- [x] Workspace regression suite: 111 tests passed, including old-save migration,
+- [x] Workspace regression suite: 184 tests passed, including old-save migration,
   reward replay protection, disk reload, ability clocks, static-model switching and camp tabs.
 - [x] Formatting and dependency/UI boundaries; Rust source files remain below 500 lines.
 - [x] Execute the independent host.
 - [ ] Exercise upgrades, pause/profile changes, restart, save failures and replay.
 
-App map/enemy/Boss logic, elemental synergy,
-collision orchestration and replay/platform adapters remain explicit follow-ups;
-the host is thinner, but not yet exclusively configuration and UI.
+The latest extraction adds ordered swept impacts, obstacle-aware flow navigation,
+bounded spawn/wave directors, a shared replay cursor and typed configuration asset
+notifications. App map/enemy/Boss logic, elemental synergy, damage policy, replay
+snapshots and platform adapters remain host-owned; the host is thinner, but not yet
+exclusively configuration and UI.
 CI configuration was updated; no remote workflow was started by this work.

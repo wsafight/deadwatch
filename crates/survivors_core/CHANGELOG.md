@@ -2,6 +2,14 @@
 
 ## Unreleased (0.1)
 
+- Add deterministic swept-circle hit collection with an optional blocker cutoff.
+- Add `flow-navigation`, composing static obstacle indexing, flow fields,
+  fallback waypoints, boundary projection and constrained motion.
+- Add `ReplayCursor` for frame/choice progression, checkpoint actions and
+  completion checks while keeping snapshots and state changes host-owned.
+- Add `RonConfigWatchPlugin<T>` with typed valid-candidate and load-failure
+  messages for the common one-file-per-type asset workflow.
+
 - Add `ConfigStore<T>` for clone/validate/stage/commit configuration snapshots.
   Invalid candidates leave the live snapshot unchanged; hosts still own disk I/O
   and extra bundle/profile checks.

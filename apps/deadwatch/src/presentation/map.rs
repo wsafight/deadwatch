@@ -85,7 +85,7 @@ pub(super) fn setup(
     let barrel = server.load(GltfAssetLabel::Scene(0).from_asset("models/Dungeon_Barrel.glb"));
     let banner = server.load(GltfAssetLabel::Scene(0).from_asset("models/Dungeon_Banner.glb"));
 
-    for (index, obstacle) in arena.obstacles.obstacles().iter().enumerate() {
+    for (index, obstacle) in arena.obstacles().obstacles().iter().enumerate() {
         let center = obstacle.center;
         let half = obstacle.half_extents;
         let horizontal = half.x > half.y;

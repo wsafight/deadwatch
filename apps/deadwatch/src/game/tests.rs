@@ -308,7 +308,7 @@ fn muzzle_feedback_requires_a_target_and_an_accepted_volley() {
 }
 
 #[test]
-fn skill_clocks_pause_and_new_runs_clear_skills_and_shield() {
+fn skill_clocks_pause_and_new_runs_reset_skills_and_shield() {
     use survivors_gameplay::{
         session::{SessionCommand, SessionRequest},
         skills::{Barrier, SkillBook},
@@ -358,12 +358,12 @@ fn skill_clocks_pause_and_new_runs_clear_skills_and_shield() {
         .query_filtered::<Entity, With<Player>>()
         .single(app.world())
         .unwrap();
-    assert!(
-        app.world()
-            .get::<SkillBook>(player)
-            .unwrap()
-            .slots()
-            .is_empty()
+    assert_eq!(
+        app.world().get::<SkillBook>(player).unwrap().slots().len(),
+        1,
+        "the new run keeps only the default loadout skill"
     );
+    assert_eq!(app.world().resource::<PlayerBuild>().rank("lightning"), 1);
+    assert_eq!(app.world().resource::<PlayerBuild>().rank("ward"), 0);
     assert_eq!(app.world().get::<Barrier>(player).unwrap().current(), 0.0);
 }

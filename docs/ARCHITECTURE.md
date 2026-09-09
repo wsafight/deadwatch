@@ -24,8 +24,8 @@ The app is the composition root and may depend directly on all four libraries.
 
 | Package | Reusable responsibility | Does not own |
 | --- | --- | --- |
-| `survivors_core` | Logical components, fixed stages, algorithms, pools, collision, progression, persistence and metrics primitives | Player identity, concrete game states or rendering |
-| `survivors_gameplay` | Gameplay contracts, weapons/pickups, optional content schemas, builds/loadouts, metagame transactions and session control | Concrete characters, prices, catalog instances, enemy roster, UI or asset paths |
+| `survivors_core` | Logical components, fixed stages, algorithms, pools, collision/navigation composition, replay/configuration primitives, progression, persistence and metrics | Player identity, concrete game states or rendering |
+| `survivors_gameplay` | Gameplay contracts, weapons/pickups, spawn/wave directors, optional content schemas, builds/loadouts, metagame transactions and session control | Concrete characters, prices, catalog instances, enemy roster, UI or asset paths |
 | `survivors_presentation` | XY/XZ mapping, interpolation, camera, model diagnostics/animation, configurable feedback and sound | GLB paths, game state, map, Boss UI or character profiles |
 | `survivors_tools` | Performance sampling/export/gates, bounded content reads and validated JSON edits | Benchmark workload, content schema, CLI commands or replay orchestration |
 | `deadwatch` | Configuration/assets, UI, composition and remaining game-specific adapters | Copies of extracted progression, purchase, loadout or session mechanisms |
@@ -43,7 +43,7 @@ Normal game-state gates and content settings are still runtime data.
 
 - Core: see its [capability table](../crates/survivors_core/README.md).
 - Gameplay: `weapons`, `pickups`, `targeting`, `attacks`, `content`, `metagame`,
-  `combat`, `quests`, `abilities`, `skills`, `builds`, `loadouts`, `session`.
+  `combat`, `quests`, `abilities`, `skills`, `builds`, `loadouts`, `session`, `director`.
 - Presentation: `view`, `interpolation`, `sprite-view`, `models`, `feedback`, `audio`,
   `ui`, `ability-fx`, `particles`, `skill-fx`.
 - Tools: `diagnostics`, `render-timing`, `content`.
@@ -67,6 +67,13 @@ precedes pickup collection. XP messages feed app-owned progression; effective he
 messages feed statistics. A new run clears messages, overflow and run IDs. Resume
 does not reset a run. Projectile volleys share one inactive iterator and one budget
 per step, preserving deferred-command pooling behavior.
+
+Core orders swept-circle contacts and composes static obstacle routing, but the host
+still filters targets and owns map construction. Gameplay admits spawn counts and
+publishes weapon impacts; the host chooses enemies and translates impacts into its
+damage policy. Replay cursors schedule checkpoint work while host snapshots and
+state transitions remain app-owned. Typed configuration watchers publish candidates;
+the app retains bundle validation and live-versus-next-run merge policy.
 
 Presentation reads app-injected `PresentationClock`, `ModelCatalog`, `ModelPolicy`
 and `SoundSettings`. Catalog paths/clip names/scales are snapshotted at startup;
@@ -113,11 +120,12 @@ account transactions and opt-in session requests into gameplay. App wrappers now
 select content files, perform game-specific cross-validation and connect UI,
 input preferences, persistence paths and replay/performance adapters.
 
-Enemy spawn/drop policy, map construction, Boss behavior, elemental synergy,
-collision orchestration and replay orchestration still live in app. This is an
-incremental migration toward a thin host, not a claim that app contains only UI.
-Extract their host-neutral contracts before relocating them; libraries never import
-the application. APIs remain provisional workspace/path interfaces.
+Enemy composition/drop policy, map construction, Boss behavior, elemental synergy,
+damage authorization, replay snapshots and platform adapters remain in the app.
+Host-neutral hit ordering, navigation mechanics, spawn/wave pacing, replay cursor
+state and typed configuration watching now live below it. This is an incremental
+migration toward a thin host, not a claim that app contains only UI. Libraries never
+import the application; APIs remain provisional workspace/path interfaces.
 
 See [FRAMEWORK.md](FRAMEWORK.md) for contracts, configuration/save migration and
 the independent `checks/framework_host` fixture. UI submits commands and reads

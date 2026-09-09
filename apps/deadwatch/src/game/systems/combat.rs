@@ -1,5 +1,8 @@
 use bevy::prelude::*;
-use survivors_core::{PreviousPosition, sweep_circles};
+use survivors_core::{
+    PreviousPosition, SweptCircleTarget, collect_swept_circle_hits, sweep_circles,
+};
+use survivors_gameplay::weapons::WeaponImpact;
 
 use crate::app_state::GameState;
 
@@ -20,7 +23,7 @@ pub fn resolve_projectile_hits(
     spatial_index: Res<EnemySpatialIndex>,
     arena: Option<Res<super::super::map::Arena>>,
     ids: Query<&super::super::identity::SimId>,
-    mut damage_messages: MessageWriter<DamageMessage>,
+    mut impacts: MessageWriter<WeaponImpact>,
     projectiles: Query<
         (
             Entity,
@@ -41,6 +44,7 @@ pub fn resolve_projectile_hits(
         ),
         (With<Enemy>, Without<Projectile>),
     >,
+    mut hits: Local<Vec<survivors_core::SweptCircleHit<Entity>>>,
 ) {
     for (projectile_entity, projectile_position, projectile_collider, projectile, previous) in
         &projectiles
@@ -51,52 +55,44 @@ pub fn resolve_projectile_hits(
             + projectile_collider.radius
             + config.max_enemy_radius()
             + spatial_index.max_travel;
-        let mut nearest: Option<(f32, Entity)> = None;
         let wall = arena.as_ref().and_then(|arena| {
             arena
-                .obstacles
+                .obstacles()
                 .cast(start, projectile_position.0, projectile_collider.radius)
                 .map(|hit| hit.0)
         });
-        for enemy_entity in spatial_index.nearby(center, search_radius) {
-            let Ok((_, enemy_position, enemy_collider, health, enemy_previous)) =
-                enemies.get(enemy_entity)
-            else {
-                continue;
-            };
-            if health.current <= 0.0 {
-                continue;
-            }
-
-            if let Some(impact) = sweep_circles(
-                start,
-                projectile_position.0,
-                projectile_collider.radius,
-                enemy_previous.map_or(enemy_position.0, |p| p.0),
-                enemy_position.0,
-                enemy_collider.radius,
-            ) && nearest.is_none_or(|(time, id)| {
-                let key = |entity: Entity| ids.get(entity).map_or(entity.to_bits(), |id| id.0);
-                impact
-                    .total_cmp(&time)
-                    .then(key(enemy_entity).cmp(&key(id)))
-                    .is_lt()
-            }) {
-                nearest = Some((impact, enemy_entity));
-            }
-        }
-        if wall.is_some_and(|wall| nearest.is_none_or(|(time, _)| wall <= time)) {
+        collect_swept_circle_hits(
+            start,
+            projectile_position.0,
+            projectile_collider.radius,
+            spatial_index
+                .nearby(center, search_radius)
+                .filter_map(|enemy_entity| {
+                    let (_, position, collider, health, previous) =
+                        enemies.get(enemy_entity).ok()?;
+                    (health.current > 0.0).then_some(SweptCircleTarget {
+                        target: enemy_entity,
+                        stable_id: ids
+                            .get(enemy_entity)
+                            .map_or(enemy_entity.to_bits(), |id| id.0),
+                        start: previous.map_or(position.0, |previous| previous.0),
+                        end: position.0,
+                        radius: collider.radius,
+                    })
+                }),
+            wall,
+            &mut hits,
+        );
+        if let Some(hit) = hits.first() {
             release_projectile(&mut commands, projectile_entity);
-        } else if let Some((_, enemy_entity)) = nearest {
-            release_projectile(&mut commands, projectile_entity);
-            damage_messages.write(DamageMessage {
-                target: enemy_entity,
+            impacts.write(WeaponImpact {
+                target: hit.target,
                 amount: projectile.damage,
-                source: DamageSource::Weapon {
-                    index: projectile.weapon,
-                    orbital: false,
-                },
+                weapon: projectile.weapon,
+                orbital: false,
             });
+        } else if wall.is_some() {
+            release_projectile(&mut commands, projectile_entity);
         }
     }
 }
@@ -105,7 +101,7 @@ pub fn resolve_projectile_hits(
 pub fn resolve_orbital_hits(
     config: Res<GameplayConfig>,
     spatial_index: Res<EnemySpatialIndex>,
-    mut damage_messages: MessageWriter<DamageMessage>,
+    mut impacts: MessageWriter<WeaponImpact>,
     orbitals: Query<(&WorldPosition, &Collider, &OrbitingWeapon), Without<Enemy>>,
     mut enemies: Query<
         (
@@ -139,13 +135,11 @@ pub fn resolve_orbital_hits(
                 continue;
             }
 
-            damage_messages.write(DamageMessage {
+            impacts.write(WeaponImpact {
                 target: enemy_entity,
                 amount: orbital.damage,
-                source: DamageSource::Weapon {
-                    index: orbital.weapon,
-                    orbital: true,
-                },
+                weapon: orbital.weapon,
+                orbital: true,
             });
             if let Some((_, remaining)) = cooldown
                 .weapons
@@ -159,6 +153,22 @@ pub fn resolve_orbital_hits(
                     .push((orbital.weapon, orbital.hit_cooldown));
             }
         }
+    }
+}
+
+pub fn forward_weapon_impacts(
+    mut impacts: MessageReader<WeaponImpact>,
+    mut damage: MessageWriter<DamageMessage>,
+) {
+    for impact in impacts.read() {
+        damage.write(DamageMessage {
+            target: impact.target,
+            amount: impact.amount,
+            source: DamageSource::Weapon {
+                index: impact.weapon,
+                orbital: impact.orbital,
+            },
+        });
     }
 }
 
@@ -282,11 +292,13 @@ mod tests {
             .init_resource::<RunStats>()
             .add_message::<DamageMessage>()
             .add_message::<DamageApplied>()
+            .add_message::<WeaponImpact>()
             .add_systems(
                 Update,
                 (
                     crate::game::systems::rebuild_enemy_spatial_index,
                     resolve_projectile_hits,
+                    forward_weapon_impacts,
                     survivors_core::apply_damage::<DamageSource>,
                     record_damage_stats,
                 )

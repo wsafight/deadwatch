@@ -72,6 +72,7 @@ jobs:
           - { package: survivors_gameplay, features: builds }
           - { package: survivors_gameplay, features: loadouts }
           - { package: survivors_gameplay, features: session }
+          - { package: survivors_gameplay, features: director }
           - { package: survivors_gameplay, features: "metagame,builds,loadouts,session" }
           - { package: survivors_gameplay, features: "weapons,pickups,targeting,attacks" }
           - { package: survivors_presentation, features: "" }
@@ -113,6 +114,7 @@ jobs:
           - movement
           - collision
           - navigation
+          - flow-navigation
           - stats
           - effects
           - persistence
@@ -129,7 +131,7 @@ jobs:
           - loot
           - config
           - hot-reload
-          - movement,collision,navigation,stats,effects,persistence,input,replay,metrics,random,spatial,weapons,pool,combat,progression,waves,loot,config,hot-reload
+          - movement,collision,navigation,flow-navigation,stats,effects,persistence,input,replay,metrics,random,spatial,weapons,pool,combat,progression,waves,loot,config,hot-reload
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

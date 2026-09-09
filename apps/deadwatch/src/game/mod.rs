@@ -25,7 +25,6 @@ mod spatial;
 mod systems;
 #[cfg(test)]
 mod tests;
-mod waves;
 
 pub use arsenal::*;
 pub use build::*;
@@ -37,8 +36,9 @@ pub use objective::Boss;
 pub use random::*;
 pub use resources::*;
 pub use spatial::*;
+pub use survivors_core::WavePhase;
+pub use survivors_gameplay::director::{SpawnDirector, WaveDirector};
 pub use systems::CrowdWork;
-pub use waves::*;
 
 use bevy::prelude::*;
 use survivors_core::{SimulationStage as Stage, integrate_velocity, snapshot_positions};
@@ -65,6 +65,16 @@ impl Plugin for GamePlugin {
         ));
         let (profile, selection) =
             profile::slots::load(app.world().resource::<framework::FrameworkConfig>());
+        let config = app.world().resource::<GameplayConfig>();
+        let spawn_director =
+            SpawnDirector::new(config.spawning.pacing()).expect("validated default spawn pacing");
+        let wave_director = WaveDirector::new(
+            config.waves.schedule().expect("validated wave schedule"),
+            config
+                .waves
+                .elite_cadence()
+                .expect("validated elite cadence"),
+        );
         let profile_view = survivors_gameplay::metagame::MetaView::new(
             &profile.data().progress,
             &app.world()
@@ -90,8 +100,8 @@ impl Plugin for GamePlugin {
             .init_resource::<input::InputSuppressed>()
             .init_resource::<objective::RunObjective>()
             .init_resource::<EnemyDropTables>()
-            .init_resource::<SpawnClock>()
-            .init_resource::<WaveDirector>()
+            .insert_resource(spawn_director)
+            .insert_resource(wave_director)
             .init_resource::<PlayerBuild>()
             .init_resource::<UpgradeChoices>()
             .init_resource::<PendingLevelUps>()
@@ -102,6 +112,7 @@ impl Plugin for GamePlugin {
             .add_message::<DamageApplied>()
             .add_message::<battle::HitFeedback>()
             .add_message::<survivors_gameplay::WeaponFired>()
+            .add_message::<survivors_gameplay::weapons::WeaponImpact>()
             .add_message::<survivors_gameplay::ActorDefeated>()
             .add_systems(
                 OnEnter(GameState::Playing),
@@ -250,6 +261,7 @@ impl Plugin for GamePlugin {
                     resolve_projectile_hits,
                     resolve_orbital_hits,
                     resolve_enemy_contact,
+                    forward_weapon_impacts,
                     battle::resolve_damage,
                     abilities::lifesteal,
                     record_damage_stats,
