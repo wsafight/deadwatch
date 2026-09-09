@@ -1,0 +1,1330 @@
+{
+  "version": "bf4f6be072bb57069ff134247ea8f2da6fa9324a6f54a7e254685267fcd2f39a",
+  "rhythm": {
+    "waves": 17,
+    "boss_after_seconds": 590.0,
+    "interval_at_end": 0.22,
+    "batch_at_end": 4,
+    "xp_to_level_20": 2274,
+    "kit_choices": 17
+  },
+  "weapons": [
+    {
+      "id": "pistol",
+      "level_dps": 173.68422,
+      "evolved_dps": 286.18423,
+      "gain": 0.6477274,
+      "assumed_hit_rate": 0.72,
+      "effective_dps": 125.05264
+    },
+    {
+      "id": "blades",
+      "level_dps": 418.18182,
+      "evolved_dps": 664.17114,
+      "gain": 0.5882354,
+      "assumed_hit_rate": 0.48,
+      "effective_dps": 200.72726
+    },
+    {
+      "id": "scattergun",
+      "level_dps": 293.33334,
+      "evolved_dps": 525.0,
+      "gain": 0.7897726,
+      "assumed_hit_rate": 0.42,
+      "effective_dps": 123.2
+    },
+    {
+      "id": "nova",
+      "level_dps": 220.0,
+      "evolved_dps": 375.29413,
+      "gain": 0.70588243,
+      "assumed_hit_rate": 0.24,
+      "effective_dps": 52.8
+    },
+    {
+      "id": "sword",
+      "level_dps": 375.0,
+      "evolved_dps": 596.59094,
+      "gain": 0.5909091,
+      "assumed_hit_rate": 0.62,
+      "effective_dps": 232.5
+    },
+    {
+      "id": "axe",
+      "level_dps": 300.0,
+      "evolved_dps": 494.3182,
+      "gain": 0.6477274,
+      "assumed_hit_rate": 0.45,
+      "effective_dps": 135.0
+    }
+  ],
+  "matrix": [
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 0,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 0,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 0,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 1,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 1,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 1,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 2,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 2,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 2,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 3,
+      "estimated_weapon_dps": 39.199997,
+      "estimated_boss_ttk": 102.040825
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 3,
+      "estimated_weapon_dps": 88.2,
+      "estimated_boss_ttk": 45.351475
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 3,
+      "estimated_weapon_dps": 147.0,
+      "estimated_boss_ttk": 27.210884
+    },
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 4,
+      "estimated_weapon_dps": 41.600002,
+      "estimated_boss_ttk": 96.15384
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 4,
+      "estimated_weapon_dps": 93.600006,
+      "estimated_boss_ttk": 42.73504
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 4,
+      "estimated_weapon_dps": 156.00002,
+      "estimated_boss_ttk": 25.641024
+    },
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 5,
+      "estimated_weapon_dps": 38.399998,
+      "estimated_boss_ttk": 104.16667
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 5,
+      "estimated_weapon_dps": 86.4,
+      "estimated_boss_ttk": 46.296295
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 5,
+      "estimated_weapon_dps": 144.0,
+      "estimated_boss_ttk": 27.777779
+    },
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 6,
+      "estimated_weapon_dps": 40.800003,
+      "estimated_boss_ttk": 98.03921
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 6,
+      "estimated_weapon_dps": 91.80001,
+      "estimated_boss_ttk": 43.57298
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 6,
+      "estimated_weapon_dps": 153.00002,
+      "estimated_boss_ttk": 26.143787
+    },
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 7,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 7,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 7,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 8,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 8,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 8,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "survivor",
+      "growth": "new",
+      "seed": 9,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "survivor",
+      "growth": "mid",
+      "seed": 9,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "survivor",
+      "growth": "full",
+      "seed": 9,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 0,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 0,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 0,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 1,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 1,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 1,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 2,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 2,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 2,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 3,
+      "estimated_weapon_dps": 39.199997,
+      "estimated_boss_ttk": 102.040825
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 3,
+      "estimated_weapon_dps": 88.2,
+      "estimated_boss_ttk": 45.351475
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 3,
+      "estimated_weapon_dps": 147.0,
+      "estimated_boss_ttk": 27.210884
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 4,
+      "estimated_weapon_dps": 41.600002,
+      "estimated_boss_ttk": 96.15384
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 4,
+      "estimated_weapon_dps": 93.600006,
+      "estimated_boss_ttk": 42.73504
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 4,
+      "estimated_weapon_dps": 156.00002,
+      "estimated_boss_ttk": 25.641024
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 5,
+      "estimated_weapon_dps": 38.399998,
+      "estimated_boss_ttk": 104.16667
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 5,
+      "estimated_weapon_dps": 86.4,
+      "estimated_boss_ttk": 46.296295
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 5,
+      "estimated_weapon_dps": 144.0,
+      "estimated_boss_ttk": 27.777779
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 6,
+      "estimated_weapon_dps": 40.800003,
+      "estimated_boss_ttk": 98.03921
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 6,
+      "estimated_weapon_dps": 91.80001,
+      "estimated_boss_ttk": 43.57298
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 6,
+      "estimated_weapon_dps": 153.00002,
+      "estimated_boss_ttk": 26.143787
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 7,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 7,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 7,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 8,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 8,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 8,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "runner",
+      "growth": "new",
+      "seed": 9,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "runner",
+      "growth": "mid",
+      "seed": 9,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "runner",
+      "growth": "full",
+      "seed": 9,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 0,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 0,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 0,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 1,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 1,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 1,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 2,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 2,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 2,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 3,
+      "estimated_weapon_dps": 39.199997,
+      "estimated_boss_ttk": 102.040825
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 3,
+      "estimated_weapon_dps": 88.2,
+      "estimated_boss_ttk": 45.351475
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 3,
+      "estimated_weapon_dps": 147.0,
+      "estimated_boss_ttk": 27.210884
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 4,
+      "estimated_weapon_dps": 41.600002,
+      "estimated_boss_ttk": 96.15384
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 4,
+      "estimated_weapon_dps": 93.600006,
+      "estimated_boss_ttk": 42.73504
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 4,
+      "estimated_weapon_dps": 156.00002,
+      "estimated_boss_ttk": 25.641024
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 5,
+      "estimated_weapon_dps": 38.399998,
+      "estimated_boss_ttk": 104.16667
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 5,
+      "estimated_weapon_dps": 86.4,
+      "estimated_boss_ttk": 46.296295
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 5,
+      "estimated_weapon_dps": 144.0,
+      "estimated_boss_ttk": 27.777779
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 6,
+      "estimated_weapon_dps": 40.800003,
+      "estimated_boss_ttk": 98.03921
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 6,
+      "estimated_weapon_dps": 91.80001,
+      "estimated_boss_ttk": 43.57298
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 6,
+      "estimated_weapon_dps": 153.00002,
+      "estimated_boss_ttk": 26.143787
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 7,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 7,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 7,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 8,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 8,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 8,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "medic",
+      "growth": "new",
+      "seed": 9,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "medic",
+      "growth": "mid",
+      "seed": 9,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "medic",
+      "growth": "full",
+      "seed": 9,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 0,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 0,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 0,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 1,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 1,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 1,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 2,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 2,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 2,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 3,
+      "estimated_weapon_dps": 39.199997,
+      "estimated_boss_ttk": 102.040825
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 3,
+      "estimated_weapon_dps": 88.2,
+      "estimated_boss_ttk": 45.351475
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 3,
+      "estimated_weapon_dps": 147.0,
+      "estimated_boss_ttk": 27.210884
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 4,
+      "estimated_weapon_dps": 41.600002,
+      "estimated_boss_ttk": 96.15384
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 4,
+      "estimated_weapon_dps": 93.600006,
+      "estimated_boss_ttk": 42.73504
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 4,
+      "estimated_weapon_dps": 156.00002,
+      "estimated_boss_ttk": 25.641024
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 5,
+      "estimated_weapon_dps": 38.399998,
+      "estimated_boss_ttk": 104.16667
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 5,
+      "estimated_weapon_dps": 86.4,
+      "estimated_boss_ttk": 46.296295
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 5,
+      "estimated_weapon_dps": 144.0,
+      "estimated_boss_ttk": 27.777779
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 6,
+      "estimated_weapon_dps": 40.800003,
+      "estimated_boss_ttk": 98.03921
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 6,
+      "estimated_weapon_dps": 91.80001,
+      "estimated_boss_ttk": 43.57298
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 6,
+      "estimated_weapon_dps": 153.00002,
+      "estimated_boss_ttk": 26.143787
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 7,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 7,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 7,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 8,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 8,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 8,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "breaker",
+      "growth": "new",
+      "seed": 9,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "breaker",
+      "growth": "mid",
+      "seed": 9,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "breaker",
+      "growth": "full",
+      "seed": 9,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 0,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 0,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 0,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 1,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 1,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 1,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 2,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 2,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 2,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 3,
+      "estimated_weapon_dps": 39.199997,
+      "estimated_boss_ttk": 102.040825
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 3,
+      "estimated_weapon_dps": 88.2,
+      "estimated_boss_ttk": 45.351475
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 3,
+      "estimated_weapon_dps": 147.0,
+      "estimated_boss_ttk": 27.210884
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 4,
+      "estimated_weapon_dps": 41.600002,
+      "estimated_boss_ttk": 96.15384
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 4,
+      "estimated_weapon_dps": 93.600006,
+      "estimated_boss_ttk": 42.73504
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 4,
+      "estimated_weapon_dps": 156.00002,
+      "estimated_boss_ttk": 25.641024
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 5,
+      "estimated_weapon_dps": 38.399998,
+      "estimated_boss_ttk": 104.16667
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 5,
+      "estimated_weapon_dps": 86.4,
+      "estimated_boss_ttk": 46.296295
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 5,
+      "estimated_weapon_dps": 144.0,
+      "estimated_boss_ttk": 27.777779
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 6,
+      "estimated_weapon_dps": 40.800003,
+      "estimated_boss_ttk": 98.03921
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 6,
+      "estimated_weapon_dps": 91.80001,
+      "estimated_boss_ttk": 43.57298
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 6,
+      "estimated_weapon_dps": 153.00002,
+      "estimated_boss_ttk": 26.143787
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 7,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 7,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 7,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 8,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 8,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 8,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "warden",
+      "growth": "new",
+      "seed": 9,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "warden",
+      "growth": "mid",
+      "seed": 9,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "warden",
+      "growth": "full",
+      "seed": 9,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 0,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 0,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 0,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 1,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 1,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 1,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 2,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 2,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 2,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 3,
+      "estimated_weapon_dps": 39.199997,
+      "estimated_boss_ttk": 102.040825
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 3,
+      "estimated_weapon_dps": 88.2,
+      "estimated_boss_ttk": 45.351475
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 3,
+      "estimated_weapon_dps": 147.0,
+      "estimated_boss_ttk": 27.210884
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 4,
+      "estimated_weapon_dps": 41.600002,
+      "estimated_boss_ttk": 96.15384
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 4,
+      "estimated_weapon_dps": 93.600006,
+      "estimated_boss_ttk": 42.73504
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 4,
+      "estimated_weapon_dps": 156.00002,
+      "estimated_boss_ttk": 25.641024
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 5,
+      "estimated_weapon_dps": 38.399998,
+      "estimated_boss_ttk": 104.16667
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 5,
+      "estimated_weapon_dps": 86.4,
+      "estimated_boss_ttk": 46.296295
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 5,
+      "estimated_weapon_dps": 144.0,
+      "estimated_boss_ttk": 27.777779
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 6,
+      "estimated_weapon_dps": 40.800003,
+      "estimated_boss_ttk": 98.03921
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 6,
+      "estimated_weapon_dps": 91.80001,
+      "estimated_boss_ttk": 43.57298
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 6,
+      "estimated_weapon_dps": 153.00002,
+      "estimated_boss_ttk": 26.143787
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 7,
+      "estimated_weapon_dps": 37.6,
+      "estimated_boss_ttk": 106.38298
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 7,
+      "estimated_weapon_dps": 84.6,
+      "estimated_boss_ttk": 47.281326
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 7,
+      "estimated_weapon_dps": 141.0,
+      "estimated_boss_ttk": 28.368793
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 8,
+      "estimated_weapon_dps": 39.999996,
+      "estimated_boss_ttk": 100.00001
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 8,
+      "estimated_weapon_dps": 89.99999,
+      "estimated_boss_ttk": 44.444447
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 8,
+      "estimated_weapon_dps": 149.99998,
+      "estimated_boss_ttk": 26.66667
+    },
+    {
+      "loadout": "ghost",
+      "growth": "new",
+      "seed": 9,
+      "estimated_weapon_dps": 42.4,
+      "estimated_boss_ttk": 94.33962
+    },
+    {
+      "loadout": "ghost",
+      "growth": "mid",
+      "seed": 9,
+      "estimated_weapon_dps": 95.40001,
+      "estimated_boss_ttk": 41.92872
+    },
+    {
+      "loadout": "ghost",
+      "growth": "full",
+      "seed": 9,
+      "estimated_weapon_dps": 159.00002,
+      "estimated_boss_ttk": 25.15723
+    }
+  ],
+  "playtest": [
+    "fail/win/boss human pass",
+    "gamepad pass",
+    "small window pass",
+    "multi-framerate pass",
+    "final-art collision and telegraph pass"
+  ]
+}

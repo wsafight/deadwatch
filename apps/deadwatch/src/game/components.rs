@@ -19,9 +19,40 @@ pub struct Enemy {
 #[derive(Component)]
 pub struct Elite;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum EnemyKind {
     Walker,
     Brute,
     Hunter,
+    Ranged,
+    Exploder,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum EliteAffix {
+    Armored,
+    Swift,
+    Volatile,
+    Commander,
+}
+
+#[derive(Component, Default)]
+pub struct EnemyAction {
+    pub timer: f32,
+    pub phase: u8,
+}
+
+#[derive(Component)]
+pub struct EnemyBolt {
+    pub damage: f32,
+}
+
+#[derive(Component)]
+pub struct CorpseBlock {
+    pub remaining: f32,
+}
+
+#[derive(Component)]
+pub struct WorldAltar {
+    pub heal: f32,
 }

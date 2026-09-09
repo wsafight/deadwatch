@@ -1,4 +1,5 @@
 use super::*;
+use crate::game::framework::FrameworkConfig;
 use survivors_gameplay::skills::*;
 
 #[test]
@@ -12,7 +13,15 @@ fn composed_upgrade_text_uses_payload_not_visual_preset() {
         visual: SkillKind::Meteor,
     };
     let choice = UpgradeKind::Passive("lightning".parse().unwrap());
-    let text = effect(&choice, &build, &catalog, &arsenal, Language::English);
+    let framework = FrameworkConfig::default();
+    let text = effect(
+        &choice,
+        &build,
+        &catalog,
+        &arsenal,
+        &framework,
+        Language::English,
+    );
     assert!(text.contains("PHYSICAL 12") && text.contains("TARGETS 1"));
     assert!(!text.contains("BURN"));
     build.skills.skills[0].levels[0].effect = SkillEffect::Composed {
@@ -31,7 +40,14 @@ fn composed_upgrade_text_uses_payload_not_visual_preset() {
         },
         visual: SkillKind::Lightning,
     };
-    let text = effect(&choice, &build, &catalog, &arsenal, Language::English);
+    let text = effect(
+        &choice,
+        &build,
+        &catalog,
+        &arsenal,
+        &framework,
+        Language::English,
+    );
     assert!(text.contains("PURE 12") && text.contains("40% SLOW 3.0s"));
 }
 
@@ -68,10 +84,66 @@ fn chinese_weapon_evolution_localizes_passive() {
     let arsenal = Arsenal::new(&catalog);
     let scattergun = UpgradeKind::Weapon("scattergun".parse().unwrap());
     let blades = UpgradeKind::Weapon("blades".parse().unwrap());
-    let scatter = effect(&scattergun, &build, &catalog, &arsenal, Language::Chinese);
-    let blade = effect(&blades, &build, &catalog, &arsenal, Language::Chinese);
+    let framework = FrameworkConfig::default();
+    let scatter = effect(
+        &scattergun,
+        &build,
+        &catalog,
+        &arsenal,
+        &framework,
+        Language::Chinese,
+    );
+    let blade = effect(
+        &blades,
+        &build,
+        &catalog,
+        &arsenal,
+        &framework,
+        Language::Chinese,
+    );
+    assert!(scatter.contains("解锁") || scatter.contains("UNLOCK") || scatter.contains("伤害"), "{scatter}");
     assert!(scatter.contains("多重射击"), "{scatter}");
     assert!(!scatter.contains("multishot"), "{scatter}");
     assert!(blade.contains("磁吸"), "{blade}");
     assert!(!blade.contains("magnet"), "{blade}");
+}
+
+#[test]
+fn skill_cards_show_evolution_recipe() {
+    let build = PlayerBuild::default();
+    let catalog = WeaponCatalog::default();
+    let arsenal = Arsenal::new(&catalog);
+    let framework = FrameworkConfig::default();
+    let text = effect(
+        &UpgradeKind::Passive("lightning".parse().unwrap()),
+        &build,
+        &catalog,
+        &arsenal,
+        &framework,
+        Language::Chinese,
+    );
+    assert!(text.contains("满级"), "{text}");
+    assert!(text.contains("急速"), "{text}");
+}
+
+#[test]
+fn augment_cards_show_numeric_diffs() {
+    let build = PlayerBuild::default();
+    let catalog = WeaponCatalog::default();
+    let arsenal = Arsenal::new(&catalog);
+    let framework = FrameworkConfig::default();
+    let text = effect(
+        &UpgradeKind::Augment {
+            skill: "lightning".parse().unwrap(),
+            id: "sharp".parse().unwrap(),
+        },
+        &build,
+        &catalog,
+        &arsenal,
+        &framework,
+        Language::Chinese,
+    );
+    assert!(text.contains("伤害 +20%"), "{text}");
+    assert!(text.contains("冷却 +10%"), "{text}");
+    assert!(text.contains("闪电"), "{text}");
 }

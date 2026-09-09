@@ -13,10 +13,15 @@ fn app_with(configure_build: impl FnOnce(&mut PlayerBuild)) -> (App, Entity, Ent
     app.insert_resource(build)
         .init_resource::<Time<Fixed>>()
         .init_resource::<GameplayConfig>()
+        .init_resource::<framework::FrameworkConfig>()
+        .init_resource::<survivors_gameplay::builds::AugmentState>()
         .init_resource::<EnemySpatialIndex>()
         .init_resource::<RunRng>()
         .init_resource::<WeaponCatalog>()
         .init_resource::<Arsenal>()
+        .init_resource::<RunStats>()
+        .init_resource::<survivors_gameplay::skills::OnHitPending>()
+        .init_resource::<survivors_gameplay::skills::Overdrive>()
         .add_message::<DamageMessage>()
         .add_message::<DamageApplied>()
         .add_message::<battle::HitFeedback>()
@@ -67,6 +72,51 @@ fn app_with(configure_build: impl FnOnce(&mut PlayerBuild)) -> (App, Entity, Ent
         .id();
     app.world_mut().run_schedule(FixedUpdate);
     (app, player, enemy)
+}
+
+#[test]
+fn lightning_evolves_when_maxed_with_haste() {
+    let (app, player, _) = app_with(|build| {
+        build.skills.skills.retain(|s| s.id.as_str() == "lightning");
+        while build.available("lightning") {
+            build.upgrade("lightning").unwrap();
+        }
+        build.upgrade("haste").unwrap();
+        build.upgrade("haste").unwrap();
+    });
+    let slot = &app.world().get::<SkillBook>(player).unwrap().slots()[0];
+    assert_eq!(slot.name, "THUNDERLINE");
+    assert_eq!(
+        slot.evolution.as_ref().map(|id| id.as_str()),
+        Some("thunderline")
+    );
+    let SkillEffect::Lightning {
+        damage, targets, ..
+    } = slot.level.effect
+    else {
+        panic!("expected evolved lightning");
+    };
+    assert_eq!(damage, 62.0);
+    assert_eq!(targets, 8);
+}
+
+#[test]
+fn sharp_augment_changes_learned_skill_damage_and_cooldown() {
+    let (mut app, player, _) = app_with(|build| {
+        build.skills.skills.retain(|s| s.id.as_str() == "lightning");
+    });
+    app.world_mut()
+        .resource_mut::<survivors_gameplay::builds::AugmentState>()
+        .bind("lightning".parse().unwrap(), "sharp".parse().unwrap())
+        .unwrap();
+    app.world_mut().run_schedule(FixedUpdate);
+    let slot = &app.world().get::<SkillBook>(player).unwrap().slots()[0];
+    assert_eq!(slot.augment.as_ref().map(|id| id.as_str()), Some("sharp"));
+    let SkillEffect::Lightning { damage, .. } = slot.level.effect else {
+        panic!("expected lightning");
+    };
+    assert!((damage - 28.8).abs() < 0.0001);
+    assert!((slot.level.cooldown - 3.08).abs() < 0.0001);
 }
 
 #[test]

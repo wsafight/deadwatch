@@ -6,7 +6,7 @@ use super::super::{
     Elite, Enemy, EnemyDrop, EnemyDropTables, EnemyKind, ExperienceGem, GameplayConfig, GoldPickup,
     HealingPickup, Health, InactiveExperienceGem, InactiveGoldPickup, InactiveHealingPickup,
     OverflowExperience, OverflowGold, PickupAge, PlayerBuild, RunEntity, RunRng, RunStats,
-    WorldPosition,
+    WorldPosition, chests::WorldChest,
 };
 use super::release_enemy;
 
@@ -17,14 +17,18 @@ pub fn resolve_enemy_deaths(
     mut run_rng: ResMut<RunRng>,
     mut stats: ResMut<RunStats>,
     mut drop_tables: ResMut<EnemyDropTables>,
-    enemies: Query<(
-        Entity,
-        &WorldPosition,
-        &Health,
-        &Enemy,
-        Option<&Elite>,
-        Option<&super::super::Boss>,
-    )>,
+    enemies: Query<
+        (
+            Entity,
+            &WorldPosition,
+            &Health,
+            &Enemy,
+            Option<&Elite>,
+            Option<&super::super::Boss>,
+            Option<&super::super::EliteAffix>,
+        ),
+        Without<super::super::Player>,
+    >,
     mut objective: ResMut<super::super::objective::RunObjective>,
     inactive_gems: Query<Entity, With<InactiveExperienceGem>>,
     inactive_healing: Query<Entity, With<InactiveHealingPickup>>,
@@ -34,6 +38,7 @@ pub fn resolve_enemy_deaths(
     mut gold: GoldDrops,
     ids: Query<&super::super::identity::SimId>,
     mut defeated: MessageWriter<survivors_gameplay::ActorDefeated>,
+    framework: Res<super::super::framework::FrameworkConfig>,
 ) {
     let mut gem_slots = config.pickup_budget.gems.saturating_sub(gems.iter().len());
     let mut healing_slots = config
@@ -51,7 +56,7 @@ pub fn resolve_enemy_deaths(
 
     let mut ordered: Vec<_> = enemies.iter().collect();
     ordered.sort_by_key(|enemy| ids.get(enemy.0).map_or(enemy.0.to_bits(), |id| id.0));
-    for (entity, position, health, enemy, elite, boss) in ordered {
+    for (entity, position, health, enemy, elite, boss, affix) in ordered {
         if health.current > 0.0 {
             continue;
         }
@@ -66,6 +71,34 @@ pub fn resolve_enemy_deaths(
             },
         });
         objective.boss_defeated |= boss.is_some();
+        if matches!(affix, Some(super::super::EliteAffix::Volatile))
+            && let Ok((player, player_pos)) = gold.players.single()
+            && player_pos.0.distance_squared(drop_position) < 110.0 * 110.0
+        {
+            stats.pending_hit = "volatile".into();
+            gold.damage.write(super::super::DamageMessage {
+                target: player,
+                amount: enemy.contact_damage * 1.8,
+                source: super::super::DamageSource::EnemyContact,
+            });
+        }
+        if matches!(enemy.kind, EnemyKind::Walker) {
+            commands.spawn((
+                super::super::CorpseBlock { remaining: 0.85 },
+                RunEntity,
+                super::super::Collider { radius: 12.0 },
+                WorldPosition(drop_position),
+            ));
+        }
+        if elite.is_some() && run_rng.range_f32(0.0, 1.0) < framework.chests.elite_chance {
+            commands.spawn((
+                WorldChest {
+                    rarity: survivors_gameplay::builds::ChestRarity::Normal,
+                },
+                RunEntity,
+                WorldPosition(drop_position),
+            ));
+        }
         release_enemy(&mut commands, entity);
         stats.kills = stats.kills.saturating_add(1);
         let coins = gold_drop(enemy.kind, elite.is_some(), boss.is_some(), greed);
@@ -141,6 +174,13 @@ pub(crate) struct GoldDrops<'w, 's> {
     active: Query<'w, 's, (), With<GoldPickup>>,
     overflow: ResMut<'w, OverflowGold>,
     build: Res<'w, PlayerBuild>,
+    damage: MessageWriter<'w, super::super::DamageMessage>,
+    players: Query<
+        'w,
+        's,
+        (Entity, &'static WorldPosition),
+        (With<super::super::Player>, Without<Enemy>),
+    >,
 }
 
 fn gold_drop(kind: EnemyKind, elite: bool, boss: bool, greed: f32) -> u64 {

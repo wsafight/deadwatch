@@ -34,6 +34,11 @@ pub struct ProfileData {
     pub sound: bool,
     #[serde(default)]
     pub language: Language,
+    #[serde(default = "default_overdrive_auto")]
+    pub overdrive_auto: bool,
+}
+fn default_overdrive_auto() -> bool {
+    true
 }
 impl Default for ProfileData {
     fn default() -> Self {
@@ -48,6 +53,7 @@ impl ProfileData {
             bindings: default_bindings(),
             sound: true,
             language: Language::default(),
+            overdrive_auto: true,
         }
     }
 }

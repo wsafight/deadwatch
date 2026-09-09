@@ -9,7 +9,7 @@ mod weapons;
 use std::f32::consts::FRAC_PI_4;
 use survivors_presentation::{
     FollowCamera, PresentationClock, PresentationSet as Set, ViewPlugin, WorldCamera, WorldVisual,
-    logical_to_world, models, sound, world_transform,
+    facing_rotation, logical_to_world, models, sound, world_transform,
 };
 
 use bevy::{
@@ -24,9 +24,9 @@ use bevy::{
 
 use crate::app_state::GameState;
 use crate::game::{
-    Elite, Enemy, EnemyKind, ExperienceGem, GameplayConfig, HealingPickup, Health, InactiveEnemy,
-    InactiveExperienceGem, InactiveHealingPickup, InactiveProjectile, Invulnerability, Player,
-    RunKit, WorldPosition,
+    Boss, Elite, Enemy, EnemyAction, EnemyKind, ExperienceGem, Facing, GameplayConfig,
+    HealingPickup, Health, InactiveEnemy, InactiveExperienceGem, InactiveHealingPickup,
+    InactiveProjectile, Invulnerability, Player, RunKit, WorldAltar, WorldPosition,
 };
 use configuration::refresh_actor_meshes;
 use weapons::{attach_orbital_visuals, attach_projectile_visuals, setup_weapon_assets};
@@ -77,6 +77,8 @@ impl Plugin for PresentationPlugin {
                     attach_orbital_visuals,
                     attach_gem_visuals,
                     attach_healing_visuals,
+                    attach_altar_visuals,
+                    sync_telegraphs,
                 )
                     .chain()
                     .in_set(Set::Proxies),
@@ -103,8 +105,15 @@ struct VisualAssets {
     brute_material: Handle<StandardMaterial>,
     hunter_material: Handle<StandardMaterial>,
     elite_material: Handle<StandardMaterial>,
+    armored_material: Handle<StandardMaterial>,
+    swift_material: Handle<StandardMaterial>,
+    volatile_material: Handle<StandardMaterial>,
+    commander_material: Handle<StandardMaterial>,
     gem_material: Handle<StandardMaterial>,
     healing_material: Handle<StandardMaterial>,
+    telegraph_mesh: Handle<Mesh>,
+    telegraph_material: Handle<StandardMaterial>,
+    altar_material: Handle<StandardMaterial>,
 }
 
 fn setup_scene(
@@ -215,10 +224,26 @@ fn setup_scene(
         brute_material: materials.add(surface(Color::srgb(0.58, 0.12, 0.46), 0.30)),
         hunter_material: materials.add(surface(Color::srgb(1.0, 0.43, 0.06), 0.08)),
         elite_material: materials.add(glow(Color::srgb(0.96, 0.46, 0.10), 4.0)),
+        armored_material: materials.add(glow(Color::srgb(0.45, 0.55, 0.72), 3.0)),
+        swift_material: materials.add(glow(Color::srgb(0.20, 0.85, 0.90), 4.0)),
+        volatile_material: materials.add(glow(Color::srgb(0.95, 0.85, 0.15), 5.0)),
+        commander_material: materials.add(glow(Color::srgb(0.72, 0.28, 0.88), 4.0)),
         gem_material: materials.add(glow(Color::srgb(0.08, 0.54, 1.0), 6.0)),
         healing_material: materials.add(glow(Color::srgb(0.12, 0.94, 0.42), 6.0)),
+        telegraph_mesh: meshes.add(Cuboid::new(18.0, 1.4, 110.0)),
+        telegraph_material: materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 0.55, 0.12, 0.55),
+            emissive: LinearRgba::rgb(4.0, 1.6, 0.2),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        }),
+        altar_material: materials.add(glow(Color::srgb(0.35, 0.95, 0.62), 7.0)),
     });
 }
+
+#[derive(Component)]
+struct AttackTelegraph(Entity);
 
 fn surface(color: Color, metallic: f32) -> StandardMaterial {
     StandardMaterial {
@@ -296,22 +321,28 @@ fn attach_enemy_visuals(
             &Enemy,
             &WorldPosition,
             Option<&Elite>,
+            Option<&crate::game::EliteAffix>,
             Option<&crate::game::Boss>,
             &crate::game::Collider,
         ),
         Added<Enemy>,
     >,
 ) {
-    for (entity, enemy, position, elite, boss, collider) in &enemies {
+    for (entity, enemy, position, elite, affix, boss, collider) in &enemies {
         let (mesh, material, base_height, model) = match enemy.kind {
             EnemyKind::Walker => (&assets.walker_mesh, &assets.walker_material, 14.0, 1),
             EnemyKind::Brute => (&assets.brute_mesh, &assets.brute_material, 17.0, 2),
             EnemyKind::Hunter => (&assets.hunter_mesh, &assets.hunter_material, 17.0, 3),
+            EnemyKind::Ranged => (&assets.hunter_mesh, &assets.hunter_material, 16.0, 3),
+            EnemyKind::Exploder => (&assets.walker_mesh, &assets.walker_material, 15.0, 1),
         };
-        let material = if elite.is_some() {
-            &assets.elite_material
-        } else {
-            material
+        let material = match affix {
+            Some(crate::game::EliteAffix::Armored) => &assets.armored_material,
+            Some(crate::game::EliteAffix::Swift) => &assets.swift_material,
+            Some(crate::game::EliteAffix::Volatile) => &assets.volatile_material,
+            Some(crate::game::EliteAffix::Commander) => &assets.commander_material,
+            None if elite.is_some() => &assets.elite_material,
+            None => material,
         };
         let scale = collider.radius / config.enemies.base_radius;
         let center_height = base_height * scale;
@@ -376,6 +407,78 @@ fn attach_healing_visuals(
             Visibility::Visible,
             NotShadowCaster,
         ));
+    }
+}
+
+fn attach_altar_visuals(
+    mut commands: Commands,
+    assets: Res<VisualAssets>,
+    altars: Query<(Entity, &WorldPosition), Added<WorldAltar>>,
+) {
+    for (entity, position) in &altars {
+        commands.entity(entity).insert((
+            Mesh3d(assets.healing_mesh.clone()),
+            MeshMaterial3d(assets.altar_material.clone()),
+            world_transform(position.0, 16.0).with_scale(Vec3::splat(1.6)),
+            WorldVisual::at_height(16.0),
+            Visibility::Visible,
+            NotShadowCaster,
+        ));
+    }
+}
+
+fn sync_telegraphs(
+    mut commands: Commands,
+    assets: Res<VisualAssets>,
+    enemies: Query<(
+        Entity,
+        &WorldPosition,
+        &Facing,
+        &EnemyAction,
+        Option<&Boss>,
+        Option<&Enemy>,
+    )>,
+    existing: Query<(Entity, &AttackTelegraph)>,
+) {
+    let mut needed = std::collections::HashSet::new();
+    for (entity, position, facing, action, boss, enemy) in &enemies {
+        let winding = if boss.is_some() {
+            let timer = boss.map(|b| b.timer).unwrap_or(0.0);
+            (3.0..4.0).contains(&timer)
+        } else {
+            let windup = match enemy.map(|e| e.kind) {
+                Some(EnemyKind::Hunter) => 0.7,
+                Some(EnemyKind::Brute) => 0.8,
+                Some(EnemyKind::Ranged) => 0.7,
+                Some(EnemyKind::Exploder) => 0.8,
+                _ => 0.0,
+            };
+            windup > 0.0 && action.phase == 1 && action.timer < windup
+        };
+        if !winding {
+            continue;
+        }
+        needed.insert(entity);
+        let dir = facing.0.normalize_or_zero();
+        let mut transform = world_transform(position.0 + dir * 55.0, 1.4);
+        transform.rotation = facing_rotation(if dir == Vec2::ZERO { Vec2::Y } else { dir });
+        if let Some((telegraph, _)) = existing.iter().find(|(_, mark)| mark.0 == entity) {
+            commands.entity(telegraph).insert(transform);
+        } else {
+            commands.spawn((
+                AttackTelegraph(entity),
+                Mesh3d(assets.telegraph_mesh.clone()),
+                MeshMaterial3d(assets.telegraph_material.clone()),
+                transform,
+                NotShadowCaster,
+                Visibility::Visible,
+            ));
+        }
+    }
+    for (telegraph, mark) in &existing {
+        if !needed.contains(&mark.0) {
+            commands.entity(telegraph).try_despawn();
+        }
     }
 }
 

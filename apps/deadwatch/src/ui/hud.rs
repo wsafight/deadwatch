@@ -1,7 +1,10 @@
 use super::i18n::{UiText, t};
 use super::theme;
 use crate::app_state::GameState;
-use crate::game::{Health, Player, RunStats, WaveDirector, WavePhase};
+use crate::game::{
+    Boss, Elite, Health, Player, RunStats, WaveDirector, WavePhase, WorldAltar, WorldPosition,
+    chests::WorldChest, unique::UniqueState,
+};
 use bevy::prelude::*;
 
 mod overlay;
@@ -10,7 +13,7 @@ pub(super) struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup)
-            .add_systems(Update, (update, overlay::handle_button));
+            .add_systems(Update, (update, overlay::handle_button, update_minimap));
     }
 }
 #[derive(Component)]
@@ -43,6 +46,10 @@ struct OverlayButton;
 struct OverlayButtonText;
 #[derive(Component)]
 struct HudMetricLabel(UiText);
+#[derive(Component)]
+struct HudMinimap;
+#[derive(Component)]
+struct HudPing(u8);
 
 fn setup(mut commands: Commands) {
     let label_font = TextFont {
@@ -287,6 +294,56 @@ fn setup(mut commands: Commands) {
                 super::menu::return_launcher(panel);
             });
         });
+
+    commands
+        .spawn((
+            HudMinimap,
+            GlobalZIndex(110),
+            Node {
+                position_type: PositionType::Absolute,
+                right: px(20),
+                bottom: px(20),
+                width: px(148),
+                height: px(148),
+                border: UiRect::all(px(1)),
+                border_radius: theme::radius(),
+                display: Display::None,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(theme::surface_raised()),
+            BorderColor::all(theme::border()),
+        ))
+        .with_children(|map| {
+            map.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(70),
+                    top: px(70),
+                    width: px(8),
+                    height: px(8),
+                    border_radius: BorderRadius::MAX,
+                    ..default()
+                },
+                BackgroundColor(theme::hp()),
+            ));
+            for _ in 0..16 {
+                map.spawn((
+                    HudPing(0),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(0),
+                        top: px(0),
+                        width: px(7),
+                        height: px(7),
+                        display: Display::None,
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(theme::warm()),
+                ));
+            }
+        });
 }
 
 fn spawn_metric<M: Component>(
@@ -341,7 +398,7 @@ fn update(
     director: Res<WaveDirector>,
     state: Res<State<GameState>>,
     settings: Res<super::settings::SettingsOpen>,
-    players: Query<&Health, With<Player>>,
+    players: Query<(&Health, Option<&UniqueState>), With<Player>>,
     mut texts: Query<(
         &mut Text,
         Option<&HudHealth>,
@@ -361,7 +418,9 @@ fn update(
     >,
     mut overlays: Query<&mut Node, (With<Overlay>, Without<HealthFill>, Without<ExperienceFill>)>,
 ) {
-    let health = players.single().ok();
+    let player = players.single().ok();
+    let health = player.map(|(health, _)| health);
+    let unique = player.and_then(|(_, unique)| unique);
     let health_ratio = health
         .map(|health| health.current / health.max)
         .unwrap_or(0.0)
@@ -379,7 +438,23 @@ fn update(
             let (current, max) = health
                 .map(|health| (health.current.ceil(), health.max.ceil()))
                 .unwrap_or((0.0, 0.0));
-            text.0 = format!("{} {current:.0} / {max:.0}", t(language, UiText::Health));
+            let dodge = unique.map_or(String::new(), |state| {
+                format!(
+                    "   {} {}/{}",
+                    t(language, UiText::Dodge),
+                    state.dodge_charges,
+                    state.dodge_max.max(1)
+                )
+            });
+            let reaction = if stats.last_reaction.is_empty() {
+                String::new()
+            } else {
+                format!("   {}", stats.last_reaction)
+            };
+            text.0 = format!(
+                "{} {current:.0} / {max:.0}{dodge}{reaction}",
+                t(language, UiText::Health)
+            );
         } else if xp.is_some() {
             text.0 = stats.progression.required().map_or_else(
                 || format!("{} MAX", t(language, UiText::Experience)),
@@ -434,11 +509,23 @@ fn update(
         } else if summary.is_some() {
             text.0 = match state.get() {
                 GameState::Paused | GameState::GameOver | GameState::Victory => format!(
-                    "{} {}   ·   {} {}   ·   {minutes:02}:{seconds:02}",
+                    "{} {}   ·   {} {}   ·   {minutes:02}:{seconds:02}\n{} {}  ·  {} {}\nweapon {:.0}  ·  skill {:.0}  ·  overdrive {:.0}  ·  unique {:.0}\nmelt {} shatter {} overload {}  ·  absorb {:.0}",
                     t(language, UiText::Level),
                     stats.progression.level(),
                     stats.kills,
                     t(language, UiText::Kills),
+                    t(language, UiText::Wave),
+                    stats.death_wave.max(wave_snapshot.wave),
+                    stats.death_source,
+                    stats.last_reaction,
+                    stats.weapon_damage,
+                    stats.skill_damage,
+                    stats.overdrive_damage,
+                    stats.unique_damage,
+                    stats.melt,
+                    stats.shatter,
+                    stats.overload,
+                    stats.absorbed,
                 ),
                 _ => String::new(),
             };
@@ -475,5 +562,57 @@ fn update(
         } else {
             Display::None
         };
+    }
+}
+
+fn update_minimap(
+    state: Res<State<GameState>>,
+    players: Query<&WorldPosition, With<Player>>,
+    chests: Query<&WorldPosition, With<WorldChest>>,
+    elites: Query<&WorldPosition, With<Elite>>,
+    bosses: Query<&WorldPosition, With<Boss>>,
+    altars: Query<&WorldPosition, With<WorldAltar>>,
+    mut maps: Query<&mut Node, With<HudMinimap>>,
+    mut pings: Query<(&mut HudPing, &mut Node, &mut BackgroundColor), Without<HudMinimap>>,
+) {
+    let playing = *state.get() == GameState::Playing;
+    for mut node in &mut maps {
+        node.display = if playing {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if !playing {
+        for (_, mut node, _) in &mut pings {
+            node.display = Display::None;
+        }
+        return;
+    }
+    let origin = players.single().ok().map_or(Vec2::ZERO, |p| p.0);
+    let mut marks = Vec::new();
+    marks.extend(chests.iter().map(|p| (p.0, 0_u8)));
+    marks.extend(elites.iter().map(|p| (p.0, 1)));
+    marks.extend(bosses.iter().map(|p| (p.0, 2)));
+    marks.extend(altars.iter().map(|p| (p.0, 3)));
+    let colors = [
+        Color::srgb(1.0, 0.82, 0.28),
+        Color::srgb(1.0, 0.46, 0.12),
+        Color::srgb(0.95, 0.18, 0.18),
+        Color::srgb(0.22, 0.92, 0.48),
+    ];
+    let scale = 148.0 / 900.0;
+    for (mut ping, mut node, mut color) in &mut pings {
+        if let Some((position, kind)) = marks.pop() {
+            ping.0 = kind;
+            let x = ((position.x - origin.x) * scale + 74.0).clamp(4.0, 137.0);
+            let y = ((origin.y - position.y) * scale + 74.0).clamp(4.0, 137.0);
+            node.display = Display::Flex;
+            node.left = px(x);
+            node.top = px(y);
+            *color = BackgroundColor(colors[kind as usize]);
+        } else {
+            node.display = Display::None;
+        }
     }
 }

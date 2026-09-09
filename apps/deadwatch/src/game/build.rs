@@ -74,6 +74,7 @@ mod tests {
             &framework,
             &RunKit::default(),
             &survivors_gameplay::builds::AugmentState::default(),
+            &[],
         );
         assert_eq!(choices.options().len(), 3);
         assert!(
@@ -105,6 +106,7 @@ mod tests {
                 &framework,
                 &kit,
                 &augments,
+                &[],
             );
             assert!(
                 matches!(&choices.options()[0], UpgradeKind::Passive(id) if ["lightning", "storm", "meteor"].contains(&id.as_str()))
@@ -117,5 +119,45 @@ mod tests {
             assert_eq!(build.rank(id), 5);
             assert!(!build.available(id));
         }
+    }
+
+    #[test]
+    fn reroll_avoids_the_previous_three_when_the_pool_is_large() {
+        let build = PlayerBuild::default();
+        let catalog = WeaponCatalog::default();
+        let arsenal = Arsenal::new(&catalog);
+        let framework = FrameworkConfig::default();
+        let kit = RunKit {
+            loadout: Some("survivor".parse().unwrap()),
+            mastery: 20,
+            ..Default::default()
+        };
+        let mut first = UpgradeChoices::default();
+        roll_choices(
+            &mut first,
+            &build,
+            &arsenal,
+            &catalog,
+            &mut RunRng::new(2),
+            &framework,
+            &kit,
+            &survivors_gameplay::builds::AugmentState::default(),
+            &[],
+        );
+        let previous = first.options().to_vec();
+        let mut second = UpgradeChoices::default();
+        roll_choices(
+            &mut second,
+            &build,
+            &arsenal,
+            &catalog,
+            &mut RunRng::new(3),
+            &framework,
+            &kit,
+            &survivors_gameplay::builds::AugmentState::default(),
+            &previous,
+        );
+        assert_eq!(second.options().len(), 3);
+        assert!(second.options().iter().all(|choice| !previous.contains(choice)));
     }
 }

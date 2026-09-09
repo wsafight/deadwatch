@@ -81,6 +81,11 @@ impl ModifierDefinition {
         }
         Ok(())
     }
+    pub fn is_effective(&self) -> bool {
+        self.flat.abs() > 0.0
+            || self.percent.abs() > 0.0
+            || (self.multiplier - 1.0).abs() > f32::EPSILON
+    }
     /// Flat/percentage effects stack additively; multipliers stack multiplicatively.
     pub fn at_rank(&self, rank: u32) -> Result<Self, String> {
         self.validate()?;

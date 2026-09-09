@@ -311,6 +311,10 @@ fn action_name(language: crate::game::profile::Language, action: Action) -> &'st
         (Language::Chinese, Action::Pause) => "暂停",
         (Language::English, Action::Restart) => "Restart",
         (Language::Chinese, Action::Restart) => "重新开始",
+        (Language::English, Action::Dodge) => "Dodge",
+        (Language::Chinese, Action::Dodge) => "闪避",
+        (Language::English, Action::Overdrive) => "Overdrive",
+        (Language::Chinese, Action::Overdrive) => "过载",
     }
 }
 

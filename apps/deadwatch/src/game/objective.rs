@@ -1,6 +1,6 @@
 use super::{
     Collider, Enemy, EnemyKind, Facing, GameplayConfig, Health, InactiveEnemy, OrbitalHitCooldown,
-    Player, RunEntity, Velocity, WaveDirector, WavePhase, WorldPosition,
+    Player, RunEntity, RunStats, Velocity, WaveDirector, WavePhase, WorldPosition,
 };
 use crate::app_state::GameState;
 use bevy::prelude::*;
@@ -17,6 +17,7 @@ pub struct RunObjective {
     pub won: bool,
     pub boss_defeated: bool,
     pub settled: bool,
+    pub altar_spawned: bool,
 }
 
 pub fn spawn_boss(
@@ -51,26 +52,51 @@ pub fn spawn_boss(
         (
             Boss::default(),
             Enemy {
-                speed: 60.0,
-                contact_damage: 25.0,
+                speed: config.boss.speed,
+                contact_damage: config.boss.contact_damage,
                 experience: 100,
                 kind: EnemyKind::Brute,
             },
-            Health::new(config.enemies.brute.health * 20.0),
+            Health::new(config.boss.health),
             Collider {
                 radius: config.enemies.base_radius * 3.0,
             },
             OrbitalHitCooldown::default(),
             Velocity::default(),
             Facing::default(),
+            super::EnemyAction::default(),
             RunEntity,
             WorldPosition(spawn),
         ),
     );
 }
 
+pub fn spawn_altars(
+    mut commands: Commands,
+    stats: Res<RunStats>,
+    mut objective: ResMut<RunObjective>,
+    players: Query<&WorldPosition, With<Player>>,
+    arena: Res<super::map::Arena>,
+) {
+    if objective.altar_spawned || stats.elapsed < 180.0 {
+        return;
+    }
+    let Ok(player) = players.single() else {
+        return;
+    };
+    objective.altar_spawned = true;
+    let position = arena.spawn_position(player.0 + Vec2::new(280.0, -220.0), 24.0);
+    commands.spawn((
+        super::WorldAltar { heal: 28.0 },
+        RunEntity,
+        Collider { radius: 22.0 },
+        WorldPosition(position),
+    ));
+}
+
 pub fn steer_boss(
     arena: Res<super::map::Arena>,
+    config: Res<GameplayConfig>,
     time: Res<Time<Fixed>>,
     players: Query<&WorldPosition, With<Player>>,
     mut bosses: Query<
@@ -88,20 +114,46 @@ pub fn steer_boss(
         return;
     };
     for (position, health, mut boss, mut velocity, mut facing) in &mut bosses {
+        let ratio = if health.max > 0.0 {
+            health.current / health.max
+        } else {
+            1.0
+        };
+        let phase = if ratio <= config.boss.phase3 {
+            3
+        } else if ratio <= config.boss.phase2 {
+            2
+        } else {
+            1
+        };
+        let cycle = match phase {
+            3 => 8.5,
+            2 => 7.5,
+            _ => 7.0,
+        };
+        let rate = match phase {
+            3 => 1.15,
+            2 => 1.2,
+            _ => 1.0,
+        };
         let before = boss.timer;
-        let enraged = health.current < health.max * 0.5;
-        boss.timer =
-            (boss.timer + time.delta_secs() * if enraged { 1.3 } else { 1.0 }).rem_euclid(7.0);
+        boss.timer = (boss.timer + time.delta_secs() * rate).rem_euclid(cycle);
         if before < 3.0 || boss.timer < 3.0 {
             boss.direction =
                 (arena.waypoint(position.0, player.0, 52.0) - position.0).normalize_or_zero();
+        } else if phase == 3 && before < 5.2 && boss.timer >= 5.2 {
+            boss.direction = Vec2::from_angle(boss.direction.to_angle() + 1.8);
         }
         let speed = if boss.timer < 3.0 {
-            55.0
+            config.boss.speed
         } else if boss.timer < 4.0 {
             0.0
         } else if boss.timer < 4.8 {
             460.0
+        } else if phase >= 2 && boss.timer < 5.2 {
+            40.0
+        } else if phase == 3 && boss.timer < 6.0 {
+            420.0
         } else {
             30.0
         };

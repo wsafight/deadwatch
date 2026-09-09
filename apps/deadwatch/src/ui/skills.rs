@@ -1,4 +1,5 @@
 use super::i18n::{UiText, t};
+use super::names;
 use super::theme;
 use crate::{
     app_state::GameState,
@@ -113,26 +114,36 @@ fn update(
     *elapsed = 0.0;
     let language = profile.data().language;
     let player = players.single().ok();
+    let slots = player.map(|(book, _)| book.slots()).unwrap_or(&[]);
     for (label, mut text, mut color) in &mut labels {
-        let Some(def) = build.skills.skills.get(label.0) else {
-            text.0.clear();
-            color.0 = theme::faint();
-            continue;
-        };
-        let slot = player.and_then(|(book, _)| book.slots().iter().find(|s| s.id == def.id));
+        let slot = slots.get(label.0);
         color.0 = if slot.is_some() {
             theme::xp()
         } else {
             theme::faint()
         };
         text.0 = slot.map_or_else(
-            || format!("{}\n{}", def.name, t(language, UiText::Locked)),
+            || t(language, UiText::Locked).into(),
             |s| {
+                let name_id = s
+                    .evolution
+                    .as_ref()
+                    .map(|id| id.as_str())
+                    .unwrap_or(s.id.as_str());
+                let mut name = names::item_name(language, name_id, &s.name);
+                if let Some(augment) = &s.augment {
+                    name.push_str(" · ");
+                    name.push_str(&names::item_name(
+                        language,
+                        augment.as_str(),
+                        augment.as_str(),
+                    ));
+                }
                 if !s.level.effect.is_offensive() {
                     let shield = player.map_or(0.0, |(_, b)| b.current());
                     format!(
                         "{} {} {}   {:.0} HP\n{} {:.1}s",
-                        s.name,
+                        name,
                         t(language, UiText::Level),
                         s.rank,
                         shield,
@@ -142,7 +153,7 @@ fn update(
                 } else {
                     format!(
                         "{} {} {}\n{:.1}s",
-                        s.name,
+                        name,
                         t(language, UiText::Level),
                         s.rank,
                         s.remaining()
@@ -152,10 +163,7 @@ fn update(
         );
     }
     for (fill, mut node) in &mut fills {
-        let slot =
-            build.skills.skills.get(fill.0).and_then(|def| {
-                player.and_then(|(b, _)| b.slots().iter().find(|s| s.id == def.id))
-            });
+        let slot = slots.get(fill.0);
         node.width = percent(slot.map_or(0.0, |s| {
             100.0 * (1.0 - s.remaining() / s.level.cooldown).clamp(0.0, 1.0)
         }));

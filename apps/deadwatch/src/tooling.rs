@@ -75,7 +75,7 @@ pub fn content_command(args: &[String]) -> Result<bool, String> {
     if args.first().is_none_or(|a| a != "content") {
         return Ok(false);
     }
-    let usage = "content validate|preview|export <config-dir> [new-output-dir]\ncontent set <config-dir> <JSON-pointer> <JSON-value> <new-output-dir>";
+    let usage = "content validate|preview|export|balance <config-dir> [output]\ncontent set <config-dir> <JSON-pointer> <JSON-value> <new-output-dir>";
     let Some(command) = args.get(1) else {
         return Err(usage.into());
     };
@@ -86,6 +86,20 @@ pub fn content_command(args: &[String]) -> Result<bool, String> {
         Content::load(Path::new(directory)).map_err(|e| format!("{directory}: {e}"))?;
     match command.as_str() {
         "validate" if args.len() == 3 => println!("Content valid: {directory}"),
+        "balance" if args.len() == 3 || args.len() == 4 => {
+            let report = crate::game::balance::report(
+                &content.gameplay,
+                &content.weapons,
+                &content.framework,
+            );
+            let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+            if let Some(out) = args.get(3) {
+                std::fs::write(out, &json).map_err(|e| format!("{out}: {e}"))?;
+                println!("Wrote {out}");
+            } else {
+                println!("{json}");
+            }
+        }
         "preview" if args.len() == 3 => println!(
             "{}",
             serde_json::to_string_pretty(&content.preview()).map_err(|e| e.to_string())?

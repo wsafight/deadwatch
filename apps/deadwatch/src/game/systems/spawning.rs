@@ -4,9 +4,9 @@ use bevy::prelude::*;
 use survivors_core::spawn_pooled;
 
 use super::super::{
-    Collider, Elite, Enemy, EnemyKind, Facing, GameplayConfig, Health, InactiveEnemy,
-    OrbitalHitCooldown, Player, RunEntity, RunRng, RunStats, SpawnDirector, Velocity, WaveDirector,
-    WorldPosition,
+    Collider, Elite, EliteAffix, Enemy, EnemyAction, EnemyKind, Facing, GameplayConfig, Health,
+    InactiveEnemy, OrbitalHitCooldown, Player, RunEntity, RunRng, RunStats, SpawnDirector,
+    Velocity, WaveDirector, WorldPosition,
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -93,6 +93,7 @@ pub fn spawn_enemies(
             OrbitalHitCooldown::default(),
             Velocity::default(),
             Facing::default(),
+            EnemyAction::default(),
             Collider {
                 radius: config.enemies.base_radius * archetype.scale * rank_scale,
             },
@@ -103,14 +104,22 @@ pub fn spawn_enemies(
             spawn_pooled::<InactiveEnemy, _>(&mut commands, &mut pooled_enemies, enemy_bundle);
         if elite {
             commands.entity(entity).insert(Elite);
+            commands.entity(entity).insert(match run_rng.index(4) {
+                0 => EliteAffix::Armored,
+                1 => EliteAffix::Swift,
+                2 => EliteAffix::Volatile,
+                _ => EliteAffix::Commander,
+            });
         }
     }
 }
 
 #[allow(clippy::type_complexity)]
 pub fn steer_enemies(
+    mut commands: Commands,
     arena: Res<super::super::map::Arena>,
     players: Query<&WorldPosition, (With<Player>, Without<Enemy>)>,
+    time: Res<Time<Fixed>>,
     mut enemies: Query<
         (
             &WorldPosition,
@@ -118,6 +127,8 @@ pub fn steer_enemies(
             &Collider,
             &mut Velocity,
             &mut Facing,
+            &mut EnemyAction,
+            Option<&EliteAffix>,
         ),
         (Without<Player>, Without<super::super::Boss>),
     >,
@@ -126,19 +137,108 @@ pub fn steer_enemies(
         return;
     };
     let target = player_position.0;
+    let dt = time.delta_secs();
+    let commanders: Vec<Vec2> = enemies
+        .iter()
+        .filter_map(|(position, _, _, _, _, _, affix)| {
+            matches!(affix, Some(EliteAffix::Commander)).then_some(position.0)
+        })
+        .collect();
 
-    for (position, enemy, collider, mut velocity, mut facing) in &mut enemies {
+    for (position, enemy, collider, mut velocity, mut facing, mut action, affix) in &mut enemies {
         let direction =
             (arena.waypoint(position.0, target, collider.radius) - position.0).normalize_or_zero();
-        velocity.0 = direction * enemy.speed;
-        if direction != Vec2::ZERO {
-            facing.0 = direction;
+        action.timer += dt;
+        let (cycle, windup, act, recover) = match enemy.kind {
+            EnemyKind::Hunter => (2.5, 0.7, 0.45, 0.8),
+            EnemyKind::Brute => (3.2, 0.8, 0.4, 1.0),
+            EnemyKind::Ranged => (2.2, 0.7, 0.2, 0.9),
+            EnemyKind::Exploder => (999.0, 0.8, 0.1, 0.0),
+            EnemyKind::Walker => (999.0, 0.0, 0.0, 0.0),
+        };
+        if action.timer >= cycle {
+            action.timer = 0.0;
+            action.phase = 1;
         }
+        let swift = matches!(affix, Some(EliteAffix::Swift));
+        let commanded = commanders
+            .iter()
+            .any(|origin| origin.distance_squared(position.0) < 140.0 * 140.0);
+        let speed = enemy.speed
+            * if swift { 1.25 } else { 1.0 }
+            * if commanded && matches!(enemy.kind, EnemyKind::Walker) {
+                1.18
+            } else {
+                1.0
+            };
+        let (move_speed, face) = match enemy.kind {
+            EnemyKind::Walker => (speed, direction),
+            EnemyKind::Ranged if position.0.distance(target) < 280.0 => {
+                if action.phase == 1 && action.timer < windup {
+                    (0.0, direction)
+                } else {
+                    (speed * 0.35, direction)
+                }
+            }
+            EnemyKind::Exploder if position.0.distance(target) < 70.0 => {
+                if action.phase != 1 {
+                    action.phase = 1;
+                    action.timer = 0.0;
+                }
+                (0.0, direction)
+            }
+            _ if action.phase == 1 && action.timer < windup => (speed * 0.15, direction),
+            _ if action.phase == 1 && action.timer < windup + act => (
+                speed
+                    * if matches!(enemy.kind, EnemyKind::Hunter) {
+                        2.4
+                    } else {
+                        1.8
+                    },
+                direction,
+            ),
+            _ if action.phase == 1 && action.timer < windup + act + recover => {
+                (speed * 0.35, direction)
+            }
+            _ => {
+                action.phase = 0;
+                (speed, direction)
+            }
+        };
+        velocity.0 = face * move_speed;
+        if face != Vec2::ZERO {
+            facing.0 = face;
+        }
+        if matches!(enemy.kind, EnemyKind::Ranged)
+            && action.phase == 1
+            && action.timer - dt < windup
+            && action.timer >= windup
+        {
+            commands.spawn((
+                super::super::EnemyBolt {
+                    damage: enemy.contact_damage * 1.35,
+                },
+                super::super::RunEntity,
+                WorldPosition(position.0),
+                Velocity(direction * 240.0),
+                super::super::Lifetime { remaining: 1.6 },
+                Collider { radius: 7.0 },
+            ));
+        }
+        let _ = cycle;
     }
 }
 
 fn enemy_kind(config: &GameplayConfig, elapsed: f32, rng: &mut RunRng) -> EnemyKind {
-    if elapsed > config.spawning.hunter_start_seconds
+    if elapsed > config.spawning.exploder_start_seconds
+        && rng.one_in(config.spawning.exploder_frequency)
+    {
+        EnemyKind::Exploder
+    } else if elapsed > config.spawning.ranged_start_seconds
+        && rng.one_in(config.spawning.ranged_frequency)
+    {
+        EnemyKind::Ranged
+    } else if elapsed > config.spawning.hunter_start_seconds
         && rng.one_in(config.spawning.hunter_frequency)
     {
         EnemyKind::Hunter

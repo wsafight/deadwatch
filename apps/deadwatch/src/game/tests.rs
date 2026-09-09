@@ -218,7 +218,9 @@ fn defeated_feedback_survives_pool_release_and_is_emitted_once() {
         .init_resource::<OverflowExperience>()
         .init_resource::<OverflowGold>()
         .init_resource::<PlayerBuild>()
+        .init_resource::<framework::FrameworkConfig>()
         .add_message::<ActorDefeated>()
+        .add_message::<DamageMessage>()
         .add_systems(Update, resolve_enemy_deaths);
     let position = Vec2::new(60.0, 90.0);
     let enemy = app
@@ -263,6 +265,7 @@ fn muzzle_feedback_requires_a_target_and_an_accepted_volley() {
         .init_resource::<EnemySpatialIndex>()
         .init_resource::<Arsenal>()
         .init_resource::<ProjectilePoolStats>()
+        .init_resource::<RunStats>()
         .add_message::<WeaponFired>()
         .add_systems(Update, automatic_fire);
     app.world_mut().spawn((Player, WorldPosition::default()));

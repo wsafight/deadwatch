@@ -9,6 +9,9 @@ pub struct Overdrive {
     pub energy: f32,
     pub stored: u32,
     pub busy: f32,
+    pub whiteout: f32,
+    pub bulwark: f32,
+    pub pending_heal: f32,
 }
 
 impl Overdrive {
@@ -30,6 +33,9 @@ impl Overdrive {
             energy: 0.0,
             stored: 0,
             busy: 0.0,
+            whiteout: 0.0,
+            bulwark: 0.0,
+            pending_heal: 0.0,
         }
     }
     pub fn capacity(cascade: u32) -> u32 {
@@ -42,6 +48,8 @@ impl Overdrive {
     pub fn tick(&mut self, delta: f32) {
         if delta.is_finite() && delta > 0.0 {
             self.busy = (self.busy - delta).max(0.0);
+            self.whiteout = (self.whiteout - delta).max(0.0);
+            self.bulwark = (self.bulwark - delta).max(0.0);
         }
     }
     pub fn charge(&mut self, amount: f32, cascade: u32, firing: bool) {

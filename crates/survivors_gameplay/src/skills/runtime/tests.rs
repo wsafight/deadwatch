@@ -76,6 +76,68 @@ fn step(app: &mut App, delta: f32) -> Vec<SkillCastHit> {
         .collect()
 }
 #[test]
+fn on_hit_skills_fire_once_when_pending() {
+    let mut catalog = SkillCatalog {
+        skills: vec![SkillDefinition {
+            id: "thorns".parse().unwrap(),
+            name: "Thorns".into(),
+            levels: vec![SkillLevel {
+                cooldown: 2.0,
+                effect: SkillEffect::Frost {
+                    damage: 5.0,
+                    radius: 100.0,
+                    duration: 1.0,
+                },
+            }],
+            role: Default::default(),
+            trigger: SkillTrigger::OnHit,
+        }],
+    };
+    let _ = catalog.validate();
+    let mut app = App::new();
+    app.init_resource::<Time<Fixed>>()
+        .init_resource::<Index>()
+        .insert_resource(Running(true))
+        .add_plugins(SkillPlugin::<Index>::default())
+        .configure_sets(FixedUpdate, SkillSet::Cast.run_if(|r: Res<Running>| r.0));
+    let mut book = SkillBook::default();
+    book.synchronize(&catalog, |_| 1, 1.0, 1.0).unwrap();
+    let caster = app
+        .world_mut()
+        .spawn((
+            book,
+            WorldPosition::default(),
+            Health::new(100.0),
+            SimId(1),
+            Allegiance {
+                team: 1,
+                hostile_to: 2,
+            },
+        ))
+        .id();
+    let target = app
+        .world_mut()
+        .spawn((
+            WorldPosition(Vec2::X),
+            Health::new(100.0),
+            SimId(2),
+            Allegiance {
+                team: 2,
+                hostile_to: 1,
+            },
+        ))
+        .id();
+    app.world_mut().resource_mut::<Index>().0.push(target);
+    assert!(step(&mut app, 0.1).is_empty());
+    app.world_mut()
+        .resource_mut::<OnHitPending>()
+        .notify(caster);
+    let hits = step(&mut app, 0.1);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].actor, caster);
+}
+
+#[test]
 fn plugin_casts_without_host_damage_logic_and_skips_queries_during_cooldown() {
     let (mut app, caster, target) = fixture();
     let hits = step(&mut app, 0.1);

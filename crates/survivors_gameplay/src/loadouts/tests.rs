@@ -25,6 +25,12 @@ fn catalog() -> WeaponCatalog {
                 damage_multiplier: 2.0,
                 cooldown_multiplier: 0.5,
                 extra_count: 1,
+                pierce: 0,
+                orbit_radius_bonus: 0.0,
+                chill_bonus: 0.0,
+                burn_zone: false,
+                qi_every: 0,
+                cleave: false,
             }),
         }],
     }

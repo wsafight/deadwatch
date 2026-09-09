@@ -1,6 +1,6 @@
 use super::{
-    DamageApplied, DamageSource, EnemySpatialIndex, Health, Player, PlayerBuild, RunKit,
-    WorldPosition, identity,
+    DamageApplied, DamageSource, EnemySpatialIndex, Health, Player, PlayerBuild, RunKit, RunStats,
+    WorldPosition, identity, input::InputFrame, profile::Profile,
 };
 use bevy::prelude::*;
 use survivors_gameplay::skills::{
@@ -41,7 +41,10 @@ pub fn charge_overdrive(
 pub fn tick_overdrive(
     time: Res<Time<Fixed>>,
     index: Res<EnemySpatialIndex>,
+    profile: Res<Profile>,
+    input: Res<InputFrame>,
     mut overdrive: ResMut<Overdrive>,
+    mut stats: ResMut<RunStats>,
     mut actors: Query<
         (
             Entity,
@@ -65,6 +68,10 @@ pub fn tick_overdrive(
     if !overdrive.ready() {
         return;
     }
+    let auto = profile.data().overdrive_auto;
+    if !auto && !input.overdrive {
+        return;
+    }
     let Ok((actor, position, health, allegiance, mut barrier)) = actors.single_mut() else {
         return;
     };
@@ -74,13 +81,26 @@ pub fn tick_overdrive(
     let Some(level) = overdrive.fire() else {
         return;
     };
+    match overdrive.id.as_ref().map(|id| id.as_str()) {
+        Some("whiteout") => overdrive.whiteout = 3.0,
+        Some("bulwark") => overdrive.bulwark = 3.0,
+        _ => {}
+    }
     if let survivors_gameplay::skills::SkillEffect::Barrier { capacity } = level.effect {
         let current = barrier.capacity();
         barrier.configure(capacity.max(current));
         barrier.refill();
+        if overdrive
+            .id
+            .as_ref()
+            .is_some_and(|id| id.as_str() == "bastion")
+        {
+            overdrive.pending_heal += 24.0;
+            stats.unique_healing += 24.0;
+        }
         return;
     }
-    let candidates: Vec<_> = index
+    let mut candidates: Vec<_> = index
         .nearby(position.0, level.effect.reach())
         .filter_map(|entity| {
             let (pos, hp, all, id) = targets.get(entity).ok()?;
@@ -88,11 +108,38 @@ pub fn tick_overdrive(
                 id: entity,
                 stable_id: id.0,
                 position: pos.0,
-                health: hp.current,
+                health: if overdrive
+                    .id
+                    .as_ref()
+                    .is_some_and(|id| id.as_str() == "execute")
+                {
+                    if hp.max > 0.0 {
+                        hp.current / hp.max
+                    } else {
+                        1.0
+                    }
+                } else {
+                    hp.current
+                },
                 allegiance: Some(*all),
             })
         })
         .collect();
+    if overdrive
+        .id
+        .as_ref()
+        .is_some_and(|id| id.as_str() == "execute")
+        && let Some(weakest) = candidates
+            .iter()
+            .min_by(|a, b| {
+                a.health
+                    .total_cmp(&b.health)
+                    .then(a.stable_id.cmp(&b.stable_id))
+            })
+            .cloned()
+    {
+        candidates.retain(|c| c.id == weakest.id);
+    }
     let origin = CastOrigin {
         actor,
         position: position.0,
@@ -109,6 +156,7 @@ pub fn tick_overdrive(
         &mut hits,
         &mut visuals,
     );
+    stats.overdrive_damage += hits.iter().map(|hit| hit.damage).sum::<f32>();
     damage.write_batch(hits.iter().map(|hit| SkillCastHit {
         actor,
         skill: 0,

@@ -18,6 +18,7 @@ fn volley(definition: &ProjectileDefinition, count: u32) -> ProjectileVolley<'_>
         weapon: 0,
         count,
         damage: 10.0,
+        pierce: 0,
     }
 }
 

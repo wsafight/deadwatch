@@ -105,6 +105,20 @@ impl BuildState {
             healing: definition.healing,
         })
     }
+    pub fn apply_item_modifiers(&mut self, effects: &[ModifierDefinition]) -> Result<(), String> {
+        const ITEM_SOURCE: u64 = 1_000_000;
+        if effects.len() > 256 {
+            return Err("too many item modifiers".into());
+        }
+        self.catalog.validate_effects(effects)?;
+        for attribute in self.attributes.values_mut() {
+            attribute.remove_from(ITEM_SOURCE);
+        }
+        for (index, effect) in effects.iter().enumerate() {
+            self.set(ITEM_SOURCE + index as u64, effect)?;
+        }
+        Ok(())
+    }
     fn set(&mut self, source: u64, effect: &ModifierDefinition) -> Result<(), String> {
         self.attributes
             .get_mut(effect.attribute.as_str())

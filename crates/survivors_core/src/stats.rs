@@ -70,6 +70,13 @@ impl Attribute {
         self.modifiers.remove(&source);
         self.recalculate();
     }
+    pub fn remove_from(&mut self, min_source: u64) {
+        let count = self.modifiers.len();
+        self.modifiers.retain(|source, _| *source < min_source);
+        if self.modifiers.len() != count {
+            self.recalculate();
+        }
+    }
     fn recalculate(&mut self) {
         let (mut flat, mut percent, mut multiplier) = (0.0_f64, 0.0_f64, 1.0_f64);
         for modifier in self.modifiers.values() {

@@ -47,6 +47,19 @@ impl Content {
                 ));
             }
         }
+        for evolution in &self.framework.evolutions.evolutions {
+            if self
+                .framework
+                .builds
+                .upgrade(evolution.passive.as_str())
+                .is_none_or(|u| evolution.rank > u.max_rank)
+            {
+                return Err(format!(
+                    "unknown or unreachable skill evolution passive: {}",
+                    evolution.id
+                ));
+            }
+        }
         for loadout in &self.framework.metagame.loadouts {
             for id in &loadout.starting_weapons {
                 if self.weapons.find(id).is_none() {

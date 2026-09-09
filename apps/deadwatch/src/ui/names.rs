@@ -15,6 +15,11 @@ pub(super) fn item_description(language: Language, id: &str, fallback: &str) -> 
     }
     match id {
         "power" => "武器伤害 +6".into(),
+        "blink" => "闪避次数 +1".into(),
+        "dodge_charges" => "闪避次数".into(),
+        "skill_damage" => "技能伤害".into(),
+        "global_damage" => "全局伤害".into(),
+        "critical_chance" => "暴击率".into(),
         "haste" => "攻击速度加快 12%".into(),
         "multishot" => "每轮弹数 +1".into(),
         "agility" => "移动速度 +12%".into(),
@@ -104,6 +109,17 @@ fn chinese_name(id: &str) -> Option<&'static str> {
         "haven" => "庇护",
         "needle_storm" => "针雨",
         "death_mark" => "死印",
+        "wide" => "扩散",
+        "sharp" => "锋锐",
+        "quick" => "迅捷",
+        "greedy" => "贪多",
+        "hot" => "炽热",
+        "cold" => "寒冷",
+        "pure" => "纯净",
+        "vampiric" => "汲血",
+        "heavy" => "沉重",
+        "blink" => "闪避次数",
+        "dodge_charges" => "闪避次数",
         _ => return None,
     })
 }

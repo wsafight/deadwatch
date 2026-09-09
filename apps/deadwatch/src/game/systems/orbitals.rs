@@ -58,7 +58,9 @@ pub fn sync_orbiting_weapons(
                 count: level.count,
                 angle: 0.0,
                 angular_speed: orbital.angular_speed,
-                orbit_radius: orbital.orbit_radius,
+                orbit_radius: orbital.orbit_radius
+                    + crate::game::evolution::evolved(definition, slot.level(), &build)
+                        .map_or(0.0, |e| e.orbit_radius_bonus),
                 damage: level.damage,
                 hit_cooldown: level.cooldown,
             };

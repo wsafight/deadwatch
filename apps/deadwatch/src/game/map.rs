@@ -1,4 +1,4 @@
-use super::{Collider, Enemy, Player, WorldPosition};
+use super::{Collider, CorpseBlock, Enemy, Player, WorldAltar, WorldPosition};
 use bevy::prelude::*;
 use survivors_core::{FlowNavigation2d, FlowNavigationSettings, Obstacle, PreviousPosition};
 
@@ -89,6 +89,55 @@ pub fn collide_actors(
         position.0 = arena
             .navigation
             .constrain_motion(previous.0, position.0, collider.radius);
+    }
+}
+
+pub fn tick_corpse_blocks(
+    mut commands: Commands,
+    time: Res<Time<Fixed>>,
+    mut blocks: Query<(Entity, &mut CorpseBlock)>,
+) {
+    let dt = time.delta_secs();
+    for (entity, mut block) in &mut blocks {
+        block.remaining -= dt;
+        if block.remaining <= 0.0 {
+            commands.entity(entity).try_despawn();
+        }
+    }
+}
+
+pub fn collide_corpse_blocks(
+    blocks: Query<(&WorldPosition, &Collider), With<CorpseBlock>>,
+    mut actors: Query<
+        (&mut WorldPosition, &Collider),
+        (Or<(With<Player>, With<Enemy>)>, Without<CorpseBlock>),
+    >,
+) {
+    for (block_pos, block) in &blocks {
+        for (mut position, collider) in &mut actors {
+            let min = block.radius + collider.radius;
+            let delta = position.0 - block_pos.0;
+            let distance = delta.length();
+            if distance < min && distance > 0.001 {
+                position.0 += delta.normalize() * (min - distance);
+            }
+        }
+    }
+}
+
+pub fn collect_altars(
+    mut commands: Commands,
+    mut players: Query<(&WorldPosition, &mut super::Health), (With<Player>, Without<WorldAltar>)>,
+    altars: Query<(Entity, &WorldPosition, &WorldAltar), Without<Player>>,
+) {
+    let Ok((player, mut health)) = players.single_mut() else {
+        return;
+    };
+    for (entity, position, altar) in &altars {
+        if player.0.distance_squared(position.0) <= 42.0 * 42.0 {
+            health.heal(altar.heal);
+            commands.entity(entity).try_despawn();
+        }
     }
 }
 

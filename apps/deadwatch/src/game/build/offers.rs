@@ -29,13 +29,18 @@ pub fn roll_choices(
     framework: &FrameworkConfig,
     kit: &RunKit,
     augments: &AugmentState,
+    avoid: &[UpgradeChoice],
 ) {
     let loadout = kit
         .loadout
         .as_ref()
         .and_then(|id| framework.metagame.loadout(id.as_str()));
-    let candidates = candidates(build, arsenal, catalog, loadout, kit.mastery, augments);
-    let guaranteed = guaranteed_offensive(build, loadout, rng);
+    let mut candidates = candidates(build, arsenal, catalog, loadout, kit.mastery, augments);
+    if !avoid.is_empty() && candidates.len() > avoid.len() + 2 {
+        candidates.retain(|choice| !avoid.contains(choice));
+    }
+    let guaranteed = guaranteed_offensive(build, loadout, rng)
+        .filter(|choice| candidates.iter().any(|candidate| candidate == choice));
     choices
         .roll_with_guaranteed(candidates, guaranteed, 3, rng)
         .expect("bounded game upgrade offer");

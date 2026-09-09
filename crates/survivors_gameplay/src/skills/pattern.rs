@@ -109,6 +109,74 @@ impl SkillTargeting {
             },
         }
     }
+    pub fn scale_width(self, multiplier: f32) -> Self {
+        if !multiplier.is_finite() || multiplier <= 0.0 {
+            return self;
+        }
+        match self {
+            Self::Single { range } => Self::Single {
+                range: range * multiplier,
+            },
+            Self::Area { radius, targets } => Self::Area {
+                radius: radius * multiplier,
+                targets,
+            },
+            Self::TargetArea {
+                range,
+                radius,
+                targets,
+            } => Self::TargetArea {
+                range,
+                radius: radius * multiplier,
+                targets,
+            },
+            Self::Chain {
+                range,
+                jump_range,
+                targets,
+                falloff,
+            } => Self::Chain {
+                range: range * multiplier,
+                jump_range,
+                targets,
+                falloff,
+            },
+        }
+    }
+    pub fn add_targets(self, extra: i32) -> Self {
+        let clamp = |targets: u8, max: usize| {
+            i32::from(targets)
+                .saturating_add(extra)
+                .clamp(1, max as i32) as u8
+        };
+        match self {
+            Self::Single { range } => Self::Single { range },
+            Self::Area { radius, targets } => Self::Area {
+                radius,
+                targets: clamp(targets, MAX_AREA_TARGETS),
+            },
+            Self::TargetArea {
+                range,
+                radius,
+                targets,
+            } => Self::TargetArea {
+                range,
+                radius,
+                targets: clamp(targets, MAX_AREA_TARGETS),
+            },
+            Self::Chain {
+                range,
+                jump_range,
+                targets,
+                falloff,
+            } => Self::Chain {
+                range,
+                jump_range,
+                targets: clamp(targets, MAX_CHAIN_TARGETS),
+                falloff,
+            },
+        }
+    }
     pub fn area_radius(self) -> Option<f32> {
         match self {
             Self::Area { radius, .. } | Self::TargetArea { radius, .. } => Some(radius),

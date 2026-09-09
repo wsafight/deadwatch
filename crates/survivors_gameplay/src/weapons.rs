@@ -53,6 +53,7 @@ pub struct ProjectileVolley<'a> {
     pub weapon: usize,
     pub count: u32,
     pub damage: f32,
+    pub pierce: u32,
 }
 #[derive(Resource, Default)]
 pub struct ProjectilePoolStats(pub PoolStats);
@@ -114,6 +115,7 @@ pub fn spawn_volley_budgeted(
                     Projectile {
                         damage: volley.damage,
                         weapon: volley.weapon,
+                        pierce: volley.pierce,
                     },
                     RunEntity,
                     Velocity(direction * p.speed),

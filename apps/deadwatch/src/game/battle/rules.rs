@@ -10,7 +10,7 @@ pub(super) fn impact(
     catalog: &WeaponCatalog,
     build: &PlayerBuild,
     arsenal: &Arsenal,
-) -> CombatImpact<Status> {
+) -> (CombatImpact<Status>, Option<&'static str>) {
     let player = hit.source == DamageSource::EnemyContact;
     let weapon = if let DamageSource::Weapon { index, .. } = hit.source {
         catalog.weapons.get(index)
@@ -48,22 +48,25 @@ pub(super) fn impact(
                 })
             });
     let rupture = matches!(hit.source, DamageSource::Skill { skill, .. } if build.skills.skills.get(skill).is_some_and(|s| s.id.as_str() == "rupture"));
-    if fire && shocked {
+    let reaction = primary_reaction(
+        fire,
+        damage_kind,
+        chilled,
+        shocked,
+        marked,
+        fragile,
+        rupture,
+    );
+    if reaction.is_some_and(|r| r.convert_pure) {
         damage_kind = DamageKind::Pure;
     }
-    let mut amount = hit.amount;
-    if fire && chilled {
-        amount *= 1.40;
+    let global = build.value("global_damage").unwrap_or(1.0);
+    let mut amount = hit.amount * global;
+    if matches!(hit.source, DamageSource::Skill { .. }) {
+        amount *= build.value("skill_damage").unwrap_or(1.0);
     }
-    if damage_kind == DamageKind::Pure && chilled {
-        amount *= 1.30;
-    }
-    if fragile {
-        amount *= 1.15;
-    }
-    let _ = crate::game::unique::weakness_multiplier(build, 1.0);
-    if marked && rupture {
-        amount *= 1.35;
+    if let Some(reaction) = reaction {
+        amount *= reaction.multiplier;
     }
     let mut status = match hit.source {
         DamageSource::Skill {
@@ -83,8 +86,16 @@ pub(super) fn impact(
             )
         }),
         _ => weapon.and_then(|w| match w.id.as_str() {
-            "nova" => Some((Status::Burning, 2.0)),
-            "blades" | "sword" => Some((Status::Chilled, 2.0)),
+            "nova" => {
+                let extra = crate::game::evolution::evolved(w, arsenal.level(w), build)
+                    .is_some_and(|e| e.burn_zone);
+                Some((Status::Burning, if extra { 3.5 } else { 2.0 }))
+            }
+            "blades" | "sword" => {
+                let extra = crate::game::evolution::evolved(w, arsenal.level(w), build)
+                    .map_or(0.0, |e| e.chill_bonus);
+                Some((Status::Chilled, 2.0 + extra))
+            }
             _ => None,
         }),
     };
@@ -92,33 +103,116 @@ pub(super) fn impact(
         status = Some((Status::Shocked, 1.5));
     }
     let _ = (catalog, arsenal, burning);
-    CombatImpact {
-        damage: DamagePacket {
-            amount,
-            kind: damage_kind,
-            critical_chance: if player || hit.source == DamageSource::Burning {
-                0.0
-            } else {
-                0.1 + (build.rank("power") as f32 * 0.01).min(0.3)
+    let reaction_id = reaction.map(|r| r.id);
+    (
+        CombatImpact {
+            damage: DamagePacket {
+                amount,
+                kind: damage_kind,
+                critical_chance: if player || hit.source == DamageSource::Burning {
+                    0.0
+                } else {
+                    build
+                        .value("critical_chance")
+                        .unwrap_or(0.10)
+                        .clamp(0.0, 0.6)
+                },
+                critical_multiplier: 1.75,
             },
-            critical_multiplier: 1.75,
+            effect: status.map(|(kind, duration)| EffectSpec {
+                kind,
+                duration,
+                period: (kind == Status::Burning).then_some(0.5),
+                maximum_stacks: 3,
+                policy: if kind == Status::Burning {
+                    StackPolicy::Stack
+                } else {
+                    StackPolicy::Refresh
+                },
+            }),
+            impulse: if !player && hit.source != DamageSource::Burning {
+                direction.normalize_or_zero() * 110.0
+            } else {
+                Vec2::ZERO
+            },
+            maximum_impulse: 220.0,
         },
-        effect: status.map(|(kind, duration)| EffectSpec {
-            kind,
-            duration,
-            period: (kind == Status::Burning).then_some(0.5),
-            maximum_stacks: 3,
-            policy: if kind == Status::Burning {
-                StackPolicy::Stack
-            } else {
-                StackPolicy::Refresh
-            },
+        reaction_id,
+    )
+}
+
+#[derive(Clone, Copy)]
+pub struct Reaction {
+    pub id: &'static str,
+    pub multiplier: f32,
+    pub convert_pure: bool,
+}
+
+pub fn primary_reaction(
+    fire: bool,
+    kind: DamageKind,
+    chilled: bool,
+    shocked: bool,
+    marked: bool,
+    fragile: bool,
+    rupture: bool,
+) -> Option<Reaction> {
+    if fire && chilled {
+        Some(Reaction {
+            id: "MELT",
+            multiplier: 1.40,
+            convert_pure: false,
+        })
+    } else if kind == DamageKind::Pure && chilled {
+        Some(Reaction {
+            id: "SHATTER",
+            multiplier: 1.30,
+            convert_pure: false,
+        })
+    } else if fire && shocked {
+        Some(Reaction {
+            id: "OVERLOAD",
+            multiplier: 1.0,
+            convert_pure: true,
+        })
+    } else if marked && rupture {
+        Some(Reaction {
+            id: "RUPTURE",
+            multiplier: 1.35,
+            convert_pure: false,
+        })
+    } else if fragile {
+        Some(Reaction {
+            id: "FRAGILE",
+            multiplier: 1.15,
+            convert_pure: false,
+        })
+    } else {
+        None
+    }
+}
+
+pub(super) fn is_area(hit: &DamageMessage, build: &PlayerBuild, catalog: &WeaponCatalog) -> bool {
+    match hit.source {
+        DamageSource::Skill { skill, .. } => build.skills.skills.get(skill).is_some_and(|s| {
+            s.levels.first().is_some_and(|level| {
+                matches!(
+                    level.effect.targeting(),
+                    Some(
+                        survivors_gameplay::skills::SkillTargeting::Area { .. }
+                            | survivors_gameplay::skills::SkillTargeting::TargetArea { .. }
+                    )
+                ) || matches!(
+                    level.effect,
+                    survivors_gameplay::skills::SkillEffect::Frost { .. }
+                        | survivors_gameplay::skills::SkillEffect::Meteor { .. }
+                )
+            })
         }),
-        impulse: if !player && hit.source != DamageSource::Burning {
-            direction.normalize_or_zero() * 110.0
-        } else {
-            Vec2::ZERO
-        },
-        maximum_impulse: 220.0,
+        DamageSource::Weapon { index, .. } => catalog
+            .weapons
+            .get(index)
+            .is_some_and(|w| matches!(w.id.as_str(), "nova" | "blades" | "axe")),
+        _ => false,
     }
 }

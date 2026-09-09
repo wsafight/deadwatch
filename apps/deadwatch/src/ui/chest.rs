@@ -1,7 +1,12 @@
+use super::i18n::{UiText, t};
+use super::names::{item_description, item_name};
 use super::theme;
 use crate::app_state::GameState;
 use crate::game::chests::{ChestState, ChooseChest};
+use crate::game::framework::FrameworkConfig;
+use crate::game::profile::Profile;
 use bevy::prelude::*;
+use survivors_gameplay::metagame::ItemInventory;
 
 #[derive(Component)]
 pub(crate) struct ChestOverlay;
@@ -9,6 +14,14 @@ pub(crate) struct ChestOverlay;
 pub(crate) struct ChestCard(usize);
 #[derive(Component)]
 pub(crate) struct ChestTitle(usize);
+#[derive(Component)]
+pub(crate) struct ChestEffect(usize);
+#[derive(Component)]
+pub(crate) struct ChestSell(usize);
+#[derive(Component)]
+pub(crate) struct ChestReplaceHint;
+#[derive(Component)]
+pub(crate) struct ChestReplace(String);
 
 pub(super) fn setup(mut commands: Commands) {
     commands
@@ -20,6 +33,8 @@ pub(super) fn setup(mut commands: Commands) {
                 display: Display::None,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                flex_direction: FlexDirection::Column,
+                row_gap: px(16),
                 ..default()
             },
             BackgroundColor(theme::scrim(0.88)),
@@ -37,22 +52,94 @@ pub(super) fn setup(mut commands: Commands) {
                         Button,
                         ChestCard(index),
                         Node {
-                            width: px(200),
-                            height: px(140),
+                            width: px(220),
+                            height: px(210),
                             padding: UiRect::all(px(16)),
                             border: UiRect::all(px(1)),
                             border_radius: theme::radius_lg(),
                             display: Display::None,
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(8),
+                            ..default()
+                        },
+                        BackgroundColor(theme::surface_raised()),
+                        BorderColor::all(theme::border()),
+                    ))
+                    .with_children(|card| {
+                        card.spawn((
+                            ChestTitle(index),
+                            Text::new(""),
+                            TextFont {
+                                font_size: FontSize::Px(16.0),
+                                ..default()
+                            },
+                            TextColor(theme::ink()),
+                        ));
+                        card.spawn((
+                            ChestEffect(index),
+                            Text::new(""),
+                            TextFont {
+                                font_size: FontSize::Px(13.0),
+                                ..default()
+                            },
+                            TextColor(theme::muted()),
+                        ));
+                        card.spawn((
+                            Button,
+                            ChestSell(index),
+                            Node {
+                                padding: UiRect::axes(px(10), px(6)),
+                                border: UiRect::all(px(1)),
+                                border_radius: theme::radius(),
+                                ..default()
+                            },
+                            BackgroundColor(theme::surface()),
+                            BorderColor::all(theme::border()),
+                        ))
+                        .with_child((
+                            Text::new("SELL"),
+                            TextFont {
+                                font_size: FontSize::Px(12.0),
+                                ..default()
+                            },
+                            TextColor(theme::ink()),
+                        ));
+                    });
+                }
+            });
+            root.spawn((
+                ChestReplaceHint,
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(14.0),
+                    ..default()
+                },
+                TextColor(theme::warm()),
+            ));
+            root.spawn(Node {
+                column_gap: px(8),
+                flex_wrap: FlexWrap::Wrap,
+                ..default()
+            })
+            .with_children(|row| {
+                for _ in 0..12 {
+                    row.spawn((
+                        Button,
+                        ChestReplace(String::new()),
+                        Node {
+                            display: Display::None,
+                            padding: UiRect::axes(px(10), px(6)),
+                            border: UiRect::all(px(1)),
+                            border_radius: theme::radius(),
                             ..default()
                         },
                         BackgroundColor(theme::surface_raised()),
                         BorderColor::all(theme::border()),
                     ))
                     .with_child((
-                        ChestTitle(index),
                         Text::new(""),
                         TextFont {
-                            font_size: FontSize::Px(16.0),
+                            font_size: FontSize::Px(12.0),
                             ..default()
                         },
                         TextColor(theme::ink()),
@@ -62,14 +149,42 @@ pub(super) fn setup(mut commands: Commands) {
         });
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn update(
     state: Res<State<GameState>>,
     chests: Res<ChestState>,
+    inventory: Res<ItemInventory>,
+    framework: Res<FrameworkConfig>,
+    profile: Res<Profile>,
     mut overlays: Query<&mut Node, (With<ChestOverlay>, Without<ChestCard>)>,
     mut cards: Query<(&ChestCard, &mut Node), Without<ChestOverlay>>,
     mut titles: Query<(&ChestTitle, &mut Text)>,
+    mut effects: Query<(&ChestEffect, &mut Text), Without<ChestTitle>>,
+    mut hint: Query<
+        &mut Text,
+        (
+            With<ChestReplaceHint>,
+            Without<ChestTitle>,
+            Without<ChestEffect>,
+        ),
+    >,
+    mut replaces: Query<(
+        &mut ChestReplace,
+        &mut Node,
+        &mut BackgroundColor,
+        &Children,
+    )>,
+    mut labels: Query<
+        &mut Text,
+        (
+            Without<ChestTitle>,
+            Without<ChestEffect>,
+            Without<ChestReplaceHint>,
+        ),
+    >,
 ) {
     let open = *state.get() == GameState::ChestOpen;
+    let language = profile.data().language;
     for mut node in &mut overlays {
         node.display = if open { Display::Flex } else { Display::None };
     }
@@ -84,19 +199,88 @@ pub(super) fn update(
         text.0 = chests
             .offer
             .get(title.0)
-            .map(|id| id.as_str().replace('_', " ").to_ascii_uppercase())
+            .map(|id| {
+                item_name(
+                    language,
+                    id.as_str(),
+                    &id.as_str().replace('_', " ").to_ascii_uppercase(),
+                )
+            })
             .unwrap_or_default();
+    }
+    for (effect, mut text) in &mut effects {
+        text.0 = chests
+            .offer
+            .get(effect.0)
+            .map(|id| item_card_text(id.as_str(), &framework, &inventory, language))
+            .unwrap_or_default();
+    }
+    for mut text in &mut hint {
+        text.0 = if open && chests.replace_for.is_some() {
+            t(language, UiText::Locked).to_string() + " → replace"
+        } else {
+            String::new()
+        };
+    }
+    let stacks: Vec<_> = inventory
+        .stacks()
+        .iter()
+        .map(|(id, rank)| (id.clone(), *rank))
+        .collect();
+    for (index, (mut chip, mut node, mut color, children)) in replaces.iter_mut().enumerate() {
+        let show = open && chests.replace_for.is_some() && index < stacks.len();
+        node.display = if show { Display::Flex } else { Display::None };
+        if show {
+            let (id, rank) = &stacks[index];
+            chip.0 = id.as_str().to_string();
+            *color = BackgroundColor(theme::surface_raised());
+            if let Some(child) = children.first()
+                && let Ok(mut label) = labels.get_mut(*child)
+            {
+                label.0 = format!("{} x{rank}", item_name(language, id.as_str(), id.as_str()));
+            }
+        } else {
+            chip.0.clear();
+        }
     }
 }
 
 pub(super) fn handle(
     state: Res<State<GameState>>,
     chests: Res<ChestState>,
-    mut cards: Query<(Ref<Interaction>, &ChestCard)>,
+    mut cards: Query<(Ref<Interaction>, &ChestCard), Without<ChestSell>>,
+    mut sells: Query<(Ref<Interaction>, &ChestSell), Without<ChestCard>>,
+    mut replaces: Query<(Ref<Interaction>, &ChestReplace)>,
     mut requests: MessageWriter<ChooseChest>,
 ) {
     if *state.get() != GameState::ChestOpen {
         return;
+    }
+    for (interaction, sell) in &mut sells {
+        if interaction.is_changed() && *interaction == Interaction::Pressed {
+            requests.write(ChooseChest {
+                revision: chests.revision,
+                index: sell.0,
+                sell: true,
+                replace: None,
+            });
+            return;
+        }
+    }
+    for (interaction, chip) in &mut replaces {
+        if interaction.is_changed()
+            && *interaction == Interaction::Pressed
+            && !chip.0.is_empty()
+            && let Some(index) = chests.replace_for
+        {
+            requests.write(ChooseChest {
+                revision: chests.revision,
+                index,
+                sell: false,
+                replace: chip.0.parse().ok(),
+            });
+            return;
+        }
     }
     for (interaction, card) in &mut cards {
         if interaction.is_changed() && *interaction == Interaction::Pressed {
@@ -104,7 +288,50 @@ pub(super) fn handle(
                 revision: chests.revision,
                 index: card.0,
                 sell: false,
+                replace: None,
             });
         }
     }
+}
+
+fn item_card_text(
+    id: &str,
+    framework: &FrameworkConfig,
+    inventory: &ItemInventory,
+    language: crate::game::profile::Language,
+) -> String {
+    let Some(item) = framework.items.get(id) else {
+        return String::new();
+    };
+    let rank = inventory.rank(id);
+    let next = (rank + 1).min(3);
+    let mut lines = Vec::new();
+    let fallback = item
+        .effects
+        .iter()
+        .filter(|e| e.is_effective())
+        .map(|e| format!("{} {:+} / {:+}%", e.attribute, e.flat, e.percent * 100.0))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let desc = item_description(language, id, &fallback);
+    if !desc.is_empty() {
+        lines.push(desc);
+    } else if !fallback.is_empty() {
+        lines.push(fallback);
+    }
+    lines.push(format!("{rank} → {next}"));
+    if let Some(tag) = item.tags.first() {
+        let count = inventory
+            .stacks()
+            .iter()
+            .filter(|(owned, _)| {
+                framework
+                    .items
+                    .get(owned.as_str())
+                    .is_some_and(|i| i.tags.iter().any(|t| t == tag))
+            })
+            .count();
+        lines.push(format!("{} {count}/6", tag.as_str()));
+    }
+    lines.join("\n")
 }

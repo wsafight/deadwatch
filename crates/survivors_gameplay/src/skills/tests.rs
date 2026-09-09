@@ -192,6 +192,55 @@ fn upgrades_preserve_cooldown_and_invalid_sync_is_atomic() {
     assert!((range - 400.0).abs() < 0.001);
 }
 #[test]
+fn synchronize_replaces_max_rank_skills_with_ready_evolutions() {
+    let evolutions = SkillEvolutionCatalog {
+        evolutions: vec![SkillEvolution {
+            id: "thunderline".parse().unwrap(),
+            name: "THUNDERLINE".into(),
+            skill: "lightning".parse().unwrap(),
+            passive: "haste".parse().unwrap(),
+            rank: 2,
+            level: SkillLevel {
+                cooldown: 1.2,
+                effect: SkillEffect::Lightning {
+                    damage: 64.0,
+                    range: 280.0,
+                    jump_range: 30.0,
+                    targets: 5,
+                    falloff: 0.9,
+                },
+            },
+        }],
+    };
+    let mut book = SkillBook::default();
+    book.synchronize_with(
+        &catalog(),
+        |id| match id {
+            "lightning" => 2,
+            "haste" => 2,
+            _ => 0,
+        },
+        1.0,
+        1.0,
+        &evolutions,
+        |_| None,
+    )
+    .unwrap();
+    assert_eq!(book.slots()[0].name, "THUNDERLINE");
+    assert_eq!(
+        book.slots()[0].evolution.as_ref().map(|id| id.as_str()),
+        Some("thunderline")
+    );
+    let SkillEffect::Lightning {
+        damage, targets, ..
+    } = book.slots()[0].level.effect
+    else {
+        panic!("expected lightning");
+    };
+    assert_eq!(damage, 64.0);
+    assert_eq!(targets, 5);
+}
+#[test]
 fn barrier_is_bounded_absorbs_before_health_and_does_not_stack_refills() {
     let mut barrier = Barrier::default();
     barrier.configure(20.0);

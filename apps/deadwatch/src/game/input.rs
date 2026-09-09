@@ -11,6 +11,8 @@ pub enum Action {
     Right,
     Pause,
     Restart,
+    Dodge,
+    Overdrive,
 }
 pub fn default_bindings() -> ActionMap<Action> {
     ActionMap {
@@ -46,6 +48,16 @@ pub fn default_bindings() -> ActionMap<Action> {
                 keys: vec![KeyCode::KeyR],
                 buttons: vec![GamepadButton::South],
             },
+            ActionBinding {
+                action: Action::Dodge,
+                keys: vec![KeyCode::Space],
+                buttons: vec![GamepadButton::East],
+            },
+            ActionBinding {
+                action: Action::Overdrive,
+                keys: vec![KeyCode::KeyQ],
+                buttons: vec![GamepadButton::West],
+            },
         ],
     }
 }
@@ -55,6 +67,8 @@ pub struct InputFrame {
     pub movement: Vec2,
     pub pause: bool,
     pub restart: bool,
+    pub dodge: bool,
+    pub overdrive: bool,
 }
 #[derive(Resource, Default)]
 pub struct InputEditing(pub Option<Action>);
@@ -87,5 +101,7 @@ pub fn sample_input(
         movement: movement.clamp_length_max(1.0),
         pause: map.just_pressed(&Action::Pause, &keys, pad),
         restart: map.just_pressed(&Action::Restart, &keys, pad),
+        dodge: map.just_pressed(&Action::Dodge, &keys, pad),
+        overdrive: map.just_pressed(&Action::Overdrive, &keys, pad),
     };
 }

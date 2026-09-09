@@ -75,6 +75,8 @@ impl GameplayConfig {
         }
         for (name, value) in [
             ("player.contact_invulnerability", p.contact_invulnerability),
+            ("player.dodge_recharge", p.dodge_recharge),
+            ("player.dodge_distance", p.dodge_distance),
             ("waves.intermission_duration", w.intermission_duration),
             ("spawning.distance_wobble", s.distance_wobble),
             ("spawning.initial_delay", s.initial_delay),
@@ -104,7 +106,7 @@ impl GameplayConfig {
         )?;
         number("player.radius", p.radius, 1.0, 128.0)?;
         number("enemies.base_radius", e.base_radius, 1.0, 128.0)?;
-        for enemy in [&e.walker, &e.brute, &e.hunter] {
+        for enemy in [&e.walker, &e.brute, &e.hunter, &e.ranged, &e.exploder] {
             number("enemy.health", enemy.health, 1.0, 1_000_000.0)?;
             number("enemy.speed", enemy.speed, 0.0, 2000.0)?;
             number(
@@ -133,7 +135,11 @@ impl GameplayConfig {
             || w.elite_every_waves == 0
             || s.brute_frequency == 0
             || s.hunter_frequency == 0
+            || s.ranged_frequency == 0
+            || s.exploder_frequency == 0
             || drop.heal_drop_frequency == 0
+            || p.dodge_charges == 0
+            || p.dodge_charges > 8
         {
             return Err("invalid enemy budget, batch size or event frequency".into());
         }

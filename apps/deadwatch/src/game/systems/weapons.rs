@@ -28,6 +28,7 @@ pub fn automatic_fire(
     projectiles: Query<(), With<Projectile>>,
     inactive_projectiles: Query<Entity, With<InactiveProjectile>>,
     mut fired: MessageWriter<survivors_gameplay::WeaponFired>,
+    mut stats: ResMut<super::super::RunStats>,
 ) {
     let Ok(player_position) = players.single() else {
         return;
@@ -100,9 +101,12 @@ pub fn automatic_fire(
                 weapon,
                 count,
                 damage: level.damage,
+                pierce: crate::game::evolution::evolved(definition, slot.level(), &build)
+                    .map_or(0, |e| e.pierce),
             },
         ) {
             slot.trigger(level.cooldown);
+            stats.weapon_shots = stats.weapon_shots.saturating_add(count);
             fired.write(survivors_gameplay::WeaponFired {
                 position: origin,
                 direction: Vec2::from_angle(base_angle),

@@ -43,6 +43,18 @@ impl FrameworkConfig {
         self.items.validate()?;
         self.chests.validate()?;
         self.evolutions.validate(&self.skills)?;
+        for evolution in &self.evolutions.evolutions {
+            if self
+                .builds
+                .upgrade(evolution.passive.as_str())
+                .is_none_or(|u| evolution.rank > u.max_rank)
+            {
+                return Err(format!(
+                    "unknown or unreachable skill evolution passive: {}",
+                    evolution.id
+                ));
+            }
+        }
         self.augments.validate()?;
         validate_skills(self)?;
         validate_kits(self)?;
@@ -57,6 +69,9 @@ impl FrameworkConfig {
         }
         for (required, minimum, maximum) in [
             ("damage", 0.0, 1_000_000.0),
+            ("skill_damage", 0.1, 5.0),
+            ("global_damage", 0.1, 5.0),
+            ("critical_chance", 0.0, 0.6),
             ("cooldown", 0.001, 1000.0),
             ("projectiles", 0.0, 16.0),
             ("movement", 0.001, 1000.0),
@@ -84,6 +99,7 @@ impl FrameworkConfig {
             ("gold_find", 10.0),
             ("xp_find", 10.0),
             ("overdrive_charge", 10.0),
+            ("dodge_charges", 6.0),
         ] {
             if self
                 .builds

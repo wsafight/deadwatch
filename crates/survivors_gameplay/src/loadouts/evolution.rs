@@ -11,6 +11,18 @@ pub struct Evolution {
     pub damage_multiplier: f32,
     pub cooldown_multiplier: f32,
     pub extra_count: u32,
+    #[serde(default)]
+    pub pierce: u32,
+    #[serde(default)]
+    pub orbit_radius_bonus: f32,
+    #[serde(default)]
+    pub chill_bonus: f32,
+    #[serde(default)]
+    pub burn_zone: bool,
+    #[serde(default)]
+    pub qi_every: u32,
+    #[serde(default)]
+    pub cleave: bool,
 }
 impl Evolution {
     pub fn validate(&self) -> Result<(), String> {

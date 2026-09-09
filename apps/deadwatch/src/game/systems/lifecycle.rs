@@ -138,6 +138,7 @@ pub fn ensure_run_exists(
             .is_some_and(|item| item.unique);
         let _ = extras.inventory.add(id.clone(), unique);
     }
+    let _ = build.apply_item_modifiers(&extras.inventory.modifiers(&framework.items));
     *extras.augments = survivors_gameplay::builds::AugmentState::default();
     *extras.chests = super::super::chests::ChestState::new(&framework.chests);
     *extras.overdrive = survivors_gameplay::skills::Overdrive::from_catalog(
@@ -180,11 +181,16 @@ pub fn ensure_run_exists(
     *pending_level_ups = PendingLevelUps::default();
     upgrade_choices.clear().expect("upgrade revision available");
 
+    let dodge_max = super::super::unique::max_dodge_charges(&config, &build);
     commands.spawn((
         Player,
         RunEntity,
         Health::new(config.player.health + build.stat("health")),
-        super::super::unique::UniqueState::default(),
+        super::super::unique::UniqueState {
+            dodge_charges: dodge_max,
+            dodge_max,
+            ..Default::default()
+        },
         Invulnerability::default(),
         Velocity::default(),
         Facing::default(),
@@ -227,22 +233,47 @@ pub fn read_player_input(
     input: Res<super::super::input::InputFrame>,
     config: Res<GameplayConfig>,
     build: Res<PlayerBuild>,
+    arena: Res<super::super::map::Arena>,
+    overdrive: Res<survivors_gameplay::skills::Overdrive>,
     mut players: Query<
         (
             &mut Velocity,
             &mut Facing,
-            Option<&super::super::unique::UniqueState>,
+            &mut WorldPosition,
+            Option<&mut super::super::unique::UniqueState>,
+            Option<&mut Invulnerability>,
         ),
         With<Player>,
     >,
 ) {
     let direction = input.movement;
 
-    for (mut velocity, mut facing, unique) in &mut players {
-        let gale = unique.map_or(1.0, |state| {
-            super::super::unique::gale_speed(&build, state.moving)
-        });
-        velocity.0 = direction * config.player.speed * build.stat("movement") * gale;
+    for (mut velocity, mut facing, mut position, mut unique, mut invuln) in &mut players {
+        let gale = unique
+            .as_deref()
+            .map_or(1.0, |state| super::super::unique::gale_speed(&build, state));
+        let whiteout = if overdrive.whiteout > 0.0 { 1.18 } else { 1.0 };
+        velocity.0 = direction * config.player.speed * build.stat("movement") * gale * whiteout;
+        if input.dodge
+            && let Some(state) = unique.as_mut()
+            && state.dodge_charges > 0
+        {
+            state.dodge_charges -= 1;
+            let dash = if direction.length_squared() > 0.01 {
+                direction.normalize()
+            } else if facing.0.length_squared() > 0.01 {
+                facing.0.normalize()
+            } else {
+                Vec2::Y
+            };
+            position.0 = arena.spawn_position(
+                position.0 + dash * config.player.dodge_distance,
+                config.player.radius,
+            );
+            if let Some(invuln) = invuln.as_mut() {
+                invuln.remaining = invuln.remaining.max(0.18);
+            }
+        }
         if direction != Vec2::ZERO {
             facing.0 = direction.normalize();
         }

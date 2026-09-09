@@ -40,6 +40,7 @@ pub fn collect_experience(
             &framework,
             &kit,
             &augments,
+            &[],
         );
         if choices.options().is_empty() {
             pending.0 = 0;
@@ -113,6 +114,7 @@ pub fn apply_upgrade_selection(
                     &framework,
                     &kit,
                     &augments,
+                    &[],
                 );
             }
             if choices.options().is_empty() {
@@ -150,11 +152,9 @@ pub fn apply_skip(
         {
             continue;
         }
-        let greed = build.value("gold_find").unwrap_or(1.0).max(0.1);
-        let wisdom = build.value("xp_find").unwrap_or(1.0).max(0.1);
-        stats.gold = stats.gold.saturating_add((12.0 * greed).round() as u64);
-        if let Some(required) = stats.progression.required() {
-            let xp = ((required as f32) * 0.4 * wisdom).round() as u64;
+        let (gold, xp) = skip_rewards(&build, &stats);
+        stats.gold = stats.gold.saturating_add(gold);
+        if xp > 0 {
             pending.0 = pending.0.saturating_add(stats.gain_experience(xp));
         }
         pending.0 = pending.0.saturating_sub(1);
@@ -169,6 +169,7 @@ pub fn apply_skip(
                 &framework,
                 &kit,
                 &augments,
+                &[],
             );
         }
         if choices.options().is_empty() {
@@ -176,6 +177,17 @@ pub fn apply_skip(
             next.set(GameState::Playing);
         }
     }
+}
+
+pub fn skip_rewards(build: &PlayerBuild, stats: &RunStats) -> (u64, u64) {
+    let greed = build.value("gold_find").unwrap_or(1.0).max(0.1);
+    let wisdom = build.value("xp_find").unwrap_or(1.0).max(0.1);
+    let gold = (12.0 * greed).round() as u64;
+    let xp = stats
+        .progression
+        .required()
+        .map_or(0, |required| ((required as f32) * 0.4 * wisdom).round() as u64);
+    (gold, xp)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -199,6 +211,7 @@ pub fn apply_reroll(
             continue;
         }
         kit.remaining_rerolls -= 1;
+        let previous = choices.options().to_vec();
         roll_choices(
             &mut choices,
             &build,
@@ -208,6 +221,7 @@ pub fn apply_reroll(
             &framework,
             &kit,
             &augments,
+            &previous,
         );
     }
 }

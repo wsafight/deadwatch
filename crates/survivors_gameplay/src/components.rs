@@ -22,6 +22,7 @@ impl RunIds {
 pub struct Projectile {
     pub damage: f32,
     pub weapon: usize,
+    pub pierce: u32,
 }
 #[derive(Component)]
 pub struct OrbitingWeapon {

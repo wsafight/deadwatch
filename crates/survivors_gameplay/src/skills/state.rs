@@ -1,4 +1,7 @@
-use super::{SkillCatalog, SkillEffect, SkillLevel, SkillRole, SkillTrigger};
+use super::{
+    SkillAugment, SkillCatalog, SkillEffect, SkillEvolutionCatalog, SkillLevel, SkillRole,
+    SkillTrigger, resolve_skill_level,
+};
 use crate::content::ContentId;
 use bevy::prelude::*;
 
@@ -11,6 +14,8 @@ pub struct SkillSlot {
     pub rank: u32,
     pub level: SkillLevel,
     pub trigger: SkillTrigger,
+    pub evolution: Option<ContentId>,
+    pub augment: Option<ContentId>,
     remaining: f32,
 }
 impl SkillSlot {
@@ -49,37 +54,55 @@ impl SkillBook {
         haste: f32,
         range: f32,
     ) -> Result<(), String> {
+        self.synchronize_with(
+            catalog,
+            rank,
+            haste,
+            range,
+            &SkillEvolutionCatalog::default(),
+            |_| None,
+        )
+    }
+    pub fn synchronize_with(
+        &mut self,
+        catalog: &SkillCatalog,
+        rank: impl Fn(&str) -> u32,
+        haste: f32,
+        range: f32,
+        evolutions: &SkillEvolutionCatalog,
+        augment: impl Fn(&str) -> Option<SkillAugment>,
+    ) -> Result<(), String> {
         catalog.validate()?;
-        if !haste.is_finite() || !(0.001..=1000.0).contains(&haste) {
-            return Err("invalid skill haste".into());
-        }
-        if !range.is_finite() || !(0.1..=10.0).contains(&range) {
-            return Err("invalid skill range".into());
-        }
         let mut next = Vec::with_capacity(catalog.skills.len());
         for (catalog_index, definition) in catalog.skills.iter().enumerate() {
             if definition.role != SkillRole::Active {
                 continue;
             }
-            let rank = rank(definition.id.as_str()).min(definition.levels.len() as u32);
-            if rank == 0 {
+            let Some(resolved) = resolve_skill_level(
+                definition,
+                &rank,
+                evolutions,
+                augment(definition.id.as_str()).as_ref(),
+                haste,
+                range,
+            )?
+            else {
                 continue;
-            }
-            let mut level = definition.levels[rank as usize - 1];
-            level.cooldown = (level.cooldown * haste).clamp(0.25, 60.0);
-            level.effect = level.effect.scale_range(range);
+            };
             let remaining = self
                 .slots
                 .iter()
                 .find(|s| s.id == definition.id)
-                .map_or(0.0, |s| s.remaining.min(level.cooldown));
+                .map_or(0.0, |s| s.remaining.min(resolved.level.cooldown));
             next.push(SkillSlot {
                 catalog_index,
                 id: definition.id.clone(),
-                name: definition.name.clone(),
-                rank,
-                level,
+                name: resolved.name,
+                rank: resolved.rank,
+                level: resolved.level,
                 trigger: definition.trigger,
+                evolution: resolved.evolution,
+                augment: resolved.augment,
                 remaining,
             });
         }

@@ -37,13 +37,18 @@ pub fn attach_combatants(
             Option<&Enemy>,
             Option<&Elite>,
             Option<&Boss>,
+            Option<&super::EliteAffix>,
         ),
         Or<(Added<Player>, Added<Enemy>)>,
     >,
+    config: Res<GameplayConfig>,
 ) {
-    for (entity, player, enemy, elite, boss) in &actors {
+    for (entity, player, enemy, elite, boss, affix) in &actors {
+        let armored = matches!(affix, Some(super::EliteAffix::Armored));
         let armor = if boss.is_some() {
-            45.0
+            config.boss.armor
+        } else if armored {
+            40.0
         } else if elite.is_some() {
             25.0
         } else if enemy.is_some_and(|e| matches!(e.kind, EnemyKind::Brute)) {
@@ -56,7 +61,7 @@ pub fn attach_combatants(
             Combatant {
                 defense: Defense {
                     armor,
-                    fire_resistance: 0.0,
+                    fire_resistance: if armored { 0.0 } else { 0.0 },
                 },
                 ..default()
             },
@@ -121,6 +126,9 @@ pub fn resolve_damage(
     catalog: Res<WeaponCatalog>,
     build: Res<PlayerBuild>,
     arsenal: Res<Arsenal>,
+    mut pending: ResMut<survivors_gameplay::skills::OnHitPending>,
+    mut stats: ResMut<super::RunStats>,
+    overdrive: Res<survivors_gameplay::skills::Overdrive>,
     mut ordered: Local<Vec<(u64, DamageMessage)>>,
 ) {
     let origin = players.single().map_or(Vec2::ZERO, |p| p.0);
@@ -147,7 +155,7 @@ pub fn resolve_damage(
         {
             continue;
         }
-        let mut impact = rules::impact(
+        let (mut impact, reaction) = rules::impact(
             &hit,
             &actor,
             position.0 - origin,
@@ -155,13 +163,43 @@ pub fn resolve_damage(
             &build,
             &arsenal,
         );
+        if !player {
+            let ratio = if health.max > 0.0 {
+                health.current / health.max
+            } else {
+                1.0
+            };
+            impact.damage.amount *= super::unique::weakness_multiplier(&build, ratio);
+            if let Ok(mut unique) = uniques.single_mut() {
+                let area = matches!(
+                    hit.source,
+                    DamageSource::Skill { .. } | DamageSource::Weapon { .. }
+                ) && rules::is_area(&hit, &build, &catalog);
+                if area {
+                    let bonus = super::unique::gale_area_bonus(&build, &unique);
+                    impact.damage.amount *= bonus;
+                    if bonus > 1.0 {
+                        unique.gale_ready = false;
+                    }
+                }
+            }
+        }
         if player && let Ok(mut unique) = uniques.single_mut() {
             let rank = build.rank("iron_wall");
             if rank > 0 && unique.unhurt >= 3.0 {
+                let before = impact.damage.amount;
                 impact.damage.amount *= 1.0 - super::unique::iron_reduction(rank);
+                stats.unique_mitigated += (before - impact.damage.amount).max(0.0);
+                if rank >= 3 {
+                    unique.reflect = 1.2;
+                }
+            }
+            if overdrive.bulwark > 0.0 {
+                impact.damage.amount *= 0.7;
             }
             unique.unhurt = 0.0;
         }
+        let barrier_before = barrier.as_ref().map_or(0.0, |b| b.current());
         let mut barrier = barrier;
         let result = resolve_hit(
             HitTarget {
@@ -182,7 +220,35 @@ pub fn resolve_damage(
         let Ok(Some(outcome)) = result else {
             continue;
         };
+        if player {
+            pending.notify(entity);
+            if build.rank("first_aid") > 0
+                && let Ok(mut unique) = uniques.single_mut()
+                && unique.first_aid <= 0.0
+                && barrier_before > 0.0
+                && barrier.as_ref().is_none_or(|b| b.current() <= 0.0)
+            {
+                let (heal, cooldown) = super::unique::first_aid_heal(build.rank("first_aid"));
+                let healed = health.heal(heal);
+                unique.first_aid = cooldown;
+                stats.unique_healing += healed;
+                stats.healing_received += healed;
+            }
+        }
+        if let Some(id) = reaction {
+            stats.last_reaction = id;
+            stats.reaction_damage += outcome.amount * 0.2;
+            match id {
+                "MELT" => stats.melt += 1,
+                "SHATTER" => stats.shatter += 1,
+                "OVERLOAD" => stats.overload += 1,
+                "RUPTURE" => stats.rupture += 1,
+                "FRAGILE" => stats.fragile += 1,
+                _ => {}
+            }
+        }
         if outcome.absorbed > 0.0 {
+            stats.absorbed += outcome.absorbed;
             skill_feedback.write(SkillFeedback {
                 actor: entity,
                 kind: SkillKind::Barrier,

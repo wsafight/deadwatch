@@ -6,7 +6,7 @@
         (
             id: "pistol",
             name: "PISTOL",
-            evolution: Some((name: "REAPER", passive: "power", rank: 2, damage_multiplier: 1.6, cooldown_multiplier: 0.8, extra_count: 1)),
+            evolution: Some((name: "REAPER", passive: "power", rank: 2, damage_multiplier: 1.45, cooldown_multiplier: 0.88, extra_count: 0, pierce: 1)),
             behavior: Projectile((
                 pattern: Aimed,
                 radius: 5.0,
@@ -25,7 +25,7 @@
         (
             id: "blades",
             name: "BLADES",
-            evolution: Some((name: "FROST RING", passive: "magnet", rank: 2, damage_multiplier: 1.4, cooldown_multiplier: 0.75, extra_count: 2)),
+            evolution: Some((name: "FROST RING", passive: "magnet", rank: 2, damage_multiplier: 1.35, cooldown_multiplier: 0.85, extra_count: 0, orbit_radius_bonus: 28.0, chill_bonus: 0.6)),
             behavior: Orbital((radius: 9.0, orbit_radius: 92.0, angular_speed: 2.65)),
             levels: [
                 (damage: 11.0, cooldown: 0.28, count: 1),
@@ -37,26 +37,26 @@
         (
             id: "scattergun",
             name: "SCATTERGUN",
-            evolution: Some((name: "BREACHER", passive: "multishot", rank: 2, damage_multiplier: 1.5, cooldown_multiplier: 0.8, extra_count: 2)),
+            evolution: Some((name: "BREACHER", passive: "multishot", rank: 2, damage_multiplier: 1.4, cooldown_multiplier: 0.88, extra_count: 1, pierce: 1)),
             behavior: Projectile((
                 pattern: Aimed,
                 radius: 6.0,
                 speed: 520.0,
                 lifetime: 0.75,
                 range: 350.0,
-                spread: 0.18,
+                spread: 0.13,
             )),
             levels: [
-                (damage: 13.0, cooldown: 1.2, count: 5),
-                (damage: 17.0, cooldown: 1.1, count: 6),
-                (damage: 22.0, cooldown: 1.0, count: 7),
-                (damage: 28.0, cooldown: 0.9, count: 8),
+                (damage: 15.0, cooldown: 1.2, count: 5),
+                (damage: 20.0, cooldown: 1.1, count: 6),
+                (damage: 26.0, cooldown: 1.0, count: 7),
+                (damage: 33.0, cooldown: 0.9, count: 8),
             ],
         ),
         (
             id: "nova",
             name: "NOVA",
-            evolution: Some((name: "INFERNO", passive: "haste", rank: 2, damage_multiplier: 1.8, cooldown_multiplier: 0.7, extra_count: 0)),
+            evolution: Some((name: "INFERNO", passive: "haste", rank: 2, damage_multiplier: 1.45, cooldown_multiplier: 0.85, extra_count: 0, burn_zone: true)),
             behavior: Projectile((
                 pattern: Radial,
                 radius: 7.0,
@@ -66,16 +66,16 @@
                 spread: 0.0,
             )),
             levels: [
-                (damage: 14.0, cooldown: 2.4, count: 8),
-                (damage: 18.0, cooldown: 2.2, count: 10),
-                (damage: 23.0, cooldown: 2.0, count: 12),
-                (damage: 29.0, cooldown: 1.8, count: 16),
+                (damage: 16.0, cooldown: 2.4, count: 8),
+                (damage: 21.0, cooldown: 2.2, count: 10),
+                (damage: 26.0, cooldown: 2.0, count: 12),
+                (damage: 33.0, cooldown: 1.8, count: 12),
             ],
         ),
         (
             id: "sword",
             name: "SWORD",
-            evolution: Some((name: "QI WAVE", passive: "haste", rank: 2, damage_multiplier: 1.35, cooldown_multiplier: 0.85, extra_count: 1)),
+            evolution: Some((name: "QI WAVE", passive: "haste", rank: 2, damage_multiplier: 1.4, cooldown_multiplier: 0.88, extra_count: 0, qi_every: 4)),
             behavior: Projectile((
                 pattern: Aimed,
                 radius: 8.0,
@@ -94,7 +94,7 @@
         (
             id: "axe",
             name: "AXE",
-            evolution: Some((name: "CLEAVE", passive: "armor", rank: 2, damage_multiplier: 1.5, cooldown_multiplier: 0.85, extra_count: 1)),
+            evolution: Some((name: "CLEAVE", passive: "armor", rank: 2, damage_multiplier: 1.45, cooldown_multiplier: 0.88, extra_count: 0, cleave: true)),
             behavior: Orbital((radius: 16.0, orbit_radius: 64.0, angular_speed: 1.55)),
             levels: [
                 (damage: 22.0, cooldown: 0.40, count: 1),

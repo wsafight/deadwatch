@@ -15,6 +15,7 @@ pub struct ChestState {
     pub clock: ChestClock,
     pub offer: Vec<ContentId>,
     pub revision: u64,
+    pub replace_for: Option<usize>,
 }
 
 impl Default for ChestState {
@@ -29,6 +30,7 @@ impl ChestState {
             clock: ChestClock::new(catalog),
             offer: Vec::new(),
             revision: 0,
+            replace_for: None,
         }
     }
 }
@@ -92,6 +94,7 @@ pub fn open_chests(
         return;
     };
     chest_state.offer = roll_items(&framework.items, &inventory, chest.rarity, &mut rng);
+    chest_state.replace_for = None;
     chest_state.revision = chest_state.revision.saturating_add(1);
     commands.entity(entity).try_despawn();
     next.set(GameState::ChestOpen);
@@ -106,7 +109,7 @@ fn roll_items(
     let mut pool: Vec<_> = catalog
         .items
         .iter()
-        .filter(|item| inventory.rank(item.id.as_str()) < 3)
+        .filter(|item| item.is_effective() && inventory.rank(item.id.as_str()) < 3)
         .map(|item| item.id.clone())
         .collect();
     if pool.is_empty() {
@@ -130,6 +133,7 @@ pub struct ChooseChest {
     pub revision: u64,
     pub index: usize,
     pub sell: bool,
+    pub replace: Option<ContentId>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -138,6 +142,7 @@ pub fn apply_chest_choice(
     mut requests: MessageReader<ChooseChest>,
     mut chest_state: ResMut<ChestState>,
     mut inventory: ResMut<survivors_gameplay::metagame::ItemInventory>,
+    mut build: ResMut<PlayerBuild>,
     mut stats: ResMut<RunStats>,
     framework: Res<framework::FrameworkConfig>,
     mut profile: ResMut<profile::Profile>,
@@ -157,15 +162,24 @@ pub fn apply_chest_choice(
             stats.gold = stats.gold.saturating_add(8);
         } else {
             let unique = framework.items.get(id.as_str()).is_some_and(|i| i.unique);
-            if inventory.add(id.clone(), unique).is_err() && !inventory.stacks().is_empty() {
-                let drop = inventory.stacks().keys().next().cloned();
-                if let Some(drop) = drop {
-                    let _ = inventory.replace(&drop, id.clone(), unique);
+            let added = if let Some(drop) = &request.replace {
+                inventory.replace(drop, id.clone(), unique).is_ok()
+            } else {
+                match inventory.add(id.clone(), unique) {
+                    Ok(_) => true,
+                    Err(_) => {
+                        chest_state.replace_for = Some(request.index);
+                        continue;
+                    }
                 }
+            };
+            if added {
+                let _ = build.apply_item_modifiers(&inventory.modifiers(&framework.items));
+                let _ = profile.transact(|data| data.progress.unlock_item(id.clone()));
             }
-            let _ = profile.transact(|data| data.progress.unlock_item(id.clone()));
         }
         chest_state.offer.clear();
+        chest_state.replace_for = None;
         next.set(GameState::Playing);
         break;
     }

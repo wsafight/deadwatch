@@ -1,6 +1,7 @@
 mod abilities;
 mod arsenal;
 pub mod authoring;
+pub mod balance;
 pub mod battle;
 mod build;
 pub mod chests;
@@ -27,7 +28,7 @@ mod spatial;
 mod systems;
 #[cfg(test)]
 mod tests;
-mod unique;
+pub(crate) mod unique;
 
 pub use arsenal::*;
 pub use build::*;
@@ -51,7 +52,7 @@ use crate::app_state::GameState;
 use configuration::{ConfigurationPlugin, apply_pending_config};
 pub(crate) use survivors_gameplay::session::simulation_running;
 use survivors_gameplay::session::{SessionPlugin, SessionSet};
-use systems::*;
+pub use systems::*;
 
 pub struct GamePlugin;
 
@@ -210,6 +211,7 @@ impl Plugin for GamePlugin {
                 (
                     replay::before_step,
                     read_player_input,
+                    unique::tick_unique,
                     advance_run_clock,
                     prewarm_projectiles,
                     update_wave_director,
@@ -235,9 +237,10 @@ impl Plugin for GamePlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    unique::tick_unique,
                     overdrive::charge_overdrive,
                     chests::spawn_timed_chests,
+                    objective::spawn_altars,
+                    map::tick_corpse_blocks,
                 )
                     .chain()
                     .in_set(Stage::Prepare)
@@ -255,6 +258,7 @@ impl Plugin for GamePlugin {
                     integrate_velocity,
                     separate_enemies,
                     map::collide_actors,
+                    map::collide_corpse_blocks,
                     recycle_distant_entities,
                 )
                     .chain()
@@ -287,11 +291,23 @@ impl Plugin for GamePlugin {
                     resolve_projectile_hits,
                     resolve_orbital_hits,
                     resolve_enemy_contact,
+                    resolve_enemy_bolts,
+                    resolve_exploder_bursts,
                     forward_weapon_impacts,
+                    proc_weapon_evolutions,
                     battle::resolve_damage,
+                    unique::proc_uniques,
                     abilities::lifesteal,
                     record_damage_stats,
                     resolve_enemy_deaths,
+                )
+                    .chain()
+                    .in_set(Stage::Resolve)
+                    .run_if(in_state(GameState::Playing)),
+            )
+            .add_systems(
+                FixedUpdate,
+                (
                     identity::assign_ids,
                     consolidate_experience.in_set(PickupSet::Consolidate),
                     collect_healing_pickups.in_set(PickupSet::Healing),
@@ -306,6 +322,7 @@ impl Plugin for GamePlugin {
                     replay::after_step,
                 )
                     .chain()
+                    .after(resolve_enemy_deaths)
                     .in_set(Stage::Resolve)
                     .run_if(in_state(GameState::Playing)),
             )
@@ -314,6 +331,7 @@ impl Plugin for GamePlugin {
                 (
                     survivors_gameplay::pickups::collect_gold_pickups.in_set(PickupSet::Gold),
                     collect_gold.in_set(PickupSet::Consume),
+                    map::collect_altars,
                     chests::open_chests,
                 )
                     .chain()

@@ -18,6 +18,8 @@ pub struct GameplayConfig {
     pub waves: WaveConfig,
     pub spawning: SpawningConfig,
     pub enemies: EnemyRosterConfig,
+    #[serde(default)]
+    pub boss: BossConfig,
     pub spatial_cell_size: f32,
     pub run_seed: u64,
 }
@@ -97,6 +99,12 @@ pub struct PlayerConfig {
     pub radius: f32,
     pub health: f32,
     pub contact_invulnerability: f32,
+    #[serde(default = "default_dodge_charges")]
+    pub dodge_charges: u32,
+    #[serde(default = "default_dodge_recharge")]
+    pub dodge_recharge: f32,
+    #[serde(default = "default_dodge_distance")]
+    pub dodge_distance: f32,
 }
 
 #[derive(Debug, PartialEq, Clone, Deserialize)]
@@ -130,10 +138,31 @@ pub struct WaveConfig {
 }
 
 fn default_wave_count() -> u32 {
-    10
+    17
 }
 fn default_gold_budget() -> usize {
     1024
+}
+fn default_dodge_charges() -> u32 {
+    2
+}
+fn default_dodge_recharge() -> f32 {
+    5.5
+}
+fn default_dodge_distance() -> f32 {
+    165.0
+}
+fn default_ranged_start() -> f32 {
+    90.0
+}
+fn default_ranged_frequency() -> u64 {
+    11
+}
+fn default_exploder_start() -> f32 {
+    150.0
+}
+fn default_exploder_frequency() -> u64 {
+    13
 }
 
 #[derive(Debug, PartialEq, Clone, Deserialize)]
@@ -153,6 +182,14 @@ pub struct SpawningConfig {
     pub brute_frequency: u64,
     pub hunter_start_seconds: f32,
     pub hunter_frequency: u64,
+    #[serde(default = "default_ranged_start")]
+    pub ranged_start_seconds: f32,
+    #[serde(default = "default_ranged_frequency")]
+    pub ranged_frequency: u64,
+    #[serde(default = "default_exploder_start")]
+    pub exploder_start_seconds: f32,
+    #[serde(default = "default_exploder_frequency")]
+    pub exploder_frequency: u64,
     pub health_growth_per_second: f32,
     pub recycle_distance: f32,
 }
@@ -182,6 +219,10 @@ pub struct EnemyRosterConfig {
     pub walker: EnemyArchetypeConfig,
     pub brute: EnemyArchetypeConfig,
     pub hunter: EnemyArchetypeConfig,
+    #[serde(default)]
+    pub ranged: EnemyArchetypeConfig,
+    #[serde(default)]
+    pub exploder: EnemyArchetypeConfig,
 }
 
 #[derive(Debug, PartialEq, Clone, Deserialize)]
@@ -194,6 +235,43 @@ pub struct EnemyArchetypeConfig {
     pub contact_damage: f32,
     pub experience: u32,
     pub scale: f32,
+}
+
+impl Default for EnemyArchetypeConfig {
+    fn default() -> Self {
+        Self {
+            health: 28.0,
+            speed: 70.0,
+            speed_growth_per_second: 0.08,
+            contact_damage: 10.0,
+            experience: 10,
+            scale: 1.0,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BossConfig {
+    pub health: f32,
+    pub armor: f32,
+    pub contact_damage: f32,
+    pub speed: f32,
+    pub phase2: f32,
+    pub phase3: f32,
+}
+
+impl Default for BossConfig {
+    fn default() -> Self {
+        Self {
+            health: 4000.0,
+            armor: 32.0,
+            contact_damage: 22.0,
+            speed: 55.0,
+            phase2: 0.60,
+            phase3: 0.30,
+        }
+    }
 }
 
 impl Default for GameplayConfig {
@@ -209,6 +287,8 @@ impl GameplayConfig {
             EnemyKind::Walker => &self.enemies.walker,
             EnemyKind::Brute => &self.enemies.brute,
             EnemyKind::Hunter => &self.enemies.hunter,
+            EnemyKind::Ranged => &self.enemies.ranged,
+            EnemyKind::Exploder => &self.enemies.exploder,
         }
     }
 
@@ -218,7 +298,9 @@ impl GameplayConfig {
             .walker
             .scale
             .max(self.enemies.brute.scale)
-            .max(self.enemies.hunter.scale);
+            .max(self.enemies.hunter.scale)
+            .max(self.enemies.ranged.scale)
+            .max(self.enemies.exploder.scale);
         (self.enemies.base_radius * max_scale * self.waves.elite_scale_multiplier)
             .max(self.enemies.base_radius * 3.0)
     }
@@ -246,6 +328,6 @@ mod tests {
         let pacing = config.spawning.pacing();
         assert_eq!(pacing.batch(0.0), 1);
         assert_eq!(pacing.batch(500.0), 4);
-        assert!((pacing.interval(500.0) - 0.16).abs() < f32::EPSILON);
+        assert!((pacing.interval(500.0) - 0.305).abs() < 0.001);
     }
 }

@@ -11,6 +11,18 @@ mod tests;
 pub trait SkillSpatialIndex: Resource {
     fn candidates(&self, origin: Vec2, range: f32) -> impl Iterator<Item = Entity>;
 }
+#[derive(Resource, Debug, Default)]
+pub struct OnHitPending {
+    actors: Vec<Entity>,
+}
+impl OnHitPending {
+    pub fn notify(&mut self, actor: Entity) {
+        if !self.actors.contains(&actor) {
+            self.actors.push(actor);
+        }
+    }
+}
+
 #[derive(Message, Debug, Clone, Copy)]
 pub struct SkillCastHit {
     pub actor: Entity,
@@ -33,7 +45,8 @@ impl<I: SkillSpatialIndex> Default for SkillPlugin<I> {
 }
 impl<I: SkillSpatialIndex> Plugin for SkillPlugin<I> {
     fn build(&self, app: &mut App) {
-        app.add_message::<SkillCastHit>()
+        app.init_resource::<OnHitPending>()
+            .add_message::<SkillCastHit>()
             .add_message::<SkillFeedback>()
             .configure_sets(FixedUpdate, SkillSet::Cast.in_set(SimulationStage::Attack))
             .add_systems(FixedUpdate, tick_skills::<I>.in_set(SkillSet::Cast));
@@ -52,6 +65,7 @@ pub struct SkillWork {
 pub fn tick_skills<I: SkillSpatialIndex>(
     time: Res<Time<Fixed>>,
     index: Res<I>,
+    mut pending: ResMut<OnHitPending>,
     mut actors: Query<(
         Entity,
         &WorldPosition,
@@ -77,6 +91,7 @@ pub fn tick_skills<I: SkillSpatialIndex>(
         hits,
         visuals,
     } = &mut *scratch;
+    let on_hit = std::mem::take(&mut pending.actors);
     ordered.clear();
     ordered.extend(actors.iter().map(|actor| (actor.4.0, actor.0)));
     ordered.sort_unstable();
@@ -97,7 +112,9 @@ pub fn tick_skills<I: SkillSpatialIndex>(
             if !slot.ready() {
                 continue;
             }
-            if slot.trigger != SkillTrigger::Auto {
+            let on_hit_ready =
+                slot.trigger == SkillTrigger::OnHit && on_hit.iter().any(|id| *id == actor);
+            if slot.trigger != SkillTrigger::Auto && !on_hit_ready {
                 continue;
             }
             if let SkillEffect::Barrier { .. } = slot.level.effect {

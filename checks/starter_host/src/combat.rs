@@ -61,6 +61,7 @@ pub(super) fn fire(
             weapon: 0,
             count: 1,
             damage: 10.0,
+            pierce: 0,
         },
     ) {
         session.shot_cooldown = 0.25;

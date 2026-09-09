@@ -142,7 +142,7 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
                 Button,
                 Node {
                     width: px(248),
-                    height: px(210),
+                    height: px(236),
                     padding: UiRect::all(px(20)),
                     display: Display::Flex,
                     flex_direction: FlexDirection::Column,
@@ -266,7 +266,7 @@ pub(super) fn update_upgrade_ui(
                 .options()
                 .get(effect.0)
                 .map_or_else(String::new, |choice| {
-                    text::effect(choice, &build, &catalog, &arsenal, language)
+                    text::effect(choice, &build, &catalog, &arsenal, &framework, language)
                 });
             if text.0 != value {
                 text.0 = value;
@@ -385,6 +385,8 @@ pub(super) fn handle_skip_reroll(
     choices: Res<UpgradeChoices>,
     kit: Res<RunKit>,
     profile: Res<Profile>,
+    build: Res<PlayerBuild>,
+    stats: Res<crate::game::RunStats>,
     skips: Query<Ref<Interaction>, With<SkipButton>>,
     mut rerolls: Query<
         (Ref<Interaction>, &mut BackgroundColor),
@@ -407,7 +409,8 @@ pub(super) fn handle_skip_reroll(
         );
     }
     for mut text in &mut skip_labels {
-        text.0 = t(language, UiText::Skip).into();
+        let (gold, xp) = crate::game::skip_rewards(&build, &stats);
+        text.0 = format!("{}  +{gold}G +{xp}XP", t(language, UiText::Skip));
     }
     for interaction in &skips {
         if interaction.is_changed() && *interaction == Interaction::Pressed {

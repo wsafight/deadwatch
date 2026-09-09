@@ -1,24 +1,49 @@
 use super::*;
+use survivors_gameplay::builds::{AugmentDefinition, AugmentState};
 use survivors_gameplay::skills::*;
 #[cfg(test)]
 mod tests;
+
+fn skill_augment(definition: &AugmentDefinition) -> SkillAugment {
+    SkillAugment {
+        id: definition.id.clone(),
+        damage: definition.damage,
+        cooldown: definition.cooldown,
+        radius: definition.radius,
+        extra_targets: definition.extra_targets,
+        burn: definition.burn,
+        chill: definition.chill,
+        pure: definition.pure,
+        lifesteal: definition.lifesteal,
+        echo_chance: definition.echo_chance,
+        echo_scale: definition.echo_scale,
+    }
+}
 
 #[allow(clippy::type_complexity)]
 pub fn configure(
     mut commands: Commands,
     build: Res<PlayerBuild>,
+    framework: Res<framework::FrameworkConfig>,
+    augments: Res<AugmentState>,
     mut players: Query<(Entity, Option<&mut SkillBook>, Option<&mut Barrier>), With<Player>>,
 ) {
     for (entity, book, barrier) in &mut players {
-        if !build.is_changed() && book.is_some() && barrier.is_some() {
+        if !build.is_changed() && !augments.is_changed() && book.is_some() && barrier.is_some() {
             continue;
         }
         let synchronize = |book: &mut SkillBook| {
-            book.synchronize(
+            book.synchronize_with(
                 &build.skills,
                 |id| build.rank(id),
                 build.stat("cooldown"),
                 build.value("range").unwrap_or(1.0),
+                &framework.evolutions,
+                |id| {
+                    augments
+                        .get(id)
+                        .and_then(|bound| framework.augments.get(bound.as_str()).map(skill_augment))
+                },
             )
             .expect("validated skills")
         };

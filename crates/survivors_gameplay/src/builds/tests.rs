@@ -56,6 +56,24 @@ fn offers_are_unique_and_old_requests_are_rejected() {
     assert!(!offer.accepts(&request));
 }
 #[test]
+fn item_modifiers_are_an_independent_layer() {
+    let mut state = BuildState::new(catalog(), &[]).unwrap();
+    state.upgrade("power").unwrap();
+    assert_eq!(state.value("damage"), Some(6.0));
+    state
+        .apply_item_modifiers(&[ModifierDefinition {
+            attribute: id("damage"),
+            flat: 4.0,
+            percent: 0.0,
+            multiplier: 1.0,
+        }])
+        .unwrap();
+    assert_eq!(state.value("damage"), Some(10.0));
+    state.apply_item_modifiers(&[]).unwrap();
+    assert_eq!(state.value("damage"), Some(6.0));
+}
+
+#[test]
 fn initial_modifiers_do_not_change_the_source_catalog() {
     let catalog = catalog();
     let modifier = ModifierDefinition {

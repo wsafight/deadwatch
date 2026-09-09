@@ -11,7 +11,7 @@ pub enum EnemyDrop {
 pub struct EnemyDropTables {
     frequency: u64,
     ordinary: Option<DropTable<EnemyDrop>>,
-    elite: DropTable<EnemyDrop>,
+    elite: Option<DropTable<EnemyDrop>>,
     output: Vec<EnemyDrop>,
 }
 
@@ -20,10 +20,18 @@ impl Default for EnemyDropTables {
         Self {
             frequency: 0,
             ordinary: None,
-            elite: DropTable::new(vec![EnemyDrop::Experience, EnemyDrop::Healing], vec![]),
+            elite: None,
             output: Vec::with_capacity(2),
         }
     }
+}
+
+fn heal_group(frequency: u64) -> WeightedTable<Option<EnemyDrop>> {
+    WeightedTable::new([
+        (Some(EnemyDrop::Healing), 1),
+        (None, frequency.saturating_sub(1)),
+    ])
+    .expect("one positive weight, bounded by configured frequency")
 }
 
 impl EnemyDropTables {
@@ -32,17 +40,16 @@ impl EnemyDropTables {
             self.frequency = frequency;
             self.ordinary = Some(DropTable::new(
                 vec![EnemyDrop::Experience],
-                vec![
-                    WeightedTable::new([
-                        (Some(EnemyDrop::Healing), 1),
-                        (None, frequency.saturating_sub(1)),
-                    ])
-                    .expect("one positive weight, bounded by configured frequency"),
-                ],
+                vec![heal_group(frequency)],
+            ));
+            // Elites still roll a heal, but not every kill — about 6× ordinary rate.
+            self.elite = Some(DropTable::new(
+                vec![EnemyDrop::Experience],
+                vec![heal_group(frequency.max(6) / 6)],
             ));
         }
         let table = if elite {
-            &self.elite
+            self.elite.as_ref().unwrap()
         } else {
             self.ordinary.as_ref().unwrap()
         };
@@ -59,10 +66,9 @@ mod tests {
     fn host_rules_and_live_frequency_changes_use_the_shared_table() {
         let mut tables = EnemyDropTables::default();
         let mut rng = RunRng::new(4);
-        assert_eq!(
-            tables.roll(true, 18, &mut rng),
-            [EnemyDrop::Experience, EnemyDrop::Healing]
-        );
+        let elite = tables.roll(true, 18, &mut rng);
+        assert_eq!(elite[0], EnemyDrop::Experience);
+        assert!(elite.len() <= 2);
         for _ in 0..16 {
             let drops = tables.roll(false, 18, &mut rng);
             assert_eq!(drops[0], EnemyDrop::Experience);

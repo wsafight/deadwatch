@@ -166,6 +166,7 @@ pub(super) fn camp_upgrade_name(language: Language, id: &str, fallback: &str) ->
         (Language::Chinese, "fortune") => "拾取",
         (Language::Chinese, "range") => "攻击范围",
         (Language::Chinese, "mobility") => "机动",
+        (Language::Chinese, "blink") => "闪避次数",
         (Language::Chinese, "haste") => "急速",
         (Language::Chinese, "overcharge") => "过载充能",
         (Language::Chinese, "cascade") => "连充",

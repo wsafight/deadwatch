@@ -36,6 +36,18 @@ pub struct ItemCatalog {
     pub sets: Vec<ItemSetBonus>,
 }
 
+impl ItemDefinition {
+    pub fn is_effective(&self) -> bool {
+        self.effects.iter().any(ModifierDefinition::is_effective)
+    }
+}
+
+impl ItemSetBonus {
+    pub fn is_effective(&self) -> bool {
+        self.effects.iter().any(ModifierDefinition::is_effective)
+    }
+}
+
 impl ItemCatalog {
     pub fn get(&self, id: &str) -> Option<&ItemDefinition> {
         self.items.iter().find(|item| item.id.as_str() == id)
@@ -139,7 +151,7 @@ impl ItemInventory {
                 continue;
             };
             let scale = stack_scale(*rank);
-            for effect in &item.effects {
+            for effect in item.effects.iter().filter(|effect| effect.is_effective()) {
                 effects.push(ModifierDefinition {
                     attribute: effect.attribute.clone(),
                     flat: effect.flat * scale,
@@ -153,8 +165,14 @@ impl ItemInventory {
         }
         for bonus in &catalog.sets {
             let count = tags.get(bonus.tag.as_str()).copied().unwrap_or(0);
-            if count >= bonus.count {
-                effects.extend(bonus.effects.iter().cloned());
+            if count >= bonus.count && bonus.is_effective() {
+                effects.extend(
+                    bonus
+                        .effects
+                        .iter()
+                        .filter(|effect| effect.is_effective())
+                        .cloned(),
+                );
             }
         }
         effects

@@ -1,3 +1,4 @@
+use crate::game::framework::FrameworkConfig;
 use crate::game::profile::Language;
 use crate::game::{Arsenal, PlayerBuild, UpgradeKind, WeaponCatalog};
 use crate::ui::names::{item_description, item_name};
@@ -36,6 +37,7 @@ pub(super) fn effect(
     build: &PlayerBuild,
     catalog: &WeaponCatalog,
     arsenal: &Arsenal,
+    framework: &FrameworkConfig,
     language: Language,
 ) -> String {
     match choice {
@@ -74,9 +76,26 @@ pub(super) fn effect(
                         ..
                     } => composed_stats(targeting, payload, language),
                 };
+                let recipe = framework.evolutions.for_skill(id.as_str()).map_or_else(
+                    String::new,
+                    |evolution| {
+                        format!(
+                            "\n{} + {} {}",
+                            term(language, "MAX", "满级"),
+                            item_name(
+                                language,
+                                evolution.passive.as_str(),
+                                evolution.passive.as_str(),
+                            ),
+                            evolution.rank
+                        )
+                    },
+                );
+                let rank = build.rank(id.as_str());
                 return format!(
-                    "{} {next} / {}\n{stats}\n{} {:.1}s",
+                    "{} {} → {next} / {}\n{stats}\n{} {:.1}s{recipe}",
                     term(language, "LEVEL", "等级"),
+                    rank,
                     skill.levels.len(),
                     term(language, "COOLDOWN", "冷却"),
                     (level.cooldown * build.stat("cooldown")).clamp(0.25, 60.0)
@@ -87,7 +106,15 @@ pub(super) fn effect(
                 .upgrade(id.as_str())
                 .map(|u| u.description.as_str())
                 .unwrap_or("");
-            item_description(language, id.as_str(), fallback)
+            let delta = passive_delta(id.as_str(), build, language);
+            if delta.is_empty() {
+                item_description(language, id.as_str(), fallback)
+            } else {
+                format!(
+                    "{delta}\n{}",
+                    item_description(language, id.as_str(), fallback)
+                )
+            }
         }
         UpgradeKind::Weapon(id) => {
             let Some((_, weapon)) = catalog.find(id.as_str()) else {
@@ -95,22 +122,42 @@ pub(super) fn effect(
             };
             let current = arsenal.level(weapon);
             let next = (current + 1).min(weapon.levels.len() as u32);
-            let Some(stats) = weapon.levels.get(next.saturating_sub(1) as usize) else {
+            let Some(next_stats) = weapon.levels.get(next.saturating_sub(1) as usize) else {
                 return String::new();
             };
             let action = if current == 0 {
                 term(language, "UNLOCK", "解锁").into()
             } else {
-                format!("{} {next}", term(language, "LEVEL", "等级"))
+                format!("{} {current} → {next}", term(language, "LEVEL", "等级"))
+            };
+            let stats_line = if current == 0 {
+                format!(
+                    "{} {:.0}   {} {}\n{} {:.2}s",
+                    term(language, "DMG", "伤害"),
+                    next_stats.damage,
+                    term(language, "COUNT", "数量"),
+                    next_stats.count,
+                    term(language, "COOLDOWN", "冷却"),
+                    next_stats.cooldown
+                )
+            } else {
+                let prev = &weapon.levels[current as usize - 1];
+                format!(
+                    "{} {:.0} → {:.0} ({:+.0})\n{} {} → {}\n{} {:.2}s → {:.2}s",
+                    term(language, "DMG", "伤害"),
+                    prev.damage,
+                    next_stats.damage,
+                    next_stats.damage - prev.damage,
+                    term(language, "COUNT", "数量"),
+                    prev.count,
+                    next_stats.count,
+                    term(language, "COOLDOWN", "冷却"),
+                    prev.cooldown,
+                    next_stats.cooldown
+                )
             };
             format!(
-                "{action}\n{} {:.0}   {} {}\n{} {:.2}s{}",
-                term(language, "DMG", "伤害"),
-                stats.damage,
-                term(language, "COUNT", "数量"),
-                stats.count,
-                term(language, "COOLDOWN", "冷却"),
-                stats.cooldown,
+                "{action}\n{stats_line}{}",
                 weapon.evolution.as_ref().map_or_else(String::new, |e| {
                     format!(
                         "\n{} + {} {}",
@@ -121,11 +168,104 @@ pub(super) fn effect(
                 })
             )
         }
-        UpgradeKind::Augment { skill, id } => format!(
-            "{} → {}",
-            item_name(language, id.as_str(), id.as_str()),
-            item_name(language, skill.as_str(), skill.as_str())
-        ),
+        UpgradeKind::Augment { skill, id } => {
+            let skill_name = item_name(language, skill.as_str(), skill.as_str());
+            let Some(augment) = framework.augments.get(id.as_str()) else {
+                return format!(
+                    "{} → {skill_name}",
+                    item_name(language, id.as_str(), id.as_str())
+                );
+            };
+            let diffs = augment_diffs(augment, language);
+            format!("{diffs}\n→ {skill_name}")
+        }
+    }
+}
+
+fn passive_delta(id: &str, build: &PlayerBuild, language: Language) -> String {
+    let Some(definition) = build.catalog().upgrade(id) else {
+        return String::new();
+    };
+    let mut lines = Vec::new();
+    for effect in &definition.effects {
+        let Some(now) = build.value(effect.attribute.as_str()) else {
+            continue;
+        };
+        let next = (now + effect.flat) * (1.0 + effect.percent) * effect.multiplier;
+        if (next - now).abs() < 0.0001 {
+            continue;
+        }
+        lines.push(format!(
+            "{} {:.2} → {:.2} ({:+.2})",
+            item_name(language, effect.attribute.as_str(), effect.attribute.as_str()),
+            now,
+            next,
+            next - now
+        ));
+    }
+    lines.join("\n")
+}
+
+fn augment_diffs(
+    augment: &survivors_gameplay::builds::AugmentDefinition,
+    language: Language,
+) -> String {
+    let mut parts = Vec::new();
+    let percent = |value: f32, label: &str| format!("{label} {:+.0}%", value * 100.0);
+    if augment.damage != 0.0 {
+        parts.push(percent(augment.damage, term(language, "DMG", "伤害")));
+    }
+    if augment.cooldown != 0.0 {
+        parts.push(percent(
+            augment.cooldown,
+            term(language, "COOLDOWN", "冷却"),
+        ));
+    }
+    if augment.radius != 0.0 {
+        parts.push(percent(augment.radius, term(language, "RADIUS", "范围")));
+    }
+    if augment.extra_targets != 0 {
+        parts.push(format!(
+            "{} {:+}",
+            term(language, "TARGETS", "目标"),
+            augment.extra_targets
+        ));
+    }
+    if augment.burn != 0.0 {
+        parts.push(format!(
+            "{} +{:.1}s",
+            term(language, "BURN", "灼烧"),
+            augment.burn
+        ));
+    }
+    if augment.chill != 0.0 {
+        parts.push(format!(
+            "{} +{:.1}s",
+            term(language, "SLOW", "减速"),
+            augment.chill
+        ));
+    }
+    if augment.pure {
+        parts.push(term(language, "PURE", "真实").into());
+    }
+    if augment.lifesteal != 0.0 {
+        parts.push(percent(
+            augment.lifesteal,
+            term(language, "LIFESTEAL", "吸血"),
+        ));
+    }
+    if augment.echo_chance != 0.0 {
+        parts.push(format!(
+            "{} {:.0}% × {:.0}%",
+            term(language, "ECHO", "余响"),
+            augment.echo_chance * 100.0,
+            augment.echo_scale * 100.0
+        ));
+    }
+    if parts.is_empty() {
+        item_name(language, augment.id.as_str(), &augment.name)
+    } else {
+        parts.join("\n")
     }
 }
 

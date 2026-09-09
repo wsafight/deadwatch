@@ -67,8 +67,19 @@ pub fn lifesteal(
         }
     }
 }
-pub fn record_healing(mut healing: MessageReader<AbilityHealing>, mut stats: ResMut<RunStats>) {
+pub fn record_healing(
+    mut healing: MessageReader<AbilityHealing>,
+    mut stats: ResMut<RunStats>,
+    mut overdrive: ResMut<survivors_gameplay::skills::Overdrive>,
+    mut players: Query<&mut Health, With<Player>>,
+) {
     for healed in healing.read() {
         stats.healing_received += healed.amount;
+    }
+    if overdrive.pending_heal > 0.0
+        && let Ok(mut health) = players.single_mut()
+    {
+        stats.healing_received += health.heal(overdrive.pending_heal);
+        overdrive.pending_heal = 0.0;
     }
 }

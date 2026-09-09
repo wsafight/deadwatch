@@ -159,6 +159,198 @@ impl SkillEffect {
         matches!(self, Self::Barrier { .. })
             || matches!(self, Self::Composed { visual, .. } if visual == SkillKind::Barrier)
     }
+    pub fn barrier_capacity(self) -> Option<f32> {
+        match self {
+            Self::Barrier { capacity } => Some(capacity),
+            Self::Composed {
+                visual: SkillKind::Barrier,
+                payload,
+                ..
+            } => Some(payload.damage),
+            _ => None,
+        }
+    }
+    pub fn scale_damage(self, multiplier: f32) -> Self {
+        if !multiplier.is_finite() || (multiplier - 1.0).abs() < f32::EPSILON {
+            return self;
+        }
+        match self {
+            Self::Lightning {
+                damage,
+                range,
+                jump_range,
+                targets,
+                falloff,
+            } => Self::Lightning {
+                damage: damage * multiplier,
+                range,
+                jump_range,
+                targets,
+                falloff,
+            },
+            Self::Frost {
+                damage,
+                radius,
+                duration,
+            } => Self::Frost {
+                damage: damage * multiplier,
+                radius,
+                duration,
+            },
+            Self::Meteor {
+                damage,
+                range,
+                radius,
+                burn,
+            } => Self::Meteor {
+                damage: damage * multiplier,
+                range,
+                radius,
+                burn,
+            },
+            Self::Barrier { capacity } => Self::Barrier {
+                capacity: capacity * multiplier,
+            },
+            Self::Composed {
+                targeting,
+                mut payload,
+                visual,
+            } => {
+                payload.damage *= multiplier;
+                Self::Composed {
+                    targeting,
+                    payload,
+                    visual,
+                }
+            }
+        }
+    }
+    pub fn scale_width(self, multiplier: f32) -> Self {
+        if !multiplier.is_finite() || (multiplier - 1.0).abs() < f32::EPSILON {
+            return self;
+        }
+        match self {
+            Self::Lightning {
+                damage,
+                range,
+                jump_range,
+                targets,
+                falloff,
+            } => Self::Lightning {
+                damage,
+                range: range * multiplier,
+                jump_range,
+                targets,
+                falloff,
+            },
+            Self::Frost {
+                damage,
+                radius,
+                duration,
+            } => Self::Frost {
+                damage,
+                radius: radius * multiplier,
+                duration,
+            },
+            Self::Meteor {
+                damage,
+                range,
+                radius,
+                burn,
+            } => Self::Meteor {
+                damage,
+                range,
+                radius: radius * multiplier,
+                burn,
+            },
+            Self::Barrier { .. } => self,
+            Self::Composed {
+                targeting,
+                payload,
+                visual,
+            } => Self::Composed {
+                targeting: targeting.scale_width(multiplier),
+                payload,
+                visual,
+            },
+        }
+    }
+    pub fn add_targets(self, extra: i32) -> Self {
+        if extra == 0 {
+            return self;
+        }
+        match self {
+            Self::Lightning {
+                damage,
+                range,
+                jump_range,
+                targets,
+                falloff,
+            } => Self::Lightning {
+                damage,
+                range,
+                jump_range,
+                targets: i32::from(targets)
+                    .saturating_add(extra)
+                    .clamp(1, super::MAX_CHAIN_TARGETS as i32) as u8,
+                falloff,
+            },
+            Self::Frost { .. } | Self::Meteor { .. } | Self::Barrier { .. } => self,
+            Self::Composed {
+                targeting,
+                payload,
+                visual,
+            } => Self::Composed {
+                targeting: targeting.add_targets(extra),
+                payload,
+                visual,
+            },
+        }
+    }
+    pub fn with_lifesteal(self, lifesteal: f32) -> Self {
+        self.map_payload(|mut payload| {
+            payload.lifesteal = (payload.lifesteal + lifesteal).clamp(0.0, 1.0);
+            payload
+        })
+    }
+    pub fn with_pure(self) -> Self {
+        self.map_payload(|mut payload| {
+            payload.damage_kind = SkillDamage::Pure;
+            payload
+        })
+    }
+    pub fn with_status(self, status: SkillStatus, extra: f32) -> Self {
+        if extra <= 0.0 || !extra.is_finite() {
+            return self;
+        }
+        self.map_payload(|mut payload| {
+            match payload.status {
+                Some(current) if current == status => {
+                    payload.duration = (payload.duration + extra).min(10.0);
+                }
+                None => {
+                    payload.status = Some(status);
+                    payload.duration = extra.min(10.0);
+                }
+                Some(_) => {}
+            }
+            payload
+        })
+    }
+    fn map_payload(self, map: impl FnOnce(SkillPayload) -> SkillPayload) -> Self {
+        if self.is_barrier() {
+            return self;
+        }
+        Self::Composed {
+            targeting: self
+                .targeting()
+                .unwrap_or(SkillTargeting::Single { range: 1.0 }),
+            payload: map(self
+                .payload()
+                .unwrap_or_else(|| SkillPayload::physical(1.0))),
+            visual: self.kind(),
+        }
+    }
     pub fn validate(self) -> bool {
         if let Self::Barrier { capacity } = self {
             super::payload::positive(capacity, 10000.0)
