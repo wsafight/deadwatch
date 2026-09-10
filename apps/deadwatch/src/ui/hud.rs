@@ -301,10 +301,10 @@ fn setup(mut commands: Commands) {
             GlobalZIndex(110),
             Node {
                 position_type: PositionType::Absolute,
-                right: px(20),
-                bottom: px(20),
-                width: px(148),
-                height: px(148),
+                right: px(14),
+                bottom: px(14),
+                width: px(72),
+                height: px(72),
                 border: UiRect::all(px(1)),
                 border_radius: theme::radius(),
                 display: Display::None,
@@ -318,10 +318,10 @@ fn setup(mut commands: Commands) {
             map.spawn((
                 Node {
                     position_type: PositionType::Absolute,
-                    left: px(70),
-                    top: px(70),
-                    width: px(8),
-                    height: px(8),
+                    left: px(32),
+                    top: px(32),
+                    width: px(7),
+                    height: px(7),
                     border_radius: BorderRadius::MAX,
                     ..default()
                 },
@@ -508,25 +508,45 @@ fn update(
             };
         } else if summary.is_some() {
             text.0 = match state.get() {
-                GameState::Paused | GameState::GameOver | GameState::Victory => format!(
-                    "{} {}   ·   {} {}   ·   {minutes:02}:{seconds:02}\n{} {}  ·  {} {}\nweapon {:.0}  ·  skill {:.0}  ·  overdrive {:.0}  ·  unique {:.0}\nmelt {} shatter {} overload {}  ·  absorb {:.0}",
-                    t(language, UiText::Level),
-                    stats.progression.level(),
-                    stats.kills,
-                    t(language, UiText::Kills),
-                    t(language, UiText::Wave),
-                    stats.death_wave.max(wave_snapshot.wave),
-                    stats.death_source,
-                    stats.last_reaction,
-                    stats.weapon_damage,
-                    stats.skill_damage,
-                    stats.overdrive_damage,
-                    stats.unique_damage,
-                    stats.melt,
-                    stats.shatter,
-                    stats.overload,
-                    stats.absorbed,
-                ),
+                GameState::Paused | GameState::GameOver | GameState::Victory => {
+                    let source = if matches!(state.get(), GameState::Paused)
+                        || stats.death_source.is_empty()
+                    {
+                        String::new()
+                    } else {
+                        format!("  ·  {}", stats.death_source)
+                    };
+                    let reaction = if stats.last_reaction.is_empty() {
+                        String::new()
+                    } else {
+                        format!("  ·  {}", stats.last_reaction)
+                    };
+                    format!(
+                        "{} {}   ·   {} {}   ·   {minutes:02}:{seconds:02}\n{} {}{source}{reaction}\n{} {:.0}  ·  {} {:.0}  ·  {} {:.0}  ·  {} {:.0}\n{} {}  {} {}  {} {}  ·  {} {:.0}",
+                        t(language, UiText::Level),
+                        stats.progression.level(),
+                        stats.kills,
+                        t(language, UiText::Kills),
+                        t(language, UiText::Wave),
+                        stats.death_wave.max(wave_snapshot.wave),
+                        t(language, UiText::WeaponDmg),
+                        stats.weapon_damage,
+                        t(language, UiText::SkillDmg),
+                        stats.skill_damage,
+                        t(language, UiText::OverdriveDmg),
+                        stats.overdrive_damage,
+                        t(language, UiText::UniqueDmg),
+                        stats.unique_damage,
+                        t(language, UiText::Melt),
+                        stats.melt,
+                        t(language, UiText::Shatter),
+                        stats.shatter,
+                        t(language, UiText::Overload),
+                        stats.overload,
+                        t(language, UiText::Absorb),
+                        stats.absorbed,
+                    )
+                }
                 _ => String::new(),
             };
             if let Some(error) = &session.error {
@@ -568,11 +588,11 @@ fn update(
 fn update_minimap(
     state: Res<State<GameState>>,
     players: Query<&WorldPosition, With<Player>>,
-    chests: Query<&WorldPosition, With<WorldChest>>,
-    elites: Query<&WorldPosition, With<Elite>>,
-    bosses: Query<&WorldPosition, With<Boss>>,
-    altars: Query<&WorldPosition, With<WorldAltar>>,
-    mut maps: Query<&mut Node, With<HudMinimap>>,
+    chests: Query<&WorldPosition, (With<WorldChest>, Without<Player>)>,
+    elites: Query<&WorldPosition, (With<Elite>, Without<Player>, Without<WorldChest>)>,
+    bosses: Query<&WorldPosition, (With<Boss>, Without<Player>, Without<Elite>)>,
+    altars: Query<&WorldPosition, (With<WorldAltar>, Without<Player>, Without<Boss>)>,
+    mut maps: Query<&mut Node, (With<HudMinimap>, Without<HudPing>)>,
     mut pings: Query<(&mut HudPing, &mut Node, &mut BackgroundColor), Without<HudMinimap>>,
 ) {
     let playing = *state.get() == GameState::Playing;
@@ -601,12 +621,12 @@ fn update_minimap(
         Color::srgb(0.95, 0.18, 0.18),
         Color::srgb(0.22, 0.92, 0.48),
     ];
-    let scale = 148.0 / 900.0;
+    let scale = 72.0 / 900.0;
     for (mut ping, mut node, mut color) in &mut pings {
         if let Some((position, kind)) = marks.pop() {
             ping.0 = kind;
-            let x = ((position.x - origin.x) * scale + 74.0).clamp(4.0, 137.0);
-            let y = ((origin.y - position.y) * scale + 74.0).clamp(4.0, 137.0);
+            let x = ((position.x - origin.x) * scale + 32.0).clamp(4.0, 61.0);
+            let y = ((origin.y - position.y) * scale + 32.0).clamp(4.0, 61.0);
             node.display = Display::Flex;
             node.left = px(x);
             node.top = px(y);

@@ -94,6 +94,26 @@ pub fn sync_orbiting_weapons(
     }
 }
 
+pub fn spin_axe(
+    catalog: Res<WeaponCatalog>,
+    players: Query<&crate::game::unique::UniqueState, With<Player>>,
+    mut orbitals: Query<&mut OrbitingWeapon>,
+) {
+    let spinning = players
+        .single()
+        .ok()
+        .is_some_and(|state| state.axe_spin > 0.0);
+    for mut orbital in &mut orbitals {
+        let Some(weapon) = catalog.weapons.get(orbital.weapon) else {
+            continue;
+        };
+        if weapon.id.as_str() != "axe" {
+            continue;
+        };
+        orbital.angular_speed = if spinning { TAU / 1.25 } else { 0.0 };
+    }
+}
+
 pub use survivors_gameplay::weapons::move_orbiting_weapons;
 
 #[cfg(test)]

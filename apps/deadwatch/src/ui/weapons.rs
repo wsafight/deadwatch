@@ -11,6 +11,8 @@ pub(super) struct WeaponLabel(usize);
 #[derive(Component)]
 pub(super) struct WeaponCooldown(usize);
 #[derive(Component)]
+pub(super) struct WeaponSlot(usize);
+#[derive(Component)]
 pub(super) struct WeaponHud;
 
 pub(super) fn setup_weapon_hud(
@@ -30,63 +32,65 @@ pub(super) fn setup_weapon_hud(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: px(20),
-                right: px(20),
-                bottom: px(20),
-                height: px(74),
-                column_gap: px(10),
+                left: px(14),
+                bottom: px(14),
+                width: px(54),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
                 ..default()
             },
             GlobalZIndex(100),
             WeaponHud,
         ))
-        .with_children(|row| {
+        .with_children(|column| {
             for index in 0..catalog.slots {
-                row.spawn((
-                    Node {
-                        flex_grow: 1.0,
-                        flex_basis: px(0),
-                        min_width: px(0),
-                        padding: UiRect::all(px(10)),
-                        flex_direction: FlexDirection::Column,
-                        justify_content: JustifyContent::SpaceBetween,
-                        border: UiRect::all(px(1)),
-                        border_radius: theme::radius(),
-                        ..default()
-                    },
-                    BackgroundColor(theme::surface()),
-                    BorderColor::all(theme::border()),
-                ))
-                .with_children(|slot| {
-                    slot.spawn((
-                        Text::new("EMPTY"),
-                        TextFont {
-                            font_size: FontSize::Px(13.0),
-                            ..default()
-                        },
-                        TextColor(theme::ink()),
-                        WeaponLabel(index),
-                    ));
-                    slot.spawn((
+                column
+                    .spawn((
+                        WeaponSlot(index),
                         Node {
-                            width: percent(100),
-                            height: px(5),
-                            border_radius: BorderRadius::MAX,
+                            width: px(54),
+                            height: px(48),
+                            padding: UiRect::all(px(6)),
+                            flex_direction: FlexDirection::Column,
+                            justify_content: JustifyContent::SpaceBetween,
+                            border: UiRect::all(px(1)),
+                            border_radius: theme::radius(),
+                            display: Display::None,
                             ..default()
                         },
-                        BackgroundColor(theme::track()),
+                        BackgroundColor(theme::surface()),
+                        BorderColor::all(theme::border()),
                     ))
-                    .with_child((
-                        Node {
-                            width: percent(0),
-                            height: percent(100),
-                            border_radius: BorderRadius::MAX,
-                            ..default()
-                        },
-                        BackgroundColor(theme::accent()),
-                        WeaponCooldown(index),
-                    ));
-                });
+                    .with_children(|slot| {
+                        slot.spawn((
+                            Text::new(""),
+                            TextFont {
+                                font_size: FontSize::Px(10.0),
+                                ..default()
+                            },
+                            TextColor(theme::ink()),
+                            WeaponLabel(index),
+                        ));
+                        slot.spawn((
+                            Node {
+                                width: percent(100),
+                                height: px(3),
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            },
+                            BackgroundColor(theme::track()),
+                        ))
+                        .with_child((
+                            Node {
+                                width: percent(0),
+                                height: percent(100),
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            },
+                            BackgroundColor(theme::accent()),
+                            WeaponCooldown(index),
+                        ));
+                    });
             }
         });
 }
@@ -99,8 +103,9 @@ pub(super) fn update_weapon_hud(
     build: Res<PlayerBuild>,
     profile: Res<Profile>,
     mut elapsed: Local<f32>,
+    mut slots: Query<(&WeaponSlot, &mut Node), (Without<WeaponCooldown>, Without<WeaponHud>)>,
     mut labels: Query<(&WeaponLabel, &mut Text, &mut TextColor)>,
-    mut fills: Query<(&WeaponCooldown, &mut Node)>,
+    mut fills: Query<(&WeaponCooldown, &mut Node), Without<WeaponSlot>>,
 ) {
     *elapsed += time.delta_secs();
     if *elapsed < 0.1 {
@@ -108,6 +113,13 @@ pub(super) fn update_weapon_hud(
     }
     *elapsed = 0.0;
     let language = profile.data().language;
+    for (slot, mut node) in &mut slots {
+        node.display = if arsenal.0.entries().get(slot.0).is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
     for (label, mut text, mut color) in &mut labels {
         let equipped = arsenal.0.entries().get(label.0);
         color.0 = if equipped.is_some() {
@@ -130,13 +142,7 @@ pub(super) fn update_weapon_hud(
                             )
                         },
                     );
-                format!(
-                    "{}\n{} {} / {}",
-                    title,
-                    t(language, UiText::Level),
-                    slot.level(),
-                    weapon.levels.len()
-                )
+                format!("{title}\nLv{}/{}", slot.level(), weapon.levels.len())
             },
         );
         if text.0 != value {

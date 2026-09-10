@@ -17,6 +17,8 @@ impl Plugin for SkillHudPlugin {
 #[derive(Component)]
 struct SkillHud;
 #[derive(Component)]
+struct SlotRoot(usize);
+#[derive(Component)]
 struct Label(usize);
 #[derive(Component)]
 struct Fill(usize);
@@ -27,61 +29,63 @@ fn setup(mut commands: Commands) {
             GlobalZIndex(100),
             Node {
                 position_type: PositionType::Absolute,
-                left: px(20),
-                right: px(20),
-                bottom: px(104),
-                height: px(58),
-                column_gap: px(10),
+                left: px(14),
+                bottom: px(86),
+                width: px(54),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
                 display: Display::None,
                 ..default()
             },
         ))
-        .with_children(|row| {
+        .with_children(|column| {
             for index in 0..4 {
-                row.spawn((
-                    Node {
-                        flex_grow: 1.0,
-                        flex_basis: px(0),
-                        min_width: px(0),
-                        padding: UiRect::axes(px(10), px(8)),
-                        flex_direction: FlexDirection::Column,
-                        justify_content: JustifyContent::SpaceBetween,
-                        border: UiRect::all(px(1)),
-                        border_radius: theme::radius(),
-                        ..default()
-                    },
-                    BackgroundColor(theme::surface()),
-                    BorderColor::all(theme::border()),
-                ))
-                .with_children(|slot| {
-                    slot.spawn((
-                        Label(index),
-                        Text::new(""),
-                        TextFont {
-                            font_size: FontSize::Px(11.0),
-                            ..default()
-                        },
-                        TextColor(theme::ink()),
-                    ));
-                    slot.spawn((
+                column
+                    .spawn((
+                        SlotRoot(index),
                         Node {
-                            height: px(4),
-                            width: percent(100),
-                            border_radius: BorderRadius::MAX,
+                            width: px(54),
+                            height: px(48),
+                            padding: UiRect::all(px(6)),
+                            flex_direction: FlexDirection::Column,
+                            justify_content: JustifyContent::SpaceBetween,
+                            border: UiRect::all(px(1)),
+                            border_radius: theme::radius(),
+                            display: Display::None,
                             ..default()
                         },
-                        BackgroundColor(theme::track()),
+                        BackgroundColor(theme::surface()),
+                        BorderColor::all(theme::border()),
                     ))
-                    .with_child((
-                        Fill(index),
-                        Node {
-                            width: percent(0),
-                            height: percent(100),
-                            ..default()
-                        },
-                        BackgroundColor(theme::xp()),
-                    ));
-                });
+                    .with_children(|slot| {
+                        slot.spawn((
+                            Label(index),
+                            Text::new(""),
+                            TextFont {
+                                font_size: FontSize::Px(10.0),
+                                ..default()
+                            },
+                            TextColor(theme::ink()),
+                        ));
+                        slot.spawn((
+                            Node {
+                                height: px(3),
+                                width: percent(100),
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            },
+                            BackgroundColor(theme::track()),
+                        ))
+                        .with_child((
+                            Fill(index),
+                            Node {
+                                width: percent(0),
+                                height: percent(100),
+                                ..default()
+                            },
+                            BackgroundColor(theme::xp()),
+                        ));
+                    });
             }
         });
 }
@@ -92,9 +96,10 @@ fn update(
     build: Res<PlayerBuild>,
     profile: Res<Profile>,
     players: Query<(&SkillBook, &Barrier), With<Player>>,
-    mut roots: Query<&mut Node, (With<SkillHud>, Without<Fill>)>,
+    mut roots: Query<&mut Node, (With<SkillHud>, Without<Fill>, Without<SlotRoot>)>,
+    mut cards: Query<(&SlotRoot, &mut Node), (Without<SkillHud>, Without<Fill>)>,
     mut labels: Query<(&Label, &mut Text, &mut TextColor)>,
-    mut fills: Query<(&Fill, &mut Node), Without<SkillHud>>,
+    mut fills: Query<(&Fill, &mut Node), (Without<SkillHud>, Without<SlotRoot>)>,
     mut elapsed: Local<f32>,
 ) {
     for mut root in &mut roots {
@@ -115,6 +120,13 @@ fn update(
     let language = profile.data().language;
     let player = players.single().ok();
     let slots = player.map(|(book, _)| book.slots()).unwrap_or(&[]);
+    for (root, mut node) in &mut cards {
+        node.display = if slots.get(root.0).is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
     for (label, mut text, mut color) in &mut labels {
         let slot = slots.get(label.0);
         color.0 = if slot.is_some() {
@@ -141,23 +153,9 @@ fn update(
                 }
                 if !s.level.effect.is_offensive() {
                     let shield = player.map_or(0.0, |(_, b)| b.current());
-                    format!(
-                        "{} {} {}   {:.0} HP\n{} {:.1}s",
-                        name,
-                        t(language, UiText::Level),
-                        s.rank,
-                        shield,
-                        t(language, UiText::Refill),
-                        s.remaining()
-                    )
+                    format!("{name}\nLv{}  {shield:.0}", s.rank)
                 } else {
-                    format!(
-                        "{} {} {}\n{:.1}s",
-                        name,
-                        t(language, UiText::Level),
-                        s.rank,
-                        s.remaining()
-                    )
+                    format!("{name}\nLv{}", s.rank)
                 }
             },
         );

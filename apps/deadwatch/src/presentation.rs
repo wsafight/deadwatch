@@ -25,8 +25,9 @@ use bevy::{
 use crate::app_state::GameState;
 use crate::game::{
     Boss, Elite, Enemy, EnemyAction, EnemyKind, ExperienceGem, Facing, GameplayConfig,
-    HealingPickup, Health, InactiveEnemy, InactiveExperienceGem, InactiveHealingPickup,
-    InactiveProjectile, Invulnerability, Player, RunKit, WorldAltar, WorldPosition,
+    GoldPickup, HealingPickup, Health, InactiveEnemy, InactiveExperienceGem, InactiveGoldPickup,
+    InactiveHealingPickup, InactiveProjectile, Invulnerability, Player, RunKit, WorldAltar,
+    WorldPosition,
 };
 use configuration::refresh_actor_meshes;
 use weapons::{attach_orbital_visuals, attach_projectile_visuals, setup_weapon_assets};
@@ -76,6 +77,7 @@ impl Plugin for PresentationPlugin {
                     attach_projectile_visuals,
                     attach_orbital_visuals,
                     attach_gem_visuals,
+                    attach_gold_visuals,
                     attach_healing_visuals,
                     attach_altar_visuals,
                     sync_telegraphs,
@@ -97,6 +99,7 @@ struct VisualAssets {
     brute_mesh: Handle<Mesh>,
     hunter_mesh: Handle<Mesh>,
     gem_mesh: Handle<Mesh>,
+    gold_mesh: Handle<Mesh>,
     healing_mesh: Handle<Mesh>,
     player_material: Handle<StandardMaterial>,
     player_marker_material: Handle<StandardMaterial>,
@@ -110,6 +113,7 @@ struct VisualAssets {
     volatile_material: Handle<StandardMaterial>,
     commander_material: Handle<StandardMaterial>,
     gem_material: Handle<StandardMaterial>,
+    gold_material: Handle<StandardMaterial>,
     healing_material: Handle<StandardMaterial>,
     telegraph_mesh: Handle<Mesh>,
     telegraph_material: Handle<StandardMaterial>,
@@ -215,7 +219,8 @@ fn setup_scene(
         walker_mesh: meshes.add(Cylinder::new(config.enemies.base_radius, 28.0)),
         brute_mesh: meshes.add(Cylinder::new(config.enemies.base_radius, 34.0)),
         hunter_mesh: meshes.add(Cone::new(config.enemies.base_radius, 34.0)),
-        gem_mesh: meshes.add(Cuboid::from_length(12.0)),
+        gem_mesh: meshes.add(Sphere::new(5.2)),
+        gold_mesh: meshes.add(Cylinder::new(5.4, 1.6)),
         healing_mesh: meshes.add(healing_mesh()),
         player_material: materials.add(surface(Color::srgb(0.12, 0.82, 0.55), 0.32)),
         player_marker_material: materials.add(glow(Color::srgb(0.16, 0.92, 0.64), 8.0)),
@@ -228,8 +233,9 @@ fn setup_scene(
         swift_material: materials.add(glow(Color::srgb(0.20, 0.85, 0.90), 4.0)),
         volatile_material: materials.add(glow(Color::srgb(0.95, 0.85, 0.15), 5.0)),
         commander_material: materials.add(glow(Color::srgb(0.72, 0.28, 0.88), 4.0)),
-        gem_material: materials.add(glow(Color::srgb(0.08, 0.54, 1.0), 6.0)),
-        healing_material: materials.add(glow(Color::srgb(0.12, 0.94, 0.42), 6.0)),
+        gem_material: materials.add(glow(Color::srgb(0.35, 0.78, 1.0), 10.0)),
+        gold_material: materials.add(glow(Color::srgb(1.0, 0.78, 0.22), 8.0)),
+        healing_material: materials.add(glow(Color::srgb(0.25, 1.0, 0.48), 8.0)),
         telegraph_mesh: meshes.add(Cuboid::new(18.0, 1.4, 110.0)),
         telegraph_material: materials.add(StandardMaterial {
             base_color: Color::srgba(1.0, 0.55, 0.12, 0.55),
@@ -393,6 +399,23 @@ fn attach_gem_visuals(
     }
 }
 
+fn attach_gold_visuals(
+    mut commands: Commands,
+    assets: Res<VisualAssets>,
+    golds: Query<(Entity, &WorldPosition), Added<GoldPickup>>,
+) {
+    for (entity, position) in &golds {
+        commands.entity(entity).insert((
+            Mesh3d(assets.gold_mesh.clone()),
+            MeshMaterial3d(assets.gold_material.clone()),
+            world_transform(position.0, 4.0),
+            WorldVisual::at_height(4.0),
+            Visibility::Visible,
+            NotShadowCaster,
+        ));
+    }
+}
+
 fn attach_healing_visuals(
     mut commands: Commands,
     assets: Res<VisualAssets>,
@@ -430,15 +453,18 @@ fn attach_altar_visuals(
 fn sync_telegraphs(
     mut commands: Commands,
     assets: Res<VisualAssets>,
-    enemies: Query<(
-        Entity,
-        &WorldPosition,
-        &Facing,
-        &EnemyAction,
-        Option<&Boss>,
-        Option<&Enemy>,
-    )>,
-    existing: Query<(Entity, &AttackTelegraph)>,
+    enemies: Query<
+        (
+            Entity,
+            &WorldPosition,
+            &Facing,
+            &EnemyAction,
+            Option<&Boss>,
+            Option<&Enemy>,
+        ),
+        Without<AttackTelegraph>,
+    >,
+    existing: Query<(Entity, &AttackTelegraph), Without<EnemyAction>>,
 ) {
     let mut needed = std::collections::HashSet::new();
     for (entity, position, facing, action, boss, enemy) in &enemies {
@@ -490,6 +516,7 @@ fn hide_inactive_visuals(
             Added<InactiveEnemy>,
             Added<InactiveProjectile>,
             Added<InactiveExperienceGem>,
+            Added<InactiveGoldPickup>,
             Added<InactiveHealingPickup>,
         )>,
     >,
@@ -503,7 +530,10 @@ fn hide_inactive_visuals(
 fn animate_visuals(
     time: Res<Time>,
     mut players: Query<(&Health, &Invulnerability, &mut Visibility), With<Player>>,
-    mut gems: Query<(&WorldVisual, &mut Transform), (With<ExperienceGem>, Without<Player>)>,
+    mut gems: Query<
+        (&WorldVisual, &mut Transform),
+        (Or<(With<ExperienceGem>, With<GoldPickup>)>, Without<Player>),
+    >,
 ) {
     for (health, invulnerability, mut visibility) in &mut players {
         let next = if health.current > 0.0

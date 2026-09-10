@@ -270,6 +270,7 @@ pub fn read_player_input(
                 position.0 + dash * config.player.dodge_distance,
                 config.player.radius,
             );
+            state.axe_spin = state.axe_spin.max(1.25);
             if let Some(invuln) = invuln.as_mut() {
                 invuln.remaining = invuln.remaining.max(0.18);
             }

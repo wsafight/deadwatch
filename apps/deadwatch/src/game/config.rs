@@ -144,7 +144,7 @@ fn default_gold_budget() -> usize {
     1024
 }
 fn default_dodge_charges() -> u32 {
-    2
+    1
 }
 fn default_dodge_recharge() -> f32 {
     5.5

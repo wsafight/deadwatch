@@ -108,11 +108,16 @@ pub(super) fn update(
     for mut panel in &mut panels {
         panel.display = if open.0 { Display::Flex } else { Display::None };
     }
-    if !open.0 {
-        return;
-    }
     let data = profile.data();
     let language = data.language;
+    if !open.0 {
+        for (mut text, label, _) in &mut labels {
+            if matches!(label.map(|l| &l.0), Some(Setting::Open)) {
+                text.0 = t(language, UiText::CampProfile).into();
+            }
+        }
+        return;
+    }
     for (mut text, label, summary) in &mut labels {
         let value = if summary.is_some() {
             let status = if profile.writable() {
@@ -312,7 +317,7 @@ fn action_name(language: crate::game::profile::Language, action: Action) -> &'st
         (Language::English, Action::Restart) => "Restart",
         (Language::Chinese, Action::Restart) => "重新开始",
         (Language::English, Action::Dodge) => "Dodge",
-        (Language::Chinese, Action::Dodge) => "闪避",
+        (Language::Chinese, Action::Dodge) => "闪",
         (Language::English, Action::Overdrive) => "Overdrive",
         (Language::Chinese, Action::Overdrive) => "过载",
     }

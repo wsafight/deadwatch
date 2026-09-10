@@ -4,7 +4,7 @@
         radius: 20.0,
         health: 100.0,
         contact_invulnerability: 0.65,
-        dodge_charges: 2,
+        dodge_charges: 1,
         dodge_recharge: 5.5,
         dodge_distance: 165.0,
     ),

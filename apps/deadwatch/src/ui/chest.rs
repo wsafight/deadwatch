@@ -149,42 +149,13 @@ pub(super) fn setup(mut commands: Commands) {
         });
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn update(
+pub(super) fn update_open(
     state: Res<State<GameState>>,
     chests: Res<ChestState>,
-    inventory: Res<ItemInventory>,
-    framework: Res<FrameworkConfig>,
-    profile: Res<Profile>,
-    mut overlays: Query<&mut Node, (With<ChestOverlay>, Without<ChestCard>)>,
-    mut cards: Query<(&ChestCard, &mut Node), Without<ChestOverlay>>,
-    mut titles: Query<(&ChestTitle, &mut Text)>,
-    mut effects: Query<(&ChestEffect, &mut Text), Without<ChestTitle>>,
-    mut hint: Query<
-        &mut Text,
-        (
-            With<ChestReplaceHint>,
-            Without<ChestTitle>,
-            Without<ChestEffect>,
-        ),
-    >,
-    mut replaces: Query<(
-        &mut ChestReplace,
-        &mut Node,
-        &mut BackgroundColor,
-        &Children,
-    )>,
-    mut labels: Query<
-        &mut Text,
-        (
-            Without<ChestTitle>,
-            Without<ChestEffect>,
-            Without<ChestReplaceHint>,
-        ),
-    >,
+    mut overlays: Query<&mut Node, (With<ChestOverlay>, Without<ChestCard>, Without<ChestReplace>)>,
+    mut cards: Query<(&ChestCard, &mut Node), (Without<ChestOverlay>, Without<ChestReplace>)>,
 ) {
     let open = *state.get() == GameState::ChestOpen;
-    let language = profile.data().language;
     for mut node in &mut overlays {
         node.display = if open { Display::Flex } else { Display::None };
     }
@@ -195,6 +166,27 @@ pub(super) fn update(
             Display::None
         };
     }
+}
+
+pub(super) fn update_copy(
+    state: Res<State<GameState>>,
+    chests: Res<ChestState>,
+    inventory: Res<ItemInventory>,
+    framework: Res<FrameworkConfig>,
+    profile: Res<Profile>,
+    mut titles: Query<(&ChestTitle, &mut Text)>,
+    mut effects: Query<(&ChestEffect, &mut Text), Without<ChestTitle>>,
+    mut hint: Query<
+        &mut Text,
+        (
+            With<ChestReplaceHint>,
+            Without<ChestTitle>,
+            Without<ChestEffect>,
+        ),
+    >,
+) {
+    let open = *state.get() == GameState::ChestOpen;
+    let language = profile.data().language;
     for (title, mut text) in &mut titles {
         text.0 = chests
             .offer
@@ -222,6 +214,33 @@ pub(super) fn update(
             String::new()
         };
     }
+}
+
+pub(super) fn update_replace(
+    state: Res<State<GameState>>,
+    chests: Res<ChestState>,
+    inventory: Res<ItemInventory>,
+    profile: Res<Profile>,
+    mut replaces: Query<
+        (
+            &mut ChestReplace,
+            &mut Node,
+            &mut BackgroundColor,
+            &Children,
+        ),
+        (Without<ChestOverlay>, Without<ChestCard>),
+    >,
+    mut labels: Query<
+        &mut Text,
+        (
+            Without<ChestTitle>,
+            Without<ChestEffect>,
+            Without<ChestReplaceHint>,
+        ),
+    >,
+) {
+    let open = *state.get() == GameState::ChestOpen;
+    let language = profile.data().language;
     let stacks: Vec<_> = inventory
         .stacks()
         .iter()

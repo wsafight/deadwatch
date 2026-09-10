@@ -252,6 +252,7 @@ impl Plugin for GamePlugin {
                     steer_enemies,
                     objective::steer_boss,
                     attract_experience.in_set(PickupSet::Attract),
+                    spin_axe,
                     move_orbiting_weapons,
                     tick_orbital_hit_cooldowns,
                     battle::apply_status_motion,

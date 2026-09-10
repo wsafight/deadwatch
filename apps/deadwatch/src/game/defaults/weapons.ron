@@ -95,7 +95,7 @@
             id: "axe",
             name: "AXE",
             evolution: Some((name: "CLEAVE", passive: "armor", rank: 2, damage_multiplier: 1.45, cooldown_multiplier: 0.88, extra_count: 0, cleave: true)),
-            behavior: Orbital((radius: 16.0, orbit_radius: 64.0, angular_speed: 1.55)),
+            behavior: Orbital((radius: 18.0, orbit_radius: 70.0, angular_speed: 0.0)),
             levels: [
                 (damage: 22.0, cooldown: 0.40, count: 1),
                 (damage: 28.0, cooldown: 0.36, count: 1),
