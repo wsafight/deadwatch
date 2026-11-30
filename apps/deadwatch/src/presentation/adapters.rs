@@ -63,22 +63,6 @@ pub(super) fn player_model_index(loadout: &str) -> usize {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn loadouts_use_matching_catalog_paths() {
-        let catalog = model_catalog();
-        for id in ["survivor", "runner", "medic", "breaker", "warden", "ghost"] {
-            let index = player_model_index(id);
-            assert_eq!(catalog.0[index].path, player_model_path(id), "{id}");
-        }
-        assert_eq!(player_model_index("warden"), 0);
-        assert_ne!(player_model_index("survivor"), player_model_index("medic"));
-        assert_ne!(player_model_index("breaker"), player_model_index("warden"));
-    }
-}
 pub(super) fn sync_policy(
     state: Res<State<GameState>>,
     profile: Res<Profile>,
@@ -100,5 +84,22 @@ pub(super) fn report_model_loads(
         if let survivors_presentation::models::ModelLoadState::Failed(error) = &change.state {
             warn!("Model {} uses its proxy: {error}", change.index);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loadouts_use_matching_catalog_paths() {
+        let catalog = model_catalog();
+        for id in ["survivor", "runner", "medic", "breaker", "warden", "ghost"] {
+            let index = player_model_index(id);
+            assert_eq!(catalog.0[index].path, player_model_path(id), "{id}");
+        }
+        assert_eq!(player_model_index("warden"), 0);
+        assert_ne!(player_model_index("survivor"), player_model_index("medic"));
+        assert_ne!(player_model_index("breaker"), player_model_index("warden"));
     }
 }

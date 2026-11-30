@@ -168,6 +168,8 @@ pub fn resolve_enemy_deaths(
     }
 }
 
+type GoldDropPlayerFilter = (With<super::super::Player>, Without<Enemy>);
+
 #[derive(SystemParam)]
 pub(crate) struct GoldDrops<'w, 's> {
     inactive: Query<'w, 's, Entity, With<InactiveGoldPickup>>,
@@ -175,12 +177,7 @@ pub(crate) struct GoldDrops<'w, 's> {
     overflow: ResMut<'w, OverflowGold>,
     build: Res<'w, PlayerBuild>,
     damage: MessageWriter<'w, super::super::DamageMessage>,
-    players: Query<
-        'w,
-        's,
-        (Entity, &'static WorldPosition),
-        (With<super::super::Player>, Without<Enemy>),
-    >,
+    players: Query<'w, 's, (Entity, &'static WorldPosition), GoldDropPlayerFilter>,
 }
 
 fn gold_drop(kind: EnemyKind, elite: bool, boss: bool, greed: f32) -> u64 {

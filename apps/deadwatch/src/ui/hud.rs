@@ -258,13 +258,18 @@ fn update(
     }
 }
 
+type ElitePingFilter = (With<Elite>, Without<Player>, Without<WorldChest>);
+type BossPingFilter = (With<Boss>, Without<Player>, Without<Elite>);
+type AltarPingFilter = (With<WorldAltar>, Without<Player>, Without<Boss>);
+
+#[allow(clippy::too_many_arguments)]
 fn update_minimap(
     state: Res<State<GameState>>,
     players: Query<&WorldPosition, With<Player>>,
     chests: Query<&WorldPosition, (With<WorldChest>, Without<Player>)>,
-    elites: Query<&WorldPosition, (With<Elite>, Without<Player>, Without<WorldChest>)>,
-    bosses: Query<&WorldPosition, (With<Boss>, Without<Player>, Without<Elite>)>,
-    altars: Query<&WorldPosition, (With<WorldAltar>, Without<Player>, Without<Boss>)>,
+    elites: Query<&WorldPosition, ElitePingFilter>,
+    bosses: Query<&WorldPosition, BossPingFilter>,
+    altars: Query<&WorldPosition, AltarPingFilter>,
     mut maps: Query<&mut Node, (With<HudMinimap>, Without<HudPing>)>,
     mut pings: Query<(&mut HudPing, &mut Node, &mut BackgroundColor), Without<HudMinimap>>,
 ) {

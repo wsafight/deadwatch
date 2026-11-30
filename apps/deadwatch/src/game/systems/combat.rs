@@ -170,19 +170,25 @@ pub fn resolve_enemy_bolts(
     }
 }
 
+type ExploderPlayerQuery<'w, 's> =
+    Query<'w, 's, (Entity, &'static WorldPosition, &'static Health), (With<Player>, Without<Enemy>)>;
+type ExploderEnemyQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static WorldPosition,
+        &'static Enemy,
+        &'static mut Health,
+        &'static crate::game::EnemyAction,
+    ),
+    (With<Enemy>, Without<Player>),
+>;
+
 pub fn resolve_exploder_bursts(
     mut stats: ResMut<RunStats>,
     mut damage: MessageWriter<DamageMessage>,
-    players: Query<(Entity, &WorldPosition, &Health), (With<Player>, Without<Enemy>)>,
-    mut enemies: Query<
-        (
-            &WorldPosition,
-            &Enemy,
-            &mut Health,
-            &crate::game::EnemyAction,
-        ),
-        (With<Enemy>, Without<Player>),
-    >,
+    players: ExploderPlayerQuery,
+    mut enemies: ExploderEnemyQuery,
 ) {
     let Ok((player, player_pos, player_health)) = players.single() else {
         return;

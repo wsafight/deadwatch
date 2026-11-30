@@ -112,12 +112,12 @@ pub fn tick_corpse_blocks(
     }
 }
 
+type CorpseActorFilter = (Or<(With<Player>, With<Enemy>)>, Without<CorpseBlock>);
+type AltarPlayerFilter = (With<Player>, Without<WorldAltar>);
+
 pub fn collide_corpse_blocks(
     blocks: Query<(&WorldPosition, &Collider), With<CorpseBlock>>,
-    mut actors: Query<
-        (&mut WorldPosition, &Collider),
-        (Or<(With<Player>, With<Enemy>)>, Without<CorpseBlock>),
-    >,
+    mut actors: Query<(&mut WorldPosition, &Collider), CorpseActorFilter>,
 ) {
     for (block_pos, block) in &blocks {
         for (mut position, collider) in &mut actors {
@@ -137,7 +137,7 @@ pub fn collect_altars(
     mut overdrive: ResMut<Overdrive>,
     mut heal_events: MessageWriter<HealingCollected>,
     mut gold_events: MessageWriter<GoldCollected>,
-    mut players: Query<(&WorldPosition, &mut super::Health), (With<Player>, Without<WorldAltar>)>,
+    mut players: Query<(&WorldPosition, &mut super::Health), AltarPlayerFilter>,
     altars: Query<(Entity, &WorldPosition, &WorldAltar), Without<Player>>,
 ) {
     let Ok((player, mut health)) = players.single_mut() else {

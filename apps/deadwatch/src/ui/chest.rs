@@ -149,11 +149,31 @@ pub(super) fn setup(mut commands: Commands) {
         });
 }
 
+type ChestOverlayFilter = (With<ChestOverlay>, Without<ChestCard>, Without<ChestReplace>);
+type ChestCardFilter = (Without<ChestOverlay>, Without<ChestReplace>);
+type ChestHintFilter = (
+    With<ChestReplaceHint>,
+    Without<ChestTitle>,
+    Without<ChestEffect>,
+);
+type ChestReplaceItem = (
+    &'static mut ChestReplace,
+    &'static mut Node,
+    &'static mut BackgroundColor,
+    &'static Children,
+);
+type ChestReplaceFilter = (Without<ChestOverlay>, Without<ChestCard>);
+type ChestReplaceLabelFilter = (
+    Without<ChestTitle>,
+    Without<ChestEffect>,
+    Without<ChestReplaceHint>,
+);
+
 pub(super) fn update_open(
     state: Res<State<GameState>>,
     chests: Res<ChestState>,
-    mut overlays: Query<&mut Node, (With<ChestOverlay>, Without<ChestCard>, Without<ChestReplace>)>,
-    mut cards: Query<(&ChestCard, &mut Node), (Without<ChestOverlay>, Without<ChestReplace>)>,
+    mut overlays: Query<&mut Node, ChestOverlayFilter>,
+    mut cards: Query<(&ChestCard, &mut Node), ChestCardFilter>,
 ) {
     let open = *state.get() == GameState::ChestOpen;
     for mut node in &mut overlays {
@@ -168,6 +188,7 @@ pub(super) fn update_open(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn update_copy(
     state: Res<State<GameState>>,
     chests: Res<ChestState>,
@@ -176,14 +197,7 @@ pub(super) fn update_copy(
     profile: Res<Profile>,
     mut titles: Query<(&ChestTitle, &mut Text)>,
     mut effects: Query<(&ChestEffect, &mut Text), Without<ChestTitle>>,
-    mut hint: Query<
-        &mut Text,
-        (
-            With<ChestReplaceHint>,
-            Without<ChestTitle>,
-            Without<ChestEffect>,
-        ),
-    >,
+    mut hint: Query<&mut Text, ChestHintFilter>,
 ) {
     let open = *state.get() == GameState::ChestOpen;
     let language = profile.data().language;
@@ -221,23 +235,8 @@ pub(super) fn update_replace(
     chests: Res<ChestState>,
     inventory: Res<ItemInventory>,
     profile: Res<Profile>,
-    mut replaces: Query<
-        (
-            &mut ChestReplace,
-            &mut Node,
-            &mut BackgroundColor,
-            &Children,
-        ),
-        (Without<ChestOverlay>, Without<ChestCard>),
-    >,
-    mut labels: Query<
-        &mut Text,
-        (
-            Without<ChestTitle>,
-            Without<ChestEffect>,
-            Without<ChestReplaceHint>,
-        ),
-    >,
+    mut replaces: Query<ChestReplaceItem, ChestReplaceFilter>,
+    mut labels: Query<&mut Text, ChestReplaceLabelFilter>,
 ) {
     let open = *state.get() == GameState::ChestOpen;
     let language = profile.data().language;

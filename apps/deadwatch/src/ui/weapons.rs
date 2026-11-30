@@ -95,6 +95,8 @@ pub(super) fn setup_weapon_hud(
         });
 }
 
+type WeaponSlotFilter = (Without<WeaponCooldown>, Without<WeaponHud>);
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn update_weapon_hud(
     time: Res<Time>,
@@ -103,7 +105,7 @@ pub(super) fn update_weapon_hud(
     build: Res<PlayerBuild>,
     profile: Res<Profile>,
     mut elapsed: Local<f32>,
-    mut slots: Query<(&WeaponSlot, &mut Node), (Without<WeaponCooldown>, Without<WeaponHud>)>,
+    mut slots: Query<(&WeaponSlot, &mut Node), WeaponSlotFilter>,
     mut labels: Query<(&WeaponLabel, &mut Text, &mut TextColor)>,
     mut fills: Query<(&WeaponCooldown, &mut Node), Without<WeaponSlot>>,
 ) {

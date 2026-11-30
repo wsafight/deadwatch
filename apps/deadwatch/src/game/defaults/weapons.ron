@@ -56,7 +56,7 @@
         (
             id: "nova",
             name: "NOVA",
-            evolution: Some((name: "INFERNO", passive: "haste", rank: 2, damage_multiplier: 1.45, cooldown_multiplier: 0.85, extra_count: 0, burn_zone: true)),
+            evolution: Some((name: "INFERNO", passive: "reach", rank: 2, damage_multiplier: 1.45, cooldown_multiplier: 0.85, extra_count: 0, burn_zone: true)),
             behavior: Projectile((
                 pattern: Radial,
                 radius: 7.0,

@@ -1,5 +1,5 @@
 {
-  "version": "bf4f6be072bb57069ff134247ea8f2da6fa9324a6f54a7e254685267fcd2f39a",
+  "version": "4fd496b9f4893b3ffd586b31652a3b7412e7509bc51b80bfe1b8aaf4e855420f",
   "rhythm": {
     "waves": 17,
     "boss_after_seconds": 590.0,
@@ -35,19 +35,19 @@
     },
     {
       "id": "nova",
-      "level_dps": 220.0,
-      "evolved_dps": 375.29413,
-      "gain": 0.70588243,
+      "level_dps": 366.89655,
+      "evolved_dps": 625.8823,
+      "gain": 0.7058823,
       "assumed_hit_rate": 0.24,
-      "effective_dps": 52.8
+      "effective_dps": 88.05517
     },
     {
       "id": "sword",
-      "level_dps": 375.0,
-      "evolved_dps": 596.59094,
-      "gain": 0.5909091,
+      "level_dps": 311.11108,
+      "evolved_dps": 494.9495,
+      "gain": 0.59090924,
       "assumed_hit_rate": 0.62,
-      "effective_dps": 232.5
+      "effective_dps": 192.88887
     },
     {
       "id": "axe",

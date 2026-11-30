@@ -89,6 +89,10 @@ fn setup(mut commands: Commands) {
             }
         });
 }
+type SkillRootFilter = (With<SkillHud>, Without<Fill>, Without<SlotRoot>);
+type SkillCardFilter = (Without<SkillHud>, Without<Fill>);
+type SkillFillFilter = (Without<SkillHud>, Without<SlotRoot>);
+
 #[allow(clippy::too_many_arguments)]
 fn update(
     time: Res<Time>,
@@ -96,10 +100,10 @@ fn update(
     build: Res<PlayerBuild>,
     profile: Res<Profile>,
     players: Query<(&SkillBook, &Barrier), With<Player>>,
-    mut roots: Query<&mut Node, (With<SkillHud>, Without<Fill>, Without<SlotRoot>)>,
-    mut cards: Query<(&SlotRoot, &mut Node), (Without<SkillHud>, Without<Fill>)>,
+    mut roots: Query<&mut Node, SkillRootFilter>,
+    mut cards: Query<(&SlotRoot, &mut Node), SkillCardFilter>,
     mut labels: Query<(&Label, &mut Text, &mut TextColor)>,
-    mut fills: Query<(&Fill, &mut Node), (Without<SkillHud>, Without<SlotRoot>)>,
+    mut fills: Query<(&Fill, &mut Node), SkillFillFilter>,
     mut elapsed: Local<f32>,
 ) {
     for mut root in &mut roots {
