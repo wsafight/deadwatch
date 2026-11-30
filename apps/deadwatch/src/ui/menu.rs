@@ -103,6 +103,7 @@ fn handle(
     mut view: ResMut<MenuView>,
     mut settings: ResMut<SettingsOpen>,
     mut tab: ResMut<CampTab>,
+    mut camp: Option<ResMut<super::camp_hall::CampHallOpen>>,
     selection: Res<ProfileSelection>,
     profile: Res<Profile>,
     mut slots: MessageWriter<ProfileSlotRequest>,
@@ -114,7 +115,7 @@ fn handle(
         // Discard the click/key that focused the new window or left the previous screen.
         return;
     }
-    if settings.0 {
+    if settings.0 || camp.as_deref().is_some_and(|c| c.0) {
         return;
     }
     let menu = *state.get() == GameState::Menu;
@@ -188,13 +189,17 @@ fn handle(
         Some(MenuAction::Slot(index)) if menu => {
             slots.write(ProfileSlotRequest::Select(index));
         }
-        Some(MenuAction::Settings | MenuAction::Camp) if menu => {
+        Some(MenuAction::Settings) if menu => {
             settings.0 = true;
-            *tab = if action == Some(MenuAction::Settings) {
-                CampTab::Settings
+            *tab = CampTab::Settings;
+        }
+        Some(MenuAction::Camp) if menu => {
+            if let Some(camp) = camp.as_deref_mut() {
+                camp.0 = true;
             } else {
-                CampTab::Training
-            };
+                settings.0 = true;
+                *tab = CampTab::Training;
+            }
         }
         Some(MenuAction::Exit) if menu => {
             exit.write(AppExit::Success);
@@ -227,6 +232,7 @@ fn update(
     state: Res<State<GameState>>,
     view: Res<MenuView>,
     settings: Res<SettingsOpen>,
+    camp: Option<Res<super::camp_hall::CampHallOpen>>,
     profile: Res<Profile>,
     selection: Res<ProfileSelection>,
     config: Res<FrameworkConfig>,
@@ -257,8 +263,10 @@ fn update(
     )>,
 ) {
     let menu = *state.get() == GameState::Menu;
+    let in_camp = camp.as_deref().is_some_and(|c| c.0);
     for (root, mut node) in &mut roots {
         let visible = !settings.0
+            && !in_camp
             && match root.0 {
                 Screen::Home => menu && !view.slots,
                 Screen::Slots => menu && view.slots,
@@ -353,7 +361,7 @@ fn update(
         } else {
             continue;
         };
-        text.0 = value;
+        theme::sync_text(&mut text, value);
     }
     for (button, interaction, mut color, mut border) in &mut buttons {
         let disabled = button.action == MenuAction::Start && !profile.writable();

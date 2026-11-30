@@ -65,7 +65,7 @@ fn error(parent: &mut ChildSpawnerCommands) {
     ));
 }
 
-pub(super) fn setup(mut commands: Commands) {
+pub(super) fn setup(mut commands: Commands, server: Res<AssetServer>) {
     commands
         .spawn((
             ScreenRoot(Screen::Home),
@@ -77,18 +77,42 @@ pub(super) fn setup(mut commands: Commands) {
                 height: percent(100),
                 display: Display::None,
                 overflow: Overflow::scroll_y(),
-                padding: UiRect::axes(percent(6), px(24)),
+                padding: UiRect::axes(percent(7), px(28)),
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
+                justify_content: JustifyContent::FlexStart,
                 ..default()
             },
-            BackgroundColor(theme::scrim(0.62)),
+            BackgroundColor(Color::srgb(0.04, 0.04, 0.05)),
         ))
         .with_children(|root| {
             root.spawn((
+                ImageNode::new(server.load("textures/ui/menu_bg.png")),
                 Node {
-                    width: px(520),
-                    max_width: percent(58),
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                ZIndex(-2),
+            ));
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.03, 0.03, 0.04, 0.34)),
+                ZIndex(-1),
+            ));
+            root.spawn((
+                Node {
+                    width: px(460),
+                    max_width: percent(54),
                     min_width: px(320),
                     padding: UiRect::all(px(28)),
                     flex_direction: FlexDirection::Column,
@@ -98,8 +122,8 @@ pub(super) fn setup(mut commands: Commands) {
                     border_radius: theme::radius_lg(),
                     ..default()
                 },
-                BackgroundColor(theme::surface_raised()),
-                BorderColor::all(theme::border()),
+                BackgroundColor(Color::srgba(0.06, 0.06, 0.07, 0.86)),
+                BorderColor::all(Color::srgba(0.84, 0.66, 0.36, 0.48)),
             ))
             .with_children(|menu| {
                 menu.spawn((

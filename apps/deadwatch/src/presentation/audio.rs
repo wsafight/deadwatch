@@ -1,4 +1,10 @@
-use crate::{app_state::GameState, game::Boss};
+use crate::{
+    app_state::GameState,
+    game::{
+        Boss,
+        hero_powers::{HeroArchetype, HeroSkillTriggered},
+    },
+};
 use bevy::{audio::Volume, ecs::system::SystemParam, prelude::*};
 use survivors_gameplay::{
     ActorDefeated, WeaponFired,
@@ -126,6 +132,7 @@ struct GameplayAudioEvents<'w, 's> {
     shots: MessageReader<'w, 's, WeaponFired>,
     defeats: MessageReader<'w, 's, ActorDefeated>,
     skills: MessageReader<'w, 's, SkillFeedback>,
+    hero_skills: MessageReader<'w, 's, HeroSkillTriggered>,
     abilities: MessageReader<'w, 's, AbilityPulse>,
     xp: MessageReader<'w, 's, ExperienceCollected>,
     gold: MessageReader<'w, 's, GoldCollected>,
@@ -156,6 +163,10 @@ fn play_gameplay_audio(
         } else {
             normal_defeat = true;
         }
+    }
+    let mut hero_skill_kind = None;
+    for trigger in events.hero_skills.read() {
+        hero_skill_kind = Some(trigger.hero);
     }
     let has_skill =
         events.skills.read().next().is_some() || events.abilities.read().next().is_some();
@@ -188,6 +199,17 @@ fn play_gameplay_audio(
 
     if boss_telegraph_started {
         spawn_cue(&mut commands, &mut voices, &bank.boss_telegraph, vol, 1.15);
+    }
+    if let Some(hero) = hero_skill_kind {
+        let primary = match hero {
+            HeroArchetype::Medic => &bank.heal,
+            HeroArchetype::Breaker | HeroArchetype::Warden => &bank.elite_defeat,
+            _ => &bank.skill,
+        };
+        spawn_cue(&mut commands, &mut voices, primary, vol, 1.12);
+        if matches!(hero, HeroArchetype::Breaker | HeroArchetype::Warden | HeroArchetype::Medic) {
+            spawn_cue(&mut commands, &mut voices, &bank.skill, vol, 0.85);
+        }
     }
     if has_upgrade && cooldowns.upgrade <= 0.0 && spawn_cue(&mut commands, &mut voices, &bank.upgrade, vol, 1.0) {
         cooldowns.upgrade = 0.25;

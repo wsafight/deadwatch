@@ -20,7 +20,7 @@ pub(super) fn setup(
 ) {
     let material = materials.add(StandardMaterial {
         base_color_texture: Some(images.add(glow_texture())),
-        base_color: Color::WHITE,
+        base_color: Color::linear_rgb(2.4, 2.4, 2.4),
         alpha_mode: AlphaMode::Add,
         unlit: true,
         cull_mode: None,

@@ -35,19 +35,57 @@ pub(super) fn hero_role(language: Language, id: &str) -> &'static str {
 
 pub(super) fn hero_blurb(language: Language, id: &str) -> &'static str {
     match (language, id) {
-        (Language::English, "survivor") => "Pistol and lightning. All-rounder.",
-        (Language::Chinese, "survivor") => "手枪与闪电，开局全能清杂。",
-        (Language::English, "runner") => "Fast sword and frost. Kite and survive.",
-        (Language::Chinese, "runner") => "短刀快攻与冰霜，近身风筝生存。",
-        (Language::English, "medic") => "Shields and sustain. Low burst.",
-        (Language::Chinese, "medic") => "护盾续航，爆发偏低。",
-        (Language::English, "breaker") => "Fire and explosions. Fragile.",
-        (Language::Chinese, "breaker") => "火焰爆炸，清得快防得薄。",
-        (Language::English, "warden") => "Space spins the axe. Armor and thorns.",
-        (Language::Chinese, "warden") => "空格挥斧转圈，护甲荆棘贴身作战。",
-        (Language::English, "ghost") => "Execute low-health elites.",
-        (Language::Chinese, "ghost") => "标记斩杀，专克精英。",
+        (Language::English, "survivor") => "Space: Thunder Leap (chain lightning). Kills refund cooldown.",
+        (Language::Chinese, "survivor") => "战技【雷霆跃迁】落点天雷链击；击杀缩减冷却。",
+        (Language::English, "runner") => "Space: Frost Blink (+45% range, twin ice blasts). Fast dash & +1 charge.",
+        (Language::Chinese, "runner") => "战技【霜影瞬步】超远双端冰爆；自带高速与额外充能。",
+        (Language::English, "medic") => "Space: Holy Nova (heal 18 HP + knockback). Auto-heals every 5s.",
+        (Language::Chinese, "medic") => "战技【圣洁裁决】瞬回18血并震退周围；每5秒自动圣疗。",
+        (Language::English, "breaker") => "Space: Scorched Nova (high-dmg fire blast). 28% chain corpse blast.",
+        (Language::Chinese, "breaker") => "战技【焦土新星】原地烈焰轰炸；自带28%连环殉爆。",
+        (Language::English, "warden") => "Space: Earthshaker Spin (AOE slam + 3.5s thorns). Built-in armor.",
+        (Language::Chinese, "warden") => "战技【裂地旋风】重击震荡+3.5秒荆棘反伤；自带常驻减伤。",
+        (Language::English, "ghost") => "Space: Shadow Reap (1.2s invuln + executes <45% HP). +30% vs wounded.",
+        (Language::Chinese, "ghost") => "战技【暗影收割】1.2秒潜行并处决45%血以下敌人；残血增伤。",
         _ => "",
+    }
+}
+
+pub(super) fn hero_skill_name(language: Language, id: &str) -> &'static str {
+    match (language, id) {
+        (Language::English, "survivor") => "Thunder Leap",
+        (Language::Chinese, "survivor") => "雷霆跃迁",
+        (Language::English, "runner") => "Frost Blink",
+        (Language::Chinese, "runner") => "霜影瞬步",
+        (Language::English, "medic") => "Holy Nova",
+        (Language::Chinese, "medic") => "圣洁裁决",
+        (Language::English, "breaker") => "Scorched Nova",
+        (Language::Chinese, "breaker") => "焦土新星",
+        (Language::English, "warden") => "Earthshaker",
+        (Language::Chinese, "warden") => "裂地旋风",
+        (Language::English, "ghost") => "Shadow Reap",
+        (Language::Chinese, "ghost") => "暗影收割",
+        _ => "Skill",
+    }
+}
+
+pub(super) fn quest_text<'a>(
+    language: Language,
+    id: &str,
+    fallback_name: &'a str,
+    fallback_desc: &'a str,
+) -> (&'a str, &'a str) {
+    if language == Language::English {
+        return (fallback_name, fallback_desc);
+    }
+    match id {
+        "first_run" => ("初探地牢", "完成 1 局守夜"),
+        "hunter_100" => ("猎杀初试", "累计击败 100 名敌人"),
+        "veteran" => ("百战老兵", "累计完成 5 局守夜"),
+        "hunter_500" => ("肃清城区", "累计击败 500 名敌人"),
+        "first_win" => ("黎明突围", "赢得 1 局最终胜利"),
+        "campaign" => ("暗夜战役", "先完成 1 局守夜，再赢得 1 局胜利"),
+        _ => (fallback_name, fallback_desc),
     }
 }
 

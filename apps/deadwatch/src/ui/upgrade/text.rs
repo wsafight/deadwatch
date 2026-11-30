@@ -107,11 +107,12 @@ pub(super) fn effect(
                 .map(|u| u.description.as_str())
                 .unwrap_or("");
             let delta = passive_delta(id.as_str(), build, language);
+            let synergy = evolution_synergy_hint(id.as_str(), catalog, arsenal, language);
             if delta.is_empty() {
-                item_description(language, id.as_str(), fallback)
+                format!("{}{synergy}", item_description(language, id.as_str(), fallback))
             } else {
                 format!(
-                    "{delta}\n{}",
+                    "{delta}\n{}{synergy}",
                     item_description(language, id.as_str(), fallback)
                 )
             }
@@ -179,6 +180,35 @@ pub(super) fn effect(
             let diffs = augment_diffs(augment, language);
             format!("{diffs}\n→ {skill_name}")
         }
+    }
+}
+
+fn evolution_synergy_hint(
+    passive_id: &str,
+    catalog: &WeaponCatalog,
+    arsenal: &Arsenal,
+    language: Language,
+) -> String {
+    let mut matches = Vec::new();
+    for slot in arsenal.0.entries() {
+        let Some((_, weapon)) = catalog.find(slot.id()) else {
+            continue;
+        };
+        if weapon
+            .evolution
+            .as_ref()
+            .is_some_and(|evo| evo.passive.as_str() == passive_id)
+        {
+            matches.push(item_name(language, weapon.id.as_str(), weapon.name.as_str()));
+        }
+    }
+    if matches.is_empty() {
+        return String::new();
+    }
+    let joined = matches.join(" / ");
+    match language {
+        Language::Chinese => format!("\n★ 进化羁绊：{joined}"),
+        Language::English => format!("\n★ EVOLVES: {joined}"),
     }
 }
 

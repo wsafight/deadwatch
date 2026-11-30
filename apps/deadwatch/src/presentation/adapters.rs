@@ -41,6 +41,7 @@ fn player_source(path: &str, scale: f32) -> ModelSource {
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn player_model_path(loadout: &str) -> &'static str {
     match loadout {
         "survivor" => "models/Rogue.glb",
@@ -53,6 +54,7 @@ pub(super) fn player_model_path(loadout: &str) -> &'static str {
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn player_model_index(loadout: &str) -> usize {
     match loadout {
         "survivor" => 4,

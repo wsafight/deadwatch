@@ -138,7 +138,7 @@ fn update(
         } else {
             theme::faint()
         };
-        text.0 = slot.map_or_else(
+        let next = slot.map_or_else(
             || t(language, UiText::Locked).into(),
             |s| {
                 let name_id = s
@@ -163,6 +163,7 @@ fn update(
                 }
             },
         );
+        theme::sync_text(&mut text, next);
     }
     for (fill, mut node) in &mut fills {
         let slot = slots.get(fill.0);

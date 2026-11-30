@@ -101,7 +101,20 @@ pub fn resolve_enemy_deaths(
         }
         release_enemy(&mut commands, entity);
         stats.kills = stats.kills.saturating_add(1);
-        let coins = gold_drop(enemy.kind, elite.is_some(), boss.is_some(), greed);
+        stats.combo = stats.combo.saturating_add(1);
+        stats.combo_timer = 3.6;
+        stats.best_combo = stats.best_combo.max(stats.combo);
+        let streak_bonus = 1.0 + ((stats.combo / 20).min(5) as f32) * 0.12;
+        let curse_bonus = gold
+            .curse
+            .as_deref()
+            .map_or(1.0, |c| c.tier.reward_mult());
+        let coins = gold_drop(
+            enemy.kind,
+            elite.is_some(),
+            boss.is_some(),
+            greed * streak_bonus * curse_bonus,
+        );
         if gold_slots == 0 {
             gold.overflow.0 = gold.overflow.0.saturating_add(coins);
         } else {
@@ -176,6 +189,7 @@ pub(crate) struct GoldDrops<'w, 's> {
     active: Query<'w, 's, (), With<GoldPickup>>,
     overflow: ResMut<'w, OverflowGold>,
     build: Res<'w, PlayerBuild>,
+    curse: Option<Res<'w, super::super::curse::RunCurse>>,
     damage: MessageWriter<'w, super::super::DamageMessage>,
     players: Query<'w, 's, (Entity, &'static WorldPosition), GoldDropPlayerFilter>,
 }

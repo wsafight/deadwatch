@@ -6,6 +6,7 @@ use crate::game::{
 use bevy::{
     asset::RenderAssetUsages,
     gltf::GltfAssetLabel,
+    image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor},
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
@@ -39,9 +40,10 @@ pub(super) fn setup(
     spawn_floor(&mut commands, &server, &mut meshes, &mut materials);
 
     let cube = meshes.add(Cuboid::from_length(1.0));
+    let stone_tex = load_tiled_stone(&server);
     let stone = materials.add(StandardMaterial {
         base_color: Color::srgb(0.82, 0.80, 0.76),
-        base_color_texture: Some(server.load("textures/stone_floor.png")),
+        base_color_texture: Some(stone_tex.clone()),
         perceptual_roughness: 0.9,
         metallic: 0.03,
         unlit: true,
@@ -49,7 +51,7 @@ pub(super) fn setup(
     });
     let stone_dark = materials.add(StandardMaterial {
         base_color: Color::srgb(0.62, 0.60, 0.56),
-        base_color_texture: Some(server.load("textures/stone_floor.png")),
+        base_color_texture: Some(stone_tex),
         perceptual_roughness: 0.94,
         metallic: 0.04,
         unlit: true,
@@ -173,9 +175,9 @@ pub(super) fn setup(
                 MapScenery,
                 PointLight {
                     color: Color::srgb(1.0, 0.72, 0.42),
-                    intensity: 14_000.0,
-                    range: 140.0,
-                    radius: 12.0,
+                    intensity: 1_800_000.0,
+                    range: 240.0,
+                    radius: 14.0,
                     shadow_maps_enabled: false,
                     ..default()
                 },
@@ -222,6 +224,19 @@ pub(super) fn setup(
     spawn_boundary(&mut commands, &cube, &stone_dark, &ward);
 }
 
+fn load_tiled_stone(server: &AssetServer) -> Handle<Image> {
+    server
+        .load_builder()
+        .with_settings(|settings: &mut ImageLoaderSettings| {
+            settings.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                address_mode_u: ImageAddressMode::Repeat,
+                address_mode_v: ImageAddressMode::Repeat,
+                ..default()
+            });
+        })
+        .load("textures/stone_floor.png")
+}
+
 fn spawn_floor(
     commands: &mut Commands,
     server: &AssetServer,
@@ -229,11 +244,11 @@ fn spawn_floor(
     materials: &mut Assets<StandardMaterial>,
 ) {
     let material = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        base_color_texture: Some(server.load("textures/stone_floor.png")),
-        perceptual_roughness: 0.92,
+        base_color: Color::srgb(0.95, 0.94, 0.92),
+        base_color_texture: Some(load_tiled_stone(server)),
+        perceptual_roughness: 0.88,
         metallic: 0.04,
-        reflectance: 0.12,
+        reflectance: 0.20,
         ..default()
     });
     commands.spawn((
@@ -247,6 +262,7 @@ fn floor_mesh() -> Mesh {
     let cells = ((ARENA_HALF * 2.0) / FLOOR_TILE) as i32;
     let mut positions = Vec::with_capacity((cells * cells * 4) as usize);
     let mut normals = Vec::with_capacity(positions.capacity());
+    let mut tangents = Vec::with_capacity(positions.capacity());
     let mut uvs = Vec::with_capacity(positions.capacity());
     let mut indices = Vec::with_capacity((cells * cells * 6) as usize);
 
@@ -267,7 +283,8 @@ fn floor_mesh() -> Mesh {
                 [x0, height, z1],
             ]);
             normals.extend_from_slice(&[[0.0, 1.0, 0.0]; 4]);
-            let repeat = 0.011;
+            tangents.extend_from_slice(&[[1.0, 0.0, 0.0, 1.0]; 4]);
+            let repeat = 0.0085;
             uvs.extend_from_slice(&[
                 [x0 * repeat, z0 * repeat],
                 [x1 * repeat, z0 * repeat],
@@ -291,6 +308,7 @@ fn floor_mesh() -> Mesh {
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tangents)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
     .with_inserted_indices(Indices::U32(indices))
 }
@@ -360,9 +378,9 @@ fn spawn_center_ward(
             MapScenery,
             PointLight {
                 color: Color::srgb(1.0, 0.78, 0.48),
-                intensity: 10_000.0,
-                range: 150.0,
-                radius: 12.0,
+                intensity: 1_600_000.0,
+                range: 240.0,
+                radius: 14.0,
                 shadow_maps_enabled: false,
                 ..default()
             },

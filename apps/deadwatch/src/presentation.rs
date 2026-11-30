@@ -1,11 +1,13 @@
 mod adapters;
 mod audio;
-mod configuration;
 mod feedback;
 mod map;
 mod menu;
 mod particles;
 mod polish;
+mod sprites;
+mod vfx;
+mod vfx_skills;
 mod visuals;
 mod weapons;
 
@@ -25,14 +27,15 @@ use bevy::{
 };
 
 use crate::app_state::GameState;
-use crate::game::GameplayConfig;
-use configuration::refresh_actor_meshes;
 use visuals::{
     animate_visuals, attach_altar_visuals, attach_enemy_visuals, attach_gem_visuals,
-    attach_gold_visuals, attach_healing_visuals, attach_player_visual, hide_inactive_visuals,
-    sync_telegraphs,
+    attach_gold_visuals, attach_healing_visuals, attach_player_visual, attach_prop_visuals,
+    hide_inactive_visuals, sync_telegraphs,
 };
-use weapons::{attach_orbital_visuals, attach_projectile_visuals, setup_weapon_assets};
+use weapons::{
+    attach_orbital_visuals, attach_projectile_visuals, emit_weapon_trails, orient_weapon_visuals,
+    setup_weapon_assets,
+};
 
 const CAMERA_OFFSET: Vec3 = Vec3::new(0.0, 680.0, 760.0);
 const CAMERA_VIEW_HEIGHT: f32 = 820.0;
@@ -55,14 +58,24 @@ impl Plugin for PresentationPlugin {
                 ViewPlugin,
                 menu::MenuScenePlugin,
                 particles::GameParticlesPlugin,
+                vfx::CombatVfxPlugin,
                 survivors_presentation::skill_fx::SkillFxPlugin,
             ))
-            .add_systems(Startup, (setup_scene, setup_weapon_assets, map::setup))
+            .add_systems(
+                Startup,
+                (
+                    setup_scene,
+                    setup_weapon_assets,
+                    sprites::setup_sprite_assets,
+                    map::setup,
+                ),
+            )
             .add_systems(
                 Update,
                 (
                     adapters::sync_policy.in_set(Set::Policy),
                     adapters::report_model_loads,
+                    emit_weapon_trails,
                 ),
             )
             .configure_sets(
@@ -73,7 +86,6 @@ impl Plugin for PresentationPlugin {
             .add_systems(
                 PostUpdate,
                 (
-                    refresh_actor_meshes,
                     setup_weapon_assets,
                     hide_inactive_visuals,
                     attach_player_visual,
@@ -84,37 +96,33 @@ impl Plugin for PresentationPlugin {
                     attach_gold_visuals,
                     attach_healing_visuals,
                     attach_altar_visuals,
+                    attach_prop_visuals,
                     sync_telegraphs,
                 )
                     .chain()
                     .in_set(Set::Proxies),
             )
             .add_systems(PostUpdate, map::fade_occluders.in_set(Set::Sync))
-            .add_systems(PostUpdate, animate_visuals.in_set(Set::Camera));
+            .add_systems(
+                PostUpdate,
+                (
+                    animate_visuals,
+                    orient_weapon_visuals,
+                    sprites::trigger_hit_flash,
+                    sprites::update_hd2d_billboards,
+                    sprites::rotate_runes,
+                )
+                    .chain()
+                    .in_set(Set::Camera),
+            );
     }
 }
 
 #[derive(Resource)]
 struct VisualAssets {
-    player_mesh: Handle<Mesh>,
-    player_marker_mesh: Handle<Mesh>,
-    elite_marker_mesh: Handle<Mesh>,
-    walker_mesh: Handle<Mesh>,
-    brute_mesh: Handle<Mesh>,
-    hunter_mesh: Handle<Mesh>,
     gem_mesh: Handle<Mesh>,
     gold_mesh: Handle<Mesh>,
     healing_mesh: Handle<Mesh>,
-    player_material: Handle<StandardMaterial>,
-    elite_marker_material: Handle<StandardMaterial>,
-    walker_material: Handle<StandardMaterial>,
-    brute_material: Handle<StandardMaterial>,
-    hunter_material: Handle<StandardMaterial>,
-    elite_material: Handle<StandardMaterial>,
-    armored_material: Handle<StandardMaterial>,
-    swift_material: Handle<StandardMaterial>,
-    volatile_material: Handle<StandardMaterial>,
-    commander_material: Handle<StandardMaterial>,
     gem_material: Handle<StandardMaterial>,
     gold_material: Handle<StandardMaterial>,
     healing_material: Handle<StandardMaterial>,
@@ -125,23 +133,22 @@ struct VisualAssets {
 
 fn setup_scene(
     mut commands: Commands,
-    config: Res<GameplayConfig>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.72, 0.70, 0.66),
-        brightness: 210.0,
+        color: Color::srgb(0.72, 0.75, 0.82),
+        brightness: 460.0,
         ..default()
     });
     commands.spawn((
         DirectionalLight {
-            color: Color::srgb(1.0, 0.96, 0.90),
-            illuminance: 6_200.0,
+            color: Color::srgb(0.98, 0.94, 0.88),
+            illuminance: 7_800.0,
             shadow_maps_enabled: true,
             ..default()
         },
-        Transform::default().looking_to(Vec3::new(-0.65, -1.25, -0.35), Vec3::Y),
+        Transform::default().looking_to(Vec3::new(0.35, -1.15, -0.55), Vec3::Y),
     ));
     commands.spawn((
         Camera3d::default(),
@@ -210,31 +217,9 @@ fn setup_scene(
     ));
 
     commands.insert_resource(VisualAssets {
-        player_mesh: meshes.add(Capsule3d::new(config.player.radius * 0.70, 12.0)),
-        player_marker_mesh: meshes.add(Torus::new(
-            config.player.radius * 0.88,
-            config.player.radius * 1.08,
-        )),
-        elite_marker_mesh: meshes.add(Torus::new(
-            config.enemies.base_radius * 1.05,
-            config.enemies.base_radius * 1.24,
-        )),
-        walker_mesh: meshes.add(Cylinder::new(config.enemies.base_radius, 28.0)),
-        brute_mesh: meshes.add(Cylinder::new(config.enemies.base_radius, 34.0)),
-        hunter_mesh: meshes.add(Cone::new(config.enemies.base_radius, 34.0)),
         gem_mesh: meshes.add(Sphere::new(5.2)),
         gold_mesh: meshes.add(Cylinder::new(5.4, 1.6)),
         healing_mesh: meshes.add(healing_mesh()),
-        player_material: materials.add(surface(Color::srgb(0.12, 0.82, 0.55), 0.32)),
-        elite_marker_material: materials.add(glow(Color::srgb(1.0, 0.46, 0.12), 9.0)),
-        walker_material: materials.add(surface(Color::srgb(0.92, 0.18, 0.16), 0.18)),
-        brute_material: materials.add(surface(Color::srgb(0.58, 0.12, 0.46), 0.30)),
-        hunter_material: materials.add(surface(Color::srgb(1.0, 0.43, 0.06), 0.08)),
-        elite_material: materials.add(glow(Color::srgb(0.96, 0.46, 0.10), 4.0)),
-        armored_material: materials.add(glow(Color::srgb(0.45, 0.55, 0.72), 3.0)),
-        swift_material: materials.add(glow(Color::srgb(0.20, 0.85, 0.90), 4.0)),
-        volatile_material: materials.add(glow(Color::srgb(0.95, 0.85, 0.15), 5.0)),
-        commander_material: materials.add(glow(Color::srgb(0.72, 0.28, 0.88), 4.0)),
         gem_material: materials.add(glow(Color::srgb(0.35, 0.78, 1.0), 10.0)),
         gold_material: materials.add(glow(Color::srgb(1.0, 0.78, 0.22), 8.0)),
         healing_material: materials.add(glow(Color::srgb(0.25, 1.0, 0.48), 8.0)),
@@ -250,14 +235,6 @@ fn setup_scene(
     });
 }
 
-fn surface(color: Color, metallic: f32) -> StandardMaterial {
-    StandardMaterial {
-        base_color: color,
-        perceptual_roughness: 0.52,
-        metallic,
-        ..default()
-    }
-}
 fn glow(color: Color, strength: f32) -> StandardMaterial {
     StandardMaterial {
         base_color: color,

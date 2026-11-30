@@ -1,6 +1,9 @@
 use crate::{
     app_state::GameState,
-    game::{AltarKind, Boss, EnemyBolt, WorldAltar, WorldPosition},
+    game::{
+        AltarKind, Boss, EnemyBolt, WorldAltar, WorldPosition,
+        hero_powers::{HeroArchetype, HeroSkillTriggered},
+    },
 };
 use bevy::{light::NotShadowCaster, prelude::*};
 use std::f32::consts::FRAC_PI_2;
@@ -137,6 +140,7 @@ fn accumulate_shake(
     mut shake: ResMut<CameraShake>,
     mut hits: MessageReader<HitFeedback>,
     mut defeats: MessageReader<ActorDefeated>,
+    mut hero_skills: MessageReader<HeroSkillTriggered>,
     bosses: Query<&Boss>,
 ) {
     let active = *state.get() == GameState::Playing && clock.running;
@@ -154,6 +158,16 @@ fn accumulate_shake(
     for defeat in defeats.read() {
         if active && defeat.importance > 0 {
             delta = delta.max(0.48);
+        }
+    }
+    for trigger in hero_skills.read() {
+        if active {
+            let trauma = match trigger.hero {
+                HeroArchetype::Breaker | HeroArchetype::Warden => 0.36,
+                HeroArchetype::Survivor | HeroArchetype::Ghost => 0.28,
+                _ => 0.22,
+            };
+            delta = delta.max(trauma);
         }
     }
     let telegraphing = active

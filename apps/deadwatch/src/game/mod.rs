@@ -8,18 +8,22 @@ pub mod chests;
 mod components;
 mod config;
 mod config_live;
-mod config_validation;
+pub mod config_validation;
 pub(crate) mod configuration;
+pub mod curse;
 mod drops;
 pub mod evolution;
 pub mod framework;
+pub mod hero_powers;
 mod identity;
 pub mod input;
+mod juice;
 pub mod map;
 mod messages;
 pub mod objective;
 mod overdrive;
 pub mod profile;
+pub mod props;
 mod random;
 pub mod replay;
 mod resources;
@@ -46,7 +50,6 @@ pub use systems::CrowdWork;
 
 use bevy::prelude::*;
 use survivors_core::{SimulationStage as Stage, integrate_velocity, snapshot_positions};
-use survivors_gameplay::pickups::PickupSet;
 
 use crate::app_state::GameState;
 use configuration::{ConfigurationPlugin, apply_pending_config};
@@ -120,6 +123,13 @@ impl Plugin for GamePlugin {
             .init_resource::<EnemySpatialIndex>()
             .init_resource::<CrowdWork>()
             .init_resource::<RunRng>()
+            .init_resource::<props::MagnetSurge>()
+            .init_resource::<props::PropSpawnTimer>()
+            .init_resource::<props::WaveEventState>()
+            .init_resource::<curse::RunCurse>()
+            .init_resource::<curse::HordeDirector>()
+            .init_resource::<hero_powers::HeroTraitClock>()
+            .add_message::<hero_powers::HeroSkillTriggered>()
             .add_message::<DamageMessage>()
             .add_message::<DamageApplied>()
             .add_message::<battle::HitFeedback>()
@@ -131,6 +141,8 @@ impl Plugin for GamePlugin {
                 (
                     apply_pending_config,
                     objective::reset_objective,
+                    props::reset_props_and_events,
+                    curse::reset_horde_director,
                     profile::prepare_profile,
                     replay::begin_run.run_if(profile::ready_to_play),
                     ensure_run_exists.run_if(profile::ready_to_play),
@@ -218,7 +230,7 @@ impl Plugin for GamePlugin {
                     tick_lifetimes,
                     tick_invulnerability,
                     sync_pickup_settings,
-                    enforce_pickup_budgets.in_set(PickupSet::Budget),
+                    enforce_pickup_budgets,
                     spawn_enemies,
                     objective::spawn_boss,
                     identity::assign_ids,
@@ -240,6 +252,10 @@ impl Plugin for GamePlugin {
                     overdrive::charge_overdrive,
                     chests::spawn_timed_chests,
                     objective::spawn_altars,
+                    props::spawn_breakable_barrels,
+                    props::tick_wave_events,
+                    curse::spawn_horde_formations,
+                    curse::apply_curse_to_new_enemies,
                     map::tick_corpse_blocks,
                 )
                     .chain()
@@ -251,7 +267,8 @@ impl Plugin for GamePlugin {
                 (
                     steer_enemies,
                     objective::steer_boss,
-                    attract_experience.in_set(PickupSet::Attract),
+                    attract_experience,
+                    props::apply_magnet_surge,
                     spin_axe,
                     move_orbiting_weapons,
                     tick_orbital_hit_cooldowns,
@@ -276,6 +293,7 @@ impl Plugin for GamePlugin {
                 FixedUpdate,
                 (
                     automatic_fire,
+                    hero_powers::resolve_hero_signature_skill,
                     survivors_gameplay::abilities::tick_abilities,
                     abilities::pulse_hits,
                     skills::apply_skill_hits,
@@ -291,15 +309,20 @@ impl Plugin for GamePlugin {
                 (
                     resolve_projectile_hits,
                     resolve_orbital_hits,
+                    props::resolve_prop_hits,
                     resolve_enemy_contact,
                     resolve_enemy_bolts,
                     resolve_exploder_bursts,
                     forward_weapon_impacts,
                     proc_weapon_evolutions,
                     battle::resolve_damage,
+                    juice::apply_enemy_knockback,
+                    juice::tick_combo_timer,
                     unique::proc_uniques,
+                    hero_powers::tick_hero_passive_traits,
                     abilities::lifesteal,
                     record_damage_stats,
+                    curse::drop_carrier_treasure,
                     resolve_enemy_deaths,
                 )
                     .chain()
@@ -310,12 +333,13 @@ impl Plugin for GamePlugin {
                 FixedUpdate,
                 (
                     identity::assign_ids,
-                    consolidate_experience.in_set(PickupSet::Consolidate),
-                    collect_healing_pickups.in_set(PickupSet::Healing),
+                    curse::level_up_shockwave,
+                    consolidate_experience,
+                    collect_healing_pickups,
                     record_healing,
                     abilities::record_healing,
-                    collect_experience_pickups.in_set(PickupSet::Experience),
-                    collect_experience.in_set(PickupSet::Consume),
+                    collect_experience_pickups,
+                    collect_experience,
                     detect_game_over,
                     objective::detect_victory,
                     trim_inactive_pools,
@@ -330,9 +354,10 @@ impl Plugin for GamePlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    survivors_gameplay::pickups::collect_gold_pickups.in_set(PickupSet::Gold),
-                    collect_gold.in_set(PickupSet::Consume),
+                    survivors_gameplay::pickups::collect_gold_pickups,
+                    collect_gold,
                     map::collect_altars,
+                    props::collect_magnet_orbs,
                     chests::open_chests,
                 )
                     .chain()

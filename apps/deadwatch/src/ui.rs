@@ -1,4 +1,7 @@
+mod camp_hall;
 mod chest;
+mod combat_hud;
+mod combat_text;
 mod editor;
 mod heroes;
 mod hud;
@@ -7,9 +10,9 @@ mod menu;
 mod names;
 mod performance;
 use survivors_presentation::scroll;
-mod settings;
+pub(crate) mod settings;
 mod skills;
-mod theme;
+pub(crate) mod theme;
 mod upgrade;
 mod weapons;
 
@@ -28,6 +31,9 @@ pub struct GameUiPlugin;
 impl Plugin for GameUiPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
+            camp_hall::CampHallPlugin,
+            combat_hud::CombatHudPlugin,
+            combat_text::CombatTextPlugin,
             editor::EditorPlugin,
             hud::HudPlugin,
             menu::MenuPlugin,

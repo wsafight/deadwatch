@@ -16,6 +16,9 @@ pub(super) struct UpgradeOverlay;
 pub(super) struct UpgradeCard(usize);
 
 #[derive(Component)]
+pub(super) struct UpgradeCardIcon(usize);
+
+#[derive(Component)]
 pub(super) struct UpgradeCardTitle(usize);
 
 #[derive(Component)]
@@ -183,6 +186,21 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
                 });
                 card.spawn((
                     Node {
+                        width: px(54),
+                        height: px(54),
+                        display: Display::None,
+                        border: UiRect::all(px(1)),
+                        border_radius: theme::radius(),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(theme::surface()),
+                    BorderColor::all(Color::srgba(1.0, 0.72, 0.42, 0.45)),
+                    ImageNode::default(),
+                    UpgradeCardIcon(index),
+                ));
+                card.spawn((
+                    Node {
                         width: percent(100),
                         min_height: px(42),
                         ..default()
@@ -215,6 +233,7 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(super) fn update_upgrade_ui(
     state: Res<State<GameState>>,
+    server: Res<AssetServer>,
     choices: Res<UpgradeChoices>,
     catalog: Res<WeaponCatalog>,
     arsenal: Res<Arsenal>,
@@ -222,8 +241,19 @@ pub(super) fn update_upgrade_ui(
     kit: Res<RunKit>,
     framework: Res<crate::game::framework::FrameworkConfig>,
     profile: Res<Profile>,
-    mut overlays: Query<&mut Node, (With<UpgradeOverlay>, Without<UpgradeCard>)>,
-    mut cards: Query<(&UpgradeCard, &mut Node), Without<UpgradeOverlay>>,
+    mut overlays: Query<
+        &mut Node,
+        (
+            With<UpgradeOverlay>,
+            Without<UpgradeCard>,
+            Without<UpgradeCardIcon>,
+        ),
+    >,
+    mut cards: Query<(&UpgradeCard, &mut Node), (Without<UpgradeOverlay>, Without<UpgradeCardIcon>)>,
+    mut icons: Query<
+        (&UpgradeCardIcon, &mut Node, &mut ImageNode),
+        (Without<UpgradeOverlay>, Without<UpgradeCard>),
+    >,
     mut texts: Query<(
         &mut Text,
         Option<&UpgradeCardTitle>,
@@ -248,6 +278,26 @@ pub(super) fn update_upgrade_ui(
     }
     if *state.get() != GameState::LevelUp {
         return;
+    }
+    for (icon, mut node, mut image) in &mut icons {
+        let weapon_icon = choices.options().get(icon.0).and_then(|choice| match choice {
+            crate::game::UpgradeKind::Weapon(id) => match id.as_str() {
+                "pistol" => Some("textures/icons/weapons/pistol.png"),
+                "blades" => Some("textures/icons/weapons/blades.png"),
+                "scattergun" => Some("textures/icons/weapons/scattergun.png"),
+                "nova" => Some("textures/icons/weapons/nova.png"),
+                "sword" => Some("textures/icons/weapons/sword.png"),
+                "axe" => Some("textures/icons/weapons/axe.png"),
+                _ => None,
+            },
+            _ => None,
+        });
+        if let Some(path) = weapon_icon {
+            node.display = Display::Flex;
+            image.image = server.load(path);
+        } else {
+            node.display = Display::None;
+        }
     }
     let language = profile.data().language;
     for (mut text, title, effect, heading) in &mut texts {
@@ -278,15 +328,15 @@ pub(super) fn update_upgrade_ui(
                 .and_then(|id| framework.metagame.loadout(id.as_str()))
                 .is_some_and(|loadout| loadout.kit_complete(|id| build.rank(id)));
             let _ = UiText::ChooseUpgrade;
-            text.0 = t(
+            let next = t(
                 language,
                 if complete {
                     UiText::SkillsAndPassives
                 } else {
                     UiText::CharacterKit
                 },
-            )
-            .into();
+            );
+            theme::sync_text(&mut text, next);
         }
     }
 }
@@ -402,15 +452,17 @@ pub(super) fn handle_skip_reroll(
     }
     let language = profile.data().language;
     for mut text in &mut labels {
-        text.0 = format!(
+        let next = format!(
             "{} ({})",
             t(language, UiText::Reroll),
             kit.remaining_rerolls
         );
+        theme::sync_text(&mut text, next);
     }
     for mut text in &mut skip_labels {
         let (gold, xp) = crate::game::skip_rewards(&build, &stats);
-        text.0 = format!("{}  +{gold}G +{xp}XP", t(language, UiText::Skip));
+        let next = format!("{}  +{gold}G +{xp}XP", t(language, UiText::Skip));
+        theme::sync_text(&mut text, next);
     }
     for interaction in &skips {
         if interaction.is_changed() && *interaction == Interaction::Pressed {

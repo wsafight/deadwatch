@@ -7,6 +7,7 @@ pub(in crate::ui) struct CampHeading(UiText);
 
 pub(in crate::ui) fn setup(
     mut commands: Commands,
+    server: Res<AssetServer>,
     config: Res<FrameworkConfig>,
     panels: Query<Entity, With<SettingsPanel>>,
 ) {
@@ -117,7 +118,7 @@ pub(in crate::ui) fn setup(
                                     })
                                     .with_children(|row| {
                                         for loadout in &config.metagame.loadouts {
-                                            card(row, Setting::Loadout(loadout.id.clone()));
+                                            hero_card(row, &server, loadout.id.clone());
                                         }
                                     });
                             }
@@ -191,8 +192,72 @@ fn button(parent: &mut ChildSpawnerCommands, action: Setting, text: &str, fill: 
     spawn(parent, action, text, fill, 44.0, 0.0);
 }
 
-fn card(parent: &mut ChildSpawnerCommands, action: Setting) {
-    spawn(parent, action, "", false, 148.0, 240.0);
+fn hero_card(
+    parent: &mut ChildSpawnerCommands,
+    server: &AssetServer,
+    id: survivors_gameplay::content::ContentId,
+) {
+    let portrait = match id.as_str() {
+        "runner" => "textures/portraits/runner.png",
+        "medic" => "textures/portraits/medic.png",
+        "breaker" => "textures/portraits/breaker.png",
+        "warden" => "textures/portraits/warden.png",
+        "ghost" => "textures/portraits/ghost.png",
+        _ => "textures/portraits/survivor.png",
+    };
+    let action = Setting::Loadout(id);
+    parent
+        .spawn((
+            Button,
+            action.clone(),
+            Node {
+                min_height: px(132.0),
+                width: Val::Auto,
+                min_width: px(256.0),
+                flex_grow: 1.0,
+                padding: UiRect::axes(px(12), px(10)),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(12),
+                border: UiRect::all(px(1)),
+                border_radius: theme::radius(),
+                ..default()
+            },
+            BackgroundColor(theme::surface()),
+            BorderColor::all(theme::border()),
+        ))
+        .with_children(|card| {
+            card.spawn((
+                Node {
+                    width: px(76),
+                    height: px(76),
+                    flex_shrink: 0.0,
+                    border: UiRect::all(px(1)),
+                    border_radius: theme::radius(),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                BorderColor::all(Color::srgba(0.84, 0.66, 0.36, 0.45)),
+                BackgroundColor(Color::srgb(0.06, 0.06, 0.07)),
+            ))
+            .with_child((
+                ImageNode::new(server.load(portrait)),
+                Node {
+                    width: percent(100),
+                    height: percent(100),
+                    ..default()
+                },
+            ));
+            card.spawn((
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(13.0),
+                    ..default()
+                },
+                TextColor(theme::ink()),
+                SettingLabel(action),
+            ));
+        });
 }
 
 fn chip(parent: &mut ChildSpawnerCommands, action: Setting, text: &str) {
@@ -253,10 +318,10 @@ pub(in crate::ui) fn tabs(
 ) {
     let language = profile.data().language;
     for mut title in &mut titles {
-        title.0 = t(language, UiText::Camp).into();
+        theme::sync_text(&mut title, t(language, UiText::Camp));
     }
     for (heading, mut text) in &mut headings {
-        text.0 = t(language, heading.0).into();
+        theme::sync_text(&mut text, t(language, heading.0));
     }
     for (tab, mut node, mut scroll) in &mut sections {
         let display = if tab.0 == *selected {

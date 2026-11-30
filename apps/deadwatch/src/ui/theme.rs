@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-pub(super) fn radius() -> BorderRadius {
+pub(crate) fn radius() -> BorderRadius {
     BorderRadius::all(px(10))
 }
 
@@ -18,7 +18,17 @@ pub(super) fn apply_font(
     }
 }
 
-pub(super) fn ink() -> Color {
+/// Update `Text` only when its string actually changes, avoiding per-frame
+/// Bevy `Changed<Text>` layout/shaping churn (and ICU4X CJK log spam).
+pub(crate) fn sync_text(text: &mut Mut<'_, Text>, value: impl AsRef<str>) {
+    let next = value.as_ref();
+    if text.as_ref().0 != next {
+        text.0.clear();
+        text.0.push_str(next);
+    }
+}
+
+pub(crate) fn ink() -> Color {
     Color::srgb(0.96, 0.97, 0.95)
 }
 
@@ -46,7 +56,7 @@ pub(super) fn on_accent() -> Color {
     Color::srgb(0.03, 0.08, 0.07)
 }
 
-pub(super) fn warm() -> Color {
+pub(crate) fn warm() -> Color {
     Color::srgb(1.0, 0.72, 0.42)
 }
 

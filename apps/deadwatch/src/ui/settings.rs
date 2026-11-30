@@ -20,7 +20,7 @@ use survivors_gameplay::{
 mod layout;
 pub(super) use layout::{setup, tabs};
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq)]
-pub(super) enum CampTab {
+pub(crate) enum CampTab {
     #[default]
     Roster,
     Training,
@@ -29,7 +29,7 @@ pub(super) enum CampTab {
 }
 
 #[derive(Resource, Default)]
-pub(super) struct SettingsOpen(pub bool);
+pub(crate) struct SettingsOpen(pub bool);
 #[derive(Component)]
 pub(super) struct SettingsPanel;
 #[derive(Component, Clone)]
@@ -113,7 +113,7 @@ pub(super) fn update(
     if !open.0 {
         for (mut text, label, _) in &mut labels {
             if matches!(label.map(|l| &l.0), Some(Setting::Open)) {
-                text.0 = t(language, UiText::CampProfile).into();
+                theme::sync_text(&mut text, t(language, UiText::CampProfile));
             }
         }
         return;
@@ -224,13 +224,15 @@ pub(super) fn update(
                         } else {
                             String::new()
                         };
+                        let (q_name, q_desc) = heroes::quest_text(
+                            language,
+                            id.as_str(),
+                            &quest.name,
+                            &quest.description,
+                        );
                         format!(
-                            "{}{stage}   +{credits} {}   [{}]\n{}   {}",
-                            quest.name,
+                            "{q_name}{stage}   +{credits} {}   [{status}]\n{q_desc}   {progress}",
                             t(language, UiText::Credits),
-                            status,
-                            quest.description,
-                            progress
                         )
                     }),
                 Setting::Open => t(language, UiText::CampProfile).into(),

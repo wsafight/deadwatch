@@ -1,12 +1,13 @@
 use super::{
-    ExperienceFill, HealthFill, HudExperience, HudHealth, HudKills, HudLevel, HudMetricLabel,
-    HudMinimap, HudPing, HudRoot, HudTime, HudWave, Overlay, OverlayButton, OverlayButtonText,
-    OverlaySummary, OverlayTitle,
+    ExperienceFill, HealthFill, HudCombo, HudComboText, HudEventBanner, HudEventText,
+    HudExperience, HudHealth, HudKills, HudLevel, HudMetricLabel, HudMinimap, HudPing, HudPortrait,
+    HudRoot, HudTime, HudWave, Overlay, OverlayButton, OverlayButtonText, OverlaySummary,
+    OverlayTitle,
 };
 use crate::ui::{i18n::UiText, theme};
 use bevy::prelude::*;
 
-pub(super) fn setup(mut commands: Commands) {
+pub(super) fn setup(mut commands: Commands, server: Res<AssetServer>) {
     let label_font = TextFont {
         font_size: FontSize::Px(13.0),
         ..default()
@@ -49,6 +50,28 @@ pub(super) fn setup(mut commands: Commands) {
                 BorderColor::all(theme::border()),
             ))
             .with_children(|bar| {
+                bar.spawn((
+                    Node {
+                        width: px(58),
+                        height: px(58),
+                        flex_shrink: 0.0,
+                        border: UiRect::all(px(1)),
+                        border_radius: theme::radius(),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BorderColor::all(Color::srgba(0.84, 0.66, 0.36, 0.55)),
+                    BackgroundColor(Color::srgb(0.06, 0.06, 0.07)),
+                ))
+                .with_child((
+                    HudPortrait,
+                    ImageNode::new(server.load("textures/portraits/survivor.png")),
+                    Node {
+                        width: percent(100),
+                        height: percent(100),
+                        ..default()
+                    },
+                ));
                 bar.spawn(Node {
                     width: px(300),
                     max_width: percent(48),
@@ -167,6 +190,66 @@ pub(super) fn setup(mut commands: Commands) {
                     TextColor(theme::warm()),
                     HudWave,
                 ));
+            });
+
+            root.spawn((
+                HudCombo,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(118),
+                    right: px(28),
+                    display: Display::None,
+                    padding: UiRect::axes(px(16), px(8)),
+                    border: UiRect::all(px(1)),
+                    border_radius: theme::radius(),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.10, 0.05, 0.05, 0.90)),
+                BorderColor::all(Color::srgba(0.96, 0.72, 0.28, 0.75)),
+            ))
+            .with_child((
+                HudComboText,
+                Text::new(""),
+                TextFont {
+                    font_size: FontSize::Px(18.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(1.0, 0.84, 0.36)),
+            ));
+
+            root.spawn((
+                HudEventBanner,
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(158),
+                    left: px(0),
+                    width: percent(100),
+                    display: Display::None,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+            ))
+            .with_children(|banner| {
+                banner
+                    .spawn((
+                        Node {
+                            padding: UiRect::axes(px(22), px(9)),
+                            border: UiRect::all(px(1)),
+                            border_radius: theme::radius(),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.14, 0.04, 0.05, 0.92)),
+                        BorderColor::all(Color::srgba(0.95, 0.38, 0.24, 0.78)),
+                    ))
+                    .with_child((
+                        HudEventText,
+                        Text::new(""),
+                        TextFont {
+                            font_size: FontSize::Px(15.0),
+                            ..default()
+                        },
+                        TextColor(Color::srgb(1.0, 0.88, 0.74)),
+                    ));
             });
         });
 

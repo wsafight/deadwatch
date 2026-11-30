@@ -202,7 +202,7 @@ pub(super) fn update_copy(
     let open = *state.get() == GameState::ChestOpen;
     let language = profile.data().language;
     for (title, mut text) in &mut titles {
-        text.0 = chests
+        let next = chests
             .offer
             .get(title.0)
             .map(|id| {
@@ -213,20 +213,23 @@ pub(super) fn update_copy(
                 )
             })
             .unwrap_or_default();
+        theme::sync_text(&mut text, next);
     }
     for (effect, mut text) in &mut effects {
-        text.0 = chests
+        let next = chests
             .offer
             .get(effect.0)
             .map(|id| item_card_text(id.as_str(), &framework, &inventory, language))
             .unwrap_or_default();
+        theme::sync_text(&mut text, next);
     }
     for mut text in &mut hint {
-        text.0 = if open && chests.replace_for.is_some() {
+        let next = if open && chests.replace_for.is_some() {
             t(language, UiText::Locked).to_string() + " → replace"
         } else {
             String::new()
         };
+        theme::sync_text(&mut text, next);
     }
 }
 

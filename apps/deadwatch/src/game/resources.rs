@@ -32,6 +32,9 @@ pub struct RunStats {
     pub death_wave: u32,
     pub weapon_shots: u32,
     pub weapon_hits: u32,
+    pub combo: u32,
+    pub combo_timer: f32,
+    pub best_combo: u32,
     pub progression: Experience,
 }
 
@@ -64,6 +67,9 @@ impl Default for RunStats {
             death_wave: 0,
             weapon_shots: 0,
             weapon_hits: 0,
+            combo: 0,
+            combo_timer: 0.0,
+            best_combo: 0,
             progression: Experience::new(
                 ProgressionConfig::default()
                     .curve()

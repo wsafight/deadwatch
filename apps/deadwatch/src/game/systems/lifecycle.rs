@@ -229,12 +229,15 @@ pub fn read_state_keys(
 }
 
 #[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub fn read_player_input(
     input: Res<super::super::input::InputFrame>,
     config: Res<GameplayConfig>,
     build: Res<PlayerBuild>,
+    kit: Res<super::super::RunKit>,
     arena: Res<super::super::map::Arena>,
     overdrive: Res<survivors_gameplay::skills::Overdrive>,
+    mut hero_skills: MessageWriter<super::super::hero_powers::HeroSkillTriggered>,
     mut players: Query<
         (
             &mut Velocity,
@@ -247,18 +250,32 @@ pub fn read_player_input(
     >,
 ) {
     let direction = input.movement;
+    let hero = super::super::hero_powers::HeroArchetype::from_id(
+        kit.loadout.as_ref().map_or("survivor", |id| id.as_str()),
+    );
 
     for (mut velocity, mut facing, mut position, mut unique, mut invuln) in &mut players {
         let gale = unique
             .as_deref()
             .map_or(1.0, |state| super::super::unique::gale_speed(&build, state));
+        let runner_passive = if hero == super::super::hero_powers::HeroArchetype::Runner {
+            1.15
+        } else {
+            1.0
+        };
         let whiteout = if overdrive.whiteout > 0.0 { 1.18 } else { 1.0 };
-        velocity.0 = direction * config.player.speed * build.stat("movement") * gale * whiteout;
+        velocity.0 = direction
+            * config.player.speed
+            * build.stat("movement")
+            * gale
+            * runner_passive
+            * whiteout;
         if input.dodge
             && let Some(state) = unique.as_mut()
             && state.dodge_charges > 0
         {
             state.dodge_charges -= 1;
+            let origin = position.0;
             let dash = if direction.length_squared() > 0.01 {
                 direction.normalize()
             } else if facing.0.length_squared() > 0.01 {
@@ -266,14 +283,19 @@ pub fn read_player_input(
             } else {
                 Vec2::Y
             };
-            position.0 = arena.spawn_position(
-                position.0 + dash * config.player.dodge_distance,
+            let destination = arena.spawn_position(
+                origin + dash * (config.player.dodge_distance * hero.dodge_distance_mult()),
                 config.player.radius,
             );
-            state.axe_spin = state.axe_spin.max(1.25);
+            position.0 = destination;
             if let Some(invuln) = invuln.as_mut() {
-                invuln.remaining = invuln.remaining.max(0.18);
+                invuln.remaining = invuln.remaining.max(0.24);
             }
+            hero_skills.write(super::super::hero_powers::HeroSkillTriggered {
+                hero,
+                origin,
+                destination,
+            });
         }
         if direction != Vec2::ZERO {
             facing.0 = direction.normalize();

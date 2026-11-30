@@ -51,6 +51,7 @@ pub(super) enum UiText {
     Level,
     Time,
     Kills,
+    #[allow(dead_code)]
     Dodge,
     Wave,
     Elite,

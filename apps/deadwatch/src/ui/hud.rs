@@ -14,11 +14,22 @@ pub(super) struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, layout::setup)
-            .add_systems(Update, (update, overlay::handle_button, update_minimap));
+            .add_systems(
+                Update,
+                (
+                    update,
+                    sync_portrait,
+                    update_combo_and_events,
+                    overlay::handle_button,
+                    update_minimap,
+                ),
+            );
     }
 }
 #[derive(Component)]
 pub(super) struct HudRoot;
+#[derive(Component)]
+struct HudPortrait;
 #[derive(Component)]
 struct HudHealth;
 #[derive(Component)]
@@ -51,11 +62,111 @@ struct HudMetricLabel(UiText);
 struct HudMinimap;
 #[derive(Component)]
 struct HudPing(u8);
+#[derive(Component)]
+struct HudCombo;
+#[derive(Component)]
+struct HudComboText;
+#[derive(Component)]
+struct HudEventBanner;
+#[derive(Component)]
+struct HudEventText;
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn update_combo_and_events(
+    state: Res<State<GameState>>,
+    profile: Res<crate::game::profile::Profile>,
+    stats: Res<RunStats>,
+    events: Res<crate::game::props::WaveEventState>,
+    mut combo_nodes: Query<(&mut Node, &mut BorderColor), With<HudCombo>>,
+    mut combo_texts: Query<(&mut Text, &mut TextColor), With<HudComboText>>,
+    mut event_nodes: Query<&mut Node, (With<HudEventBanner>, Without<HudCombo>)>,
+    mut event_texts: Query<&mut Text, (With<HudEventText>, Without<HudComboText>)>,
+) {
+    let playing = *state.get() == GameState::Playing;
+    let language = profile.data().language;
+    let show_combo = playing && stats.combo >= 3;
+    let (accent, label) = if stats.combo >= 60 {
+        (
+            Color::srgb(1.0, 0.34, 0.26),
+            match language {
+                crate::game::profile::Language::Chinese => {
+                    format!("{}x 血怒连击", stats.combo)
+                }
+                crate::game::profile::Language::English => format!("{}x BLOOD FURY", stats.combo),
+            },
+        )
+    } else if stats.combo >= 25 {
+        (
+            Color::srgb(1.0, 0.62, 0.22),
+            match language {
+                crate::game::profile::Language::Chinese => format!("{}x 狂热连击", stats.combo),
+                crate::game::profile::Language::English => format!("{}x FRENZY", stats.combo),
+            },
+        )
+    } else {
+        (
+            Color::srgb(1.0, 0.84, 0.36),
+            match language {
+                crate::game::profile::Language::Chinese => format!("{}x 连击", stats.combo),
+                crate::game::profile::Language::English => format!("{}x COMBO", stats.combo),
+            },
+        )
+    };
+    for (mut node, mut border) in &mut combo_nodes {
+        node.display = if show_combo {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        *border = BorderColor::all(accent.with_alpha(0.8));
+    }
+    for (mut text, mut color) in &mut combo_texts {
+        if show_combo {
+            theme::sync_text(&mut text, &label);
+            color.0 = accent;
+        }
+    }
+
+    let show_event = playing && events.banner_timer > 0.0 && events.active.is_some();
+    for mut node in &mut event_nodes {
+        node.display = if show_event {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
+    if let Some(kind) = events.active
+        && show_event
+    {
+        let banner = kind.banner(language);
+        for mut text in &mut event_texts {
+            theme::sync_text(&mut text, banner);
+        }
+    }
+}
+
+fn sync_portrait(
+    kit: Res<crate::game::RunKit>,
+    server: Res<AssetServer>,
+    mut last: Local<String>,
+    mut portraits: Query<&mut ImageNode, With<HudPortrait>>,
+) {
+    let loadout = kit.loadout.as_ref().map_or("survivor", |id| id.as_str());
+    if last.as_str() == loadout {
+        return;
+    }
+    *last = loadout.to_string();
+    let image = server.load(format!("textures/portraits/{loadout}.png"));
+    for mut node in &mut portraits {
+        node.image = image.clone();
+    }
+}
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update(
     session: Res<crate::game::replay::ReplaySession>,
     profile: Res<crate::game::profile::Profile>,
+    kit: Res<crate::game::RunKit>,
     stats: Res<RunStats>,
     director: Res<WaveDirector>,
     state: Res<State<GameState>>,
@@ -105,10 +216,11 @@ fn update(
             let (current, max) = health
                 .map(|health| (health.current.ceil(), health.max.ceil()))
                 .unwrap_or((0.0, 0.0));
+            let loadout_id = kit.loadout.as_ref().map_or("survivor", |id| id.as_str());
+            let skill = super::heroes::hero_skill_name(language, loadout_id);
             let dodge = unique.map_or(String::new(), |state| {
                 format!(
-                    "   {} {}/{}",
-                    t(language, UiText::Dodge),
+                    "   [Space] {skill} {}/{}",
                     state.dodge_charges,
                     state.dodge_max.max(1)
                 )
@@ -118,12 +230,13 @@ fn update(
             } else {
                 format!("   {}", stats.last_reaction)
             };
-            text.0 = format!(
+            let next = format!(
                 "{} {current:.0} / {max:.0}{dodge}{reaction}",
                 t(language, UiText::Health)
             );
+            theme::sync_text(&mut text, next);
         } else if xp.is_some() {
-            text.0 = stats.progression.required().map_or_else(
+            let next = stats.progression.required().map_or_else(
                 || format!("{} MAX", t(language, UiText::Experience)),
                 |required| {
                     format!(
@@ -135,15 +248,16 @@ fn update(
                     )
                 },
             );
+            theme::sync_text(&mut text, next);
         } else if level.is_some() {
-            text.0 = stats.progression.level().to_string();
+            theme::sync_text(&mut text, stats.progression.level().to_string());
         } else if time.is_some() {
-            text.0 = format!("{minutes:02}:{seconds:02}");
+            theme::sync_text(&mut text, format!("{minutes:02}:{seconds:02}"));
         } else if kills.is_some() {
-            text.0 = stats.kills.to_string();
+            theme::sync_text(&mut text, stats.kills.to_string());
         } else if wave.is_some() {
             let remaining = wave_snapshot.remaining.ceil() as u32;
-            text.0 = match wave_snapshot.phase {
+            let next: String = match wave_snapshot.phase {
                 WavePhase::Active if director.elite_wave() => {
                     format!(
                         "{} {}  ·  {}  ·  {remaining:02}s",
@@ -162,72 +276,77 @@ fn update(
                 }
                 WavePhase::Complete => t(language, UiText::WavesComplete).into(),
             };
+            theme::sync_text(&mut text, next);
         } else if title.is_some() {
-            text.0 = match state.get() {
+            let next = match state.get() {
                 GameState::Menu
                 | GameState::Playing
                 | GameState::LevelUp
                 | GameState::ChestOpen
-                | GameState::MapView => String::new(),
-                GameState::Paused => t(language, UiText::Paused).into(),
-                GameState::GameOver => t(language, UiText::RunOver).into(),
-                GameState::Victory => t(language, UiText::Victory).into(),
+                | GameState::MapView => "",
+                GameState::Paused => t(language, UiText::Paused),
+                GameState::GameOver => t(language, UiText::RunOver),
+                GameState::Victory => t(language, UiText::Victory),
             };
+            theme::sync_text(&mut text, next);
         } else if summary.is_some() {
-            text.0 = match state.get() {
-                GameState::Paused | GameState::GameOver | GameState::Victory => {
-                    let source = if matches!(state.get(), GameState::Paused)
-                        || stats.death_source.is_empty()
-                    {
-                        String::new()
-                    } else {
-                        format!("  ·  {}", stats.death_source)
-                    };
-                    let reaction = if stats.last_reaction.is_empty() {
-                        String::new()
-                    } else {
-                        format!("  ·  {}", stats.last_reaction)
-                    };
-                    format!(
-                        "{} {}   ·   {} {}   ·   {minutes:02}:{seconds:02}\n{} {}{source}{reaction}\n{} {:.0}  ·  {} {:.0}  ·  {} {:.0}  ·  {} {:.0}\n{} {}  {} {}  {} {}  ·  {} {:.0}",
-                        t(language, UiText::Level),
-                        stats.progression.level(),
-                        stats.kills,
-                        t(language, UiText::Kills),
-                        t(language, UiText::Wave),
-                        stats.death_wave.max(wave_snapshot.wave),
-                        t(language, UiText::WeaponDmg),
-                        stats.weapon_damage,
-                        t(language, UiText::SkillDmg),
-                        stats.skill_damage,
-                        t(language, UiText::OverdriveDmg),
-                        stats.overdrive_damage,
-                        t(language, UiText::UniqueDmg),
-                        stats.unique_damage,
-                        t(language, UiText::Melt),
-                        stats.melt,
-                        t(language, UiText::Shatter),
-                        stats.shatter,
-                        t(language, UiText::Overload),
-                        stats.overload,
-                        t(language, UiText::Absorb),
-                        stats.absorbed,
-                    )
-                }
-                _ => String::new(),
-            };
-            if let Some(error) = &session.error {
-                text.0 = error.clone();
+            let next = if let Some(error) = &session.error {
+                error.clone()
             } else if session.finished {
-                text.0 = format!("REPLAY COMPLETE   {} ticks", session.tick());
-            }
-        } else if button.is_some() {
-            text.0 = match state.get() {
-                GameState::GameOver | GameState::Victory => t(language, UiText::Restart).into(),
-                _ => t(language, UiText::Resume).into(),
+                format!("REPLAY COMPLETE   {} ticks", session.tick())
+            } else {
+                match state.get() {
+                    GameState::Paused | GameState::GameOver | GameState::Victory => {
+                        let source = if matches!(state.get(), GameState::Paused)
+                            || stats.death_source.is_empty()
+                        {
+                            String::new()
+                        } else {
+                            format!("  ·  {}", stats.death_source)
+                        };
+                        let reaction = if stats.last_reaction.is_empty() {
+                            String::new()
+                        } else {
+                            format!("  ·  {}", stats.last_reaction)
+                        };
+                        format!(
+                            "{} {}   ·   {} {}   ·   {minutes:02}:{seconds:02}\n{} {}{source}{reaction}\n{} {:.0}  ·  {} {:.0}  ·  {} {:.0}  ·  {} {:.0}\n{} {}  {} {}  {} {}  ·  {} {:.0}",
+                            t(language, UiText::Level),
+                            stats.progression.level(),
+                            stats.kills,
+                            t(language, UiText::Kills),
+                            t(language, UiText::Wave),
+                            stats.death_wave.max(wave_snapshot.wave),
+                            t(language, UiText::WeaponDmg),
+                            stats.weapon_damage,
+                            t(language, UiText::SkillDmg),
+                            stats.skill_damage,
+                            t(language, UiText::OverdriveDmg),
+                            stats.overdrive_damage,
+                            t(language, UiText::UniqueDmg),
+                            stats.unique_damage,
+                            t(language, UiText::Melt),
+                            stats.melt,
+                            t(language, UiText::Shatter),
+                            stats.shatter,
+                            t(language, UiText::Overload),
+                            stats.overload,
+                            t(language, UiText::Absorb),
+                            stats.absorbed,
+                        )
+                    }
+                    _ => String::new(),
+                }
             };
+            theme::sync_text(&mut text, next);
+        } else if button.is_some() {
+            let next = match state.get() {
+                GameState::GameOver | GameState::Victory => t(language, UiText::Restart),
+                _ => t(language, UiText::Resume),
+            };
+            theme::sync_text(&mut text, next);
         } else if let Some(metric_label) = metric_label {
-            text.0 = t(language, metric_label.0).into();
+            theme::sync_text(&mut text, t(language, metric_label.0));
         }
     }
 
