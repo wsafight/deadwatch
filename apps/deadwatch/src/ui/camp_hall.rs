@@ -67,53 +67,6 @@ pub(super) enum HallAction {
 #[derive(Component)]
 pub(super) struct HallLabel(pub HallAction);
 
-#[derive(Component)]
-struct PostRunCampButton;
-#[derive(Component)]
-struct PostRunCampLabel;
-
-pub(crate) fn post_run_camp_launcher(parent: &mut ChildSpawnerCommands) {
-    parent
-        .spawn((
-            Button, PostRunCampButton,
-            Node {
-                min_width: px(190), padding: UiRect::axes(px(22), px(12)),
-                display: Display::None, justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center, border: UiRect::all(px(1.5)),
-                border_radius: theme::radius(), ..default()
-            },
-            BackgroundColor(Color::srgb(0.42, 0.24, 0.08)),
-            BorderColor::all(Color::srgba(1.0, 0.80, 0.36, 0.92)),
-        ))
-        .with_child((PostRunCampLabel, Text::new("营地强化"), TextFont::from_font_size(16.0), TextColor(Color::srgb(1.0, 0.94, 0.80))));
-}
-
-#[allow(clippy::type_complexity)]
-fn handle_post_run_camp(
-    state: Res<State<GameState>>,
-    profile: Res<Profile>,
-    mut open: ResMut<CampHallOpen>,
-    mut session: MessageWriter<survivors_gameplay::session::SessionRequest>,
-    mut buttons: Query<(&Interaction, &mut Node), With<PostRunCampButton>>,
-    mut labels: Query<&mut Text, With<PostRunCampLabel>>,
-) {
-    let terminal = matches!(state.get(), GameState::GameOver | GameState::Victory);
-    let label = if profile.data().language == Language::Chinese { "前往营地强化" } else { "CAMP FORGE" };
-    for mut text in &mut labels {
-        theme::sync_text(&mut text, label);
-    }
-    for (interaction, mut node) in &mut buttons {
-        let next = if terminal { Display::Flex } else { Display::None };
-        if node.display != next { node.display = next; }
-        if terminal && *interaction == Interaction::Pressed {
-            open.0 = true;
-            session.write(survivors_gameplay::session::SessionRequest(
-                survivors_gameplay::session::SessionCommand::ReturnToMenu,
-            ));
-        }
-    }
-}
-
 pub(super) struct CampHallPlugin;
 
 impl Plugin for CampHallPlugin {
@@ -124,7 +77,6 @@ impl Plugin for CampHallPlugin {
             .add_systems(
                 Update,
                 (
-                    handle_post_run_camp,
                     handle_actions,
                     update_visibility_and_tabs,
                     update_showcase,
@@ -152,14 +104,23 @@ fn handle_actions(
     buttons: Query<(&Interaction, &HallAction), Changed<Interaction>>,
 ) {
     if *state.get() != GameState::Menu {
-        open.0 = false;
+        if !state.get().terminal() {
+            open.0 = false;
+        }
         return;
     }
-    if !open.0 || settings_open.0 {
+    if open.is_changed() || !open.0 || settings_open.0 {
         return;
     }
     if keys.just_pressed(KeyCode::Escape) {
         open.0 = false;
+        return;
+    }
+    if (keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space))
+        && profile.writable()
+    {
+        open.0 = false;
+        slots.write(ProfileSlotRequest::Start);
         return;
     }
     for (interaction, action) in &buttons {

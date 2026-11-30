@@ -45,7 +45,6 @@ enum MenuAction {
     Start,
     Slots,
     Settings,
-    Camp,
     Exit,
     Slot(usize),
     Back,
@@ -132,7 +131,6 @@ fn handle(
             MenuAction::Start,
             MenuAction::Slots,
             MenuAction::Settings,
-            MenuAction::Camp,
             MenuAction::Exit,
         ],
         Screen::Slots => (0..selection.entries.len())
@@ -180,7 +178,11 @@ fn handle(
     }
     match action {
         Some(MenuAction::Start) if menu && profile.writable() => {
-            slots.write(ProfileSlotRequest::Start);
+            if let Some(camp) = camp.as_deref_mut() {
+                camp.0 = true;
+            } else {
+                slots.write(ProfileSlotRequest::Start);
+            }
         }
         Some(MenuAction::Slots) if menu => {
             view.slots = true;
@@ -193,14 +195,6 @@ fn handle(
         Some(MenuAction::Settings) if menu => {
             settings.0 = true;
             *tab = CampTab::Settings;
-        }
-        Some(MenuAction::Camp) if menu => {
-            if let Some(camp) = camp.as_deref_mut() {
-                camp.0 = true;
-            } else {
-                settings.0 = true;
-                *tab = CampTab::Training;
-            }
         }
         Some(MenuAction::Exit) if menu => {
             exit.write(AppExit::Success);
@@ -357,7 +351,6 @@ fn update(
                         format!("{} · {hero}", t(language, UiText::ContinueGame))
                     }
                 }
-                MenuAction::Camp => t(language, UiText::CampSelect).into(),
                 other => menu_action_text(language, other).into(),
             }
         } else if let Some(heading) = heading {
@@ -409,7 +402,6 @@ fn menu_action_text(language: crate::game::profile::Language, action: MenuAction
         MenuAction::Start => UiText::StartGame,
         MenuAction::Slots => UiText::SaveSlots,
         MenuAction::Settings => UiText::Settings,
-        MenuAction::Camp => UiText::Camp,
         MenuAction::Exit => UiText::Exit,
         MenuAction::Back => UiText::Back,
         MenuAction::Return => UiText::MainMenu,
@@ -422,8 +414,9 @@ fn menu_action_text(language: crate::game::profile::Language, action: MenuAction
 
 fn input_focus(
     settings: Res<SettingsOpen>,
+    camp: Option<Res<super::camp_hall::CampHallOpen>>,
     view: Res<MenuView>,
     mut suppressed: ResMut<InputSuppressed>,
 ) {
-    suppressed.0 = settings.0 || view.confirm;
+    suppressed.0 = settings.0 || view.confirm || camp.as_deref().is_some_and(|c| c.0);
 }

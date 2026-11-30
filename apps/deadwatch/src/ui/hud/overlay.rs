@@ -11,6 +11,7 @@ pub(super) fn handle_button(
         (Changed<Interaction>, With<OverlayButton>),
     >,
     state: Res<State<GameState>>,
+    mut camp: Option<ResMut<crate::ui::camp_hall::CampHallOpen>>,
     mut requests: MessageWriter<SessionRequest>,
 ) {
     for (interaction, mut color) in &mut interactions {
@@ -22,7 +23,12 @@ pub(super) fn handle_button(
                         requests.write(SessionRequest(SessionCommand::Resume));
                     }
                     GameState::GameOver | GameState::Victory => {
-                        requests.write(SessionRequest(SessionCommand::Restart));
+                        if let Some(camp) = camp.as_deref_mut() {
+                            camp.0 = true;
+                            requests.write(SessionRequest(SessionCommand::ReturnToMenu));
+                        } else {
+                            requests.write(SessionRequest(SessionCommand::Restart));
+                        }
                     }
                     GameState::Menu
                     | GameState::Playing

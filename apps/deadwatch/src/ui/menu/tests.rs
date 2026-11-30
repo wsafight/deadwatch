@@ -60,3 +60,20 @@ fn settings_modal_blocks_menu_activation() {
             .is_empty()
     );
 }
+
+#[test]
+fn start_action_opens_camp_hall_when_available() {
+    let mut app = app();
+    app.init_resource::<crate::ui::camp_hall::CampHallOpen>();
+    app.update();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Enter);
+    app.update();
+    assert!(app.world().resource::<crate::ui::camp_hall::CampHallOpen>().0);
+    assert!(
+        app.world()
+            .resource::<Messages<ProfileSlotRequest>>()
+            .is_empty()
+    );
+}

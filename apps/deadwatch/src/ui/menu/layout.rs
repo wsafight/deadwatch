@@ -183,7 +183,6 @@ pub(super) fn setup(mut commands: Commands, server: Res<AssetServer>) {
                     (MenuAction::Start, "Start Game"),
                     (MenuAction::Slots, "Save Slots"),
                     (MenuAction::Settings, "Settings"),
-                    (MenuAction::Camp, "Camp"),
                     (MenuAction::Exit, "Exit"),
                 ]
                 .into_iter()
