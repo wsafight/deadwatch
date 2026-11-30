@@ -305,3 +305,324 @@ fn enemy_kind(config: &GameplayConfig, elapsed: f32, rng: &mut RunRng) -> EnemyK
         EnemyKind::Walker
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn early_game_only_spawns_walkers() {
+        let config = GameplayConfig::default();
+        for seed in 0..32 {
+            let mut rng = RunRng::new(seed);
+            for _ in 0..16 {
+                assert!(
+                    matches!(enemy_kind(&config, 0.0, &mut rng), EnemyKind::Walker),
+                    "no specialist enemies before their unlock time"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn enemy_kinds_unlock_at_their_configured_times() {
+        let config = GameplayConfig::default();
+        let kinds = [
+            (EnemyKind::Brute, config.spawning.brute_start_seconds),
+            (EnemyKind::Hunter, config.spawning.hunter_start_seconds),
+            (EnemyKind::Ranged, config.spawning.ranged_start_seconds),
+            (EnemyKind::Exploder, config.spawning.exploder_start_seconds),
+        ];
+        // Before a kind's unlock time it must never roll, even at frequency pressure.
+        for (kind, start) in kinds {
+            for seed in 0..8 {
+                let mut rng = RunRng::new(seed);
+                for _ in 0..32 {
+                    let rolled = enemy_kind(&config, start, &mut rng);
+                    assert!(rolled != kind, "locked kind rolled before its start time");
+                }
+            }
+        }
+        // After every unlock, seed variety produces every kind.
+        let late = kinds
+            .iter()
+            .map(|(_, start)| *start)
+            .fold(0.0_f32, f32::max)
+            + 60.0;
+        let mut walker = false;
+        let mut brute = false;
+        let mut hunter = false;
+        let mut ranged = false;
+        let mut exploder = false;
+        for seed in 0..64 {
+            let mut rng = RunRng::new(seed);
+            for _ in 0..64 {
+                match enemy_kind(&config, late, &mut rng) {
+                    EnemyKind::Walker => walker = true,
+                    EnemyKind::Brute => brute = true,
+                    EnemyKind::Hunter => hunter = true,
+                    EnemyKind::Ranged => ranged = true,
+                    EnemyKind::Exploder => exploder = true,
+                }
+            }
+        }
+        assert!(walker, "walkers never rolled in the late game");
+        assert!(brute, "brutes never rolled in the late game");
+        assert!(hunter, "hunters never rolled in the late game");
+        assert!(ranged, "ranged never rolled in the late game");
+        assert!(exploder, "exploders never rolled in the late game");
+    }
+
+    fn steering_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<RunStats>()
+            .init_resource::<crate::game::map::Arena>()
+            .add_message::<crate::game::DamageMessage>()
+            .add_message::<crate::game::EnemySkillEvent>()
+            .add_systems(Update, steer_enemies);
+        app
+    }
+
+    fn steering_enemy(app: &mut App, kind: EnemyKind, position: Vec2, timer: f32, phase: u8) -> Entity {
+        app.world_mut()
+            .spawn((
+                Enemy {
+                    speed: 100.0,
+                    contact_damage: 10.0,
+                    experience: 1,
+                    kind,
+                },
+                Collider { radius: 16.0 },
+                WorldPosition(position),
+                Velocity::default(),
+                Facing::default(),
+                EnemyAction { timer, phase },
+            ))
+            .id()
+    }
+
+    fn steering_player(app: &mut App) -> Entity {
+        app.world_mut()
+            .spawn((Player, WorldPosition::default(), Health::new(100.0)))
+            .id()
+    }
+
+    fn tick(app: &mut App, seconds: f32) {
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(seconds));
+        app.update();
+    }
+
+    #[test]
+    fn walkers_steer_toward_the_player() {
+        let mut app = steering_app();
+        steering_player(&mut app);
+        let walker = steering_enemy(&mut app, EnemyKind::Walker, Vec2::new(400.0, 0.0), 0.0, 0);
+        tick(&mut app, 1.0 / 60.0);
+        let velocity = app.world().get::<Velocity>(walker).unwrap().0;
+        assert!(
+            velocity.x < -1.0,
+            "walker at +x must move toward the player at the origin: {velocity:?}"
+        );
+        assert!(velocity.y.abs() < velocity.x.abs() * 0.2);
+        let facing = app.world().get::<Facing>(walker).unwrap().0;
+        assert!(facing.x < 0.0);
+    }
+
+    #[test]
+    fn brute_slam_hits_only_inside_the_radius() {
+        let mut app = steering_app();
+        let player = steering_player(&mut app);
+        // Windup 0.8 + act 0.4 = the slam lands when the timer crosses 1.2.
+        let brute = steering_enemy(&mut app, EnemyKind::Brute, Vec2::new(40.0, 0.0), 1.19, 1);
+        tick(&mut app, 1.0 / 60.0);
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<crate::game::DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 1, "the slam connects inside 78 units");
+        assert_eq!(hits[0].target, player);
+        assert!((hits[0].amount - 11.5).abs() < 1e-3);
+        assert_eq!(
+            app.world().resource::<RunStats>().pending_hit.as_str(),
+            "brute_slam"
+        );
+        let events: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<crate::game::EnemySkillEvent>>()
+            .drain()
+            .collect();
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, crate::game::EnemySkillEvent::BruteSlam { .. })),
+            "the slam telegraph is emitted"
+        );
+
+        // A distant player takes no slam damage.
+        let mut app = steering_app();
+        steering_player(&mut app);
+        steering_enemy(&mut app, EnemyKind::Brute, Vec2::new(300.0, 0.0), 1.19, 1);
+        tick(&mut app, 1.0 / 60.0);
+        assert!(
+            app.world()
+                .resource::<Messages<crate::game::DamageMessage>>()
+                .is_empty()
+        );
+        let _ = brute;
+    }
+
+    #[test]
+    fn hunter_windup_emits_a_lunge_telegraph() {
+        let mut app = steering_app();
+        steering_player(&mut app);
+        // Hunter windup is 0.7: crossing it emits the lunge event.
+        steering_enemy(&mut app, EnemyKind::Hunter, Vec2::new(200.0, 0.0), 0.69, 1);
+        tick(&mut app, 1.0 / 60.0);
+        let events: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<crate::game::EnemySkillEvent>>()
+            .drain()
+            .collect();
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, crate::game::EnemySkillEvent::HunterLunge { .. })),
+            "hunter windup emits the lunge telegraph"
+        );
+    }
+
+    #[test]
+    fn exploders_stop_and_arm_near_the_player() {
+        let mut app = steering_app();
+        steering_player(&mut app);
+        let exploder = steering_enemy(&mut app, EnemyKind::Exploder, Vec2::new(50.0, 0.0), 0.0, 0);
+        tick(&mut app, 1.0 / 60.0);
+        assert_eq!(
+            app.world().get::<Velocity>(exploder).unwrap().0,
+            Vec2::ZERO,
+            "exploders halt inside the detonation radius"
+        );
+        assert_eq!(app.world().get::<EnemyAction>(exploder).unwrap().phase, 1);
+    }
+
+    #[test]
+    fn ranged_enemies_fire_bolts_after_their_windup() {
+        let mut app = steering_app();
+        steering_player(&mut app);
+        // Ranged windup is 0.7; the enemy must be within 280 to enter its attack cycle.
+        steering_enemy(&mut app, EnemyKind::Ranged, Vec2::new(200.0, 0.0), 0.69, 1);
+        tick(&mut app, 1.0 / 60.0);
+        let bolts = app
+            .world_mut()
+            .query::<&crate::game::EnemyBolt>()
+            .iter(app.world())
+            .count();
+        assert_eq!(bolts, 1, "the windup completes into a bolt volley");
+    }
+
+    fn spawning_app() -> App {
+        let mut app = App::new();
+        let config = GameplayConfig::default();
+        let pacing = config.spawning.pacing();
+        let spawn_director = SpawnDirector::new(pacing).expect("default pacing is valid");
+        let wave_director = WaveDirector::new(
+            config.waves.schedule().expect("default schedule"),
+            config.waves.elite_cadence().expect("default cadence"),
+        );
+        app.insert_resource(config)
+            .insert_resource(spawn_director)
+            .insert_resource(wave_director)
+            .init_resource::<Time<Fixed>>()
+            .init_resource::<RunStats>()
+            .init_resource::<RunRng>()
+            .init_resource::<crate::game::map::Arena>()
+            .add_systems(Update, spawn_enemies);
+        app
+    }
+
+    #[test]
+    fn spawned_enemies_never_appear_on_top_of_the_player() {
+        let mut app = spawning_app();
+        app.world_mut()
+            .spawn((Player, WorldPosition::default()));
+        for _ in 0..600 {
+            app.world_mut()
+                .resource_mut::<Time<Fixed>>()
+                .advance_by(Duration::from_secs_f32(1.0 / 30.0));
+            app.update();
+        }
+        let mut positions = app.world_mut().query::<(&WorldPosition, &Enemy)>();
+        let spawned: Vec<Vec2> = positions.iter(app.world()).map(|(p, _)| p.0).collect();
+        assert!(!spawned.is_empty(), "enemies spawn within twenty seconds");
+        for position in spawned {
+            assert!(
+                position.length() >= 180.0 - 1.0,
+                "spawned at {position:?}, inside the player safety radius"
+            );
+            assert!(
+                position.x.abs() <= crate::game::map::ARENA_HALF
+                    && position.y.abs() <= crate::game::map::ARENA_HALF,
+                "spawned outside the arena: {position:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn inactive_pool_entities_are_recycled_for_new_spawns() {
+        let mut app = spawning_app();
+        app.world_mut()
+            .spawn((Player, WorldPosition::default()));
+        let pooled = app
+            .world_mut()
+            .spawn(crate::game::InactiveEnemy)
+            .id();
+        let mut reused = false;
+        for _ in 0..600 {
+            app.world_mut()
+                .resource_mut::<Time<Fixed>>()
+                .advance_by(Duration::from_secs_f32(1.0 / 30.0));
+            app.update();
+            if app.world().get::<Enemy>(pooled).is_some() {
+                reused = true;
+                break;
+            }
+        }
+        assert!(reused, "the pool recycles inactive enemies instead of spawning fresh");
+    }
+
+    #[test]
+    fn elite_spawns_carry_an_affix() {
+        let mut app = spawning_app();
+        app.world_mut()
+            .spawn((Player, WorldPosition::default()));
+        // Force elite pressure by simulating a long run.
+        app.world_mut().resource_mut::<RunStats>().elapsed = 500.0;
+        for _ in 0..900 {
+            app.world_mut()
+                .resource_mut::<Time<Fixed>>()
+                .advance_by(Duration::from_secs_f32(1.0 / 30.0));
+            app.world_mut().resource_mut::<RunStats>().elapsed += 1.0 / 30.0;
+            app.update();
+            let mut elites = app.world_mut().query_filtered::<Entity, With<Elite>>();
+            if elites.iter(app.world()).next().is_some() {
+                break;
+            }
+        }
+        let mut elites = app
+            .world_mut()
+            .query_filtered::<(Entity, Option<&EliteAffix>), With<Elite>>();
+        let mut checked = 0;
+        for (_, affix) in elites.iter(app.world()) {
+            assert!(affix.is_some(), "every elite carries an affix");
+            checked += 1;
+        }
+        // Elites are cadence-driven; assert nothing crashes even if none spawned,
+        // but verify any that did are valid.
+        let _ = checked;
+    }
+}

@@ -107,4 +107,42 @@ mod tests {
         assert_eq!(stats.progression.current(), 22);
         assert_eq!(stats.progression.required(), Some(60));
     }
+
+    #[test]
+    fn reset_clears_run_counters_but_applies_the_new_seed() {
+        let mut stats = RunStats {
+            kills: 42,
+            gold: 999,
+            damage_dealt: 1234.0,
+            combo: 7,
+            ..RunStats::default()
+        };
+        stats.gain_experience(500);
+
+        stats.reset(1337, &ProgressionConfig::default());
+
+        assert_eq!(stats.seed, 1337);
+        assert_eq!(stats.kills, 0);
+        assert_eq!(stats.gold, 0);
+        assert_eq!(stats.damage_dealt, 0.0);
+        assert_eq!(stats.combo, 0);
+        assert_eq!(stats.progression.level(), 1);
+        assert_eq!(stats.progression.current(), 0);
+    }
+
+    #[test]
+    fn zero_experience_grants_no_levels() {
+        let mut stats = RunStats::default();
+        assert_eq!(stats.gain_experience(0), 0);
+        assert_eq!(stats.progression.level(), 1);
+    }
+
+    #[test]
+    fn huge_experience_grants_stay_finite() {
+        let mut stats = RunStats::default();
+        let gained = stats.gain_experience(u64::MAX / 2);
+        assert!(stats.progression.level() > 1);
+        assert!(gained > 0);
+        assert!(stats.progression.current() < u64::MAX);
+    }
 }

@@ -134,8 +134,91 @@ fn chinese_name(id: &str) -> Option<&'static str> {
         "heavy" => "沉重",
         "blink" => "闪避次数",
         "dodge_charges" => "闪避次数",
+        "copper_coil" => "铜制线圈",
+        "cold_iron" => "寒铁护片",
+        "cinder_flask" => "余烬药瓶",
+        "second_wind" => "重整旗鼓",
+        "overdrive_cell" => "过载电池",
+        "synergy_lens" => "共鸣透镜",
+        "magnet_charm" => "磁吸护符",
+        "quick_fuse" => "速燃引信",
+        "thick_plate" => "厚重甲片",
+        "saw_bit" => "锯齿刃片",
+        "ember_oil" => "余烬火油",
+        "rime_salt" => "凝霜之盐",
+        "pure_lens" => "纯净棱镜",
+        "leech_band" => "嗜血指环",
+        "sprint_tape" => "疾跑绷带",
+        "blast_cap" => "爆破雷管",
+        "blood_vial" => "鲜血圣瓶",
+        "tower_plate" => "塔盾铁板",
+        "glass_needle" => "琉璃细针",
+        "lucky_bolt" => "幸运箭矢",
+        "spare_clip" => "备用弹匣",
+        "calm_stone" => "静心符石",
+        "echo_bell" => "回响铜铃",
+        "storm_glass" => "风暴琉璃",
+        "kiln_heart" => "熔炉之心",
+        "iron_file" => "磨铁锉刀",
+        "monk_bead" => "禅修念珠",
+        "dynamo" => "符文电机",
+        "hunter_scope" => "猎手瞄具",
+        "frost_lantern" => "霜火提灯",
+        "pitch_pot" => "焦油火罐",
+        "rib_guard" => "护肋重甲",
+        "war_drum" => "战鼓号角",
+        "split_ring" => "分裂指环",
+        "compass" => "寻路罗盘",
         _ => return None,
     })
+}
+
+pub(super) fn attr_name(language: Language, id: &str) -> String {
+    if language != Language::Chinese {
+        return id.replace('_', " ");
+    }
+    match id {
+        "cooldown" => "冷却倍率".to_owned(),
+        "damage" => "武器伤害".to_owned(),
+        "speed" => "移动速度".to_owned(),
+        "max_health" => "最大生命".to_owned(),
+        "pickup_radius" => "拾取范围".to_owned(),
+        "range" => "攻击范围".to_owned(),
+        "projectiles" => "额外弹道".to_owned(),
+        "armor" => "护甲".to_owned(),
+        "lifesteal" => "生命偷取".to_owned(),
+        "regeneration" => "生命回复".to_owned(),
+        "critical_chance" | "crit_chance" => "暴击率".to_owned(),
+        "critical_damage" | "crit_damage" => "暴击伤害".to_owned(),
+        "skill_damage" => "技能伤害".to_owned(),
+        "global_damage" => "全局伤害".to_owned(),
+        "dodge_charges" => "闪避次数".to_owned(),
+        "pulse" => "脉冲伤害".to_owned(),
+        "overdrive" => "超载充能".to_owned(),
+        _ => item_name(language, id, id),
+    }
+}
+
+pub(super) fn tag_name(language: Language, tag: &str) -> String {
+    if language != Language::Chinese {
+        return tag.to_ascii_uppercase();
+    }
+    match tag {
+        "physical" => "物理羁绊",
+        "fire" => "火焰羁绊",
+        "frost" => "冰霜羁绊",
+        "lightning" => "雷电羁绊",
+        "pure" => "真实羁绊",
+        "defense" | "guard" => "防御羁绊",
+        "utility" | "tempo" => "疾速羁绊",
+        "summon" => "召唤羁绊",
+        "turret" => "炮台羁绊",
+        "build" => "构筑羁绊",
+        "crit" => "暴击羁绊",
+        "blood" => "嗜血羁绊",
+        _ => tag,
+    }
+    .to_owned()
 }
 
 #[cfg(test)]

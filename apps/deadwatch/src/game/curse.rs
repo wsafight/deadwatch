@@ -314,3 +314,260 @@ pub fn drop_carrier_treasure(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn curse_tiers_scale_monotonically() {
+        for window in CurseTier::ALL.windows(2) {
+            let (low, high) = (window[0], window[1]);
+            assert!(high.enemy_health_mult() > low.enemy_health_mult());
+            assert!(high.enemy_speed_mult() >= low.enemy_speed_mult());
+            assert!(high.enemy_damage_mult() > low.enemy_damage_mult());
+            assert!(high.reward_mult() > low.reward_mult());
+        }
+    }
+
+    #[test]
+    fn every_tier_has_nonempty_labels_in_both_languages() {
+        for tier in CurseTier::ALL {
+            for language in [Language::Chinese, Language::English] {
+                assert!(!tier.label(language).is_empty());
+                assert!(!tier.description(language).is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn standard_curse_leaves_new_enemies_untouched() {
+        let mut app = App::new();
+        app.insert_resource(RunCurse::default())
+            .add_systems(Update, apply_curse_to_new_enemies);
+        let enemy = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 10.0,
+                    contact_damage: 4.0,
+                    experience: 8,
+                    kind: EnemyKind::Walker,
+                },
+                Health::new(20.0),
+            ))
+            .id();
+        app.update();
+        let health = app.world().get::<Health>(enemy).unwrap();
+        assert_eq!(health.max, 20.0);
+        assert_eq!(app.world().get::<Enemy>(enemy).unwrap().speed, 10.0);
+    }
+
+    #[test]
+    fn abyss_curse_scales_new_enemy_stats() {
+        let mut app = App::new();
+        app.insert_resource(RunCurse {
+            tier: CurseTier::Abyss,
+        })
+        .add_systems(Update, apply_curse_to_new_enemies);
+        let enemy = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 10.0,
+                    contact_damage: 4.0,
+                    experience: 8,
+                    kind: EnemyKind::Walker,
+                },
+                Health::new(20.0),
+            ))
+            .id();
+        app.update();
+        let health = app.world().get::<Health>(enemy).unwrap();
+        assert!((health.max - 35.0).abs() < 0.001);
+        assert_eq!(health.current, health.max);
+        let enemy_data = app.world().get::<Enemy>(enemy).unwrap();
+        assert!((enemy_data.speed - 12.6).abs() < 0.001);
+        assert!((enemy_data.contact_damage - 6.6).abs() < 0.001);
+        assert_eq!(enemy_data.experience, 16);
+        // The scaling must apply exactly once, not stack on later frames.
+        app.update();
+        assert!((app.world().get::<Health>(enemy).unwrap().max - 35.0).abs() < 0.001);
+    }
+
+    fn shockwave_app(level: u32) -> App {
+        let mut app = App::new();
+        let mut stats = RunStats::default();
+        for _ in 0..32 {
+            if stats.progression.level() >= level {
+                break;
+            }
+            let needed = stats.progression.required().unwrap_or(1).max(1);
+            stats.gain_experience(needed);
+        }
+        app.insert_resource(stats)
+            .init_resource::<HordeDirector>()
+            .add_message::<DamageMessage>()
+            .add_message::<ActorDefeated>()
+            .add_systems(Update, level_up_shockwave);
+        app
+    }
+
+    #[test]
+    fn level_up_shockwave_fires_once_per_level() {
+        let mut app = shockwave_app(1);
+        app.world_mut()
+            .spawn((Player, WorldPosition(Vec2::ZERO)));
+        app.world_mut().spawn((
+            Enemy {
+                speed: 10.0,
+                contact_damage: 1.0,
+                experience: 8,
+                kind: EnemyKind::Walker,
+            },
+            WorldPosition(Vec2::new(100.0, 0.0)),
+            Collider { radius: 12.0 },
+        ));
+        app.update();
+        assert!(app.world().resource::<Messages<DamageMessage>>().is_empty());
+        app.world_mut()
+            .resource_mut::<RunStats>()
+            .gain_experience(100);
+        app.update();
+        let level = app.world().resource::<RunStats>().progression.level();
+        let first: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(first.len(), 1);
+        let expected = 22.0 + (level as f32) * 4.0;
+        assert!((first[0].amount - expected).abs() < 0.001);
+        // No further level gain: no further blast.
+        app.update();
+        assert!(app.world().resource::<Messages<DamageMessage>>().is_empty());
+    }
+
+    #[test]
+    fn level_up_shockwave_ignores_enemies_outside_radius_and_spares_boss_knockback() {
+        let mut app = shockwave_app(2);
+        app.world_mut()
+            .spawn((Player, WorldPosition(Vec2::ZERO)));
+        let far = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 10.0,
+                    contact_damage: 1.0,
+                    experience: 8,
+                    kind: EnemyKind::Walker,
+                },
+                WorldPosition(Vec2::new(500.0, 0.0)),
+                Collider { radius: 12.0 },
+            ))
+            .id();
+        let boss = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 10.0,
+                    contact_damage: 1.0,
+                    experience: 8,
+                    kind: EnemyKind::Brute,
+                },
+                WorldPosition(Vec2::new(100.0, 0.0)),
+                Collider { radius: 12.0 },
+                crate::game::objective::Boss::default(),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<RunStats>()
+            .gain_experience(100);
+        app.update();
+        // The boss inside the radius is damaged, the far walker is not.
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].target, boss);
+        assert_eq!(app.world().get::<WorldPosition>(far).unwrap().0.x, 500.0);
+        assert_eq!(app.world().get::<WorldPosition>(boss).unwrap().0.x, 100.0);
+    }
+
+    #[test]
+    fn slain_carrier_drops_chest_and_magnet_exactly_once() {
+        let mut app = App::new();
+        app.add_systems(Update, drop_carrier_treasure);
+        let carrier = app
+            .world_mut()
+            .spawn((
+                TreasureCarrier,
+                WorldPosition(Vec2::new(50.0, 50.0)),
+                Health {
+                    current: 0.0,
+                    max: 10.0,
+                },
+            ))
+            .id();
+        app.update();
+        let chests = app
+            .world_mut()
+            .query_filtered::<Entity, With<WorldChest>>()
+            .iter(app.world())
+            .count();
+        let magnets = app
+            .world_mut()
+            .query_filtered::<Entity, With<MagnetOrb>>()
+            .iter(app.world())
+            .count();
+        assert_eq!(chests, 1);
+        assert_eq!(magnets, 1);
+        // Simulate release_enemy stripping the position: no further drops.
+        app.world_mut().entity_mut(carrier).remove::<WorldPosition>();
+        app.update();
+        assert_eq!(
+            app.world_mut()
+                .query_filtered::<Entity, With<WorldChest>>()
+                .iter(app.world())
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn living_carrier_drops_nothing() {
+        let mut app = App::new();
+        app.add_systems(Update, drop_carrier_treasure);
+        app.world_mut().spawn((
+            TreasureCarrier,
+            WorldPosition(Vec2::ZERO),
+            Health::new(10.0),
+        ));
+        app.update();
+        assert!(
+            app.world_mut()
+                .query_filtered::<Entity, With<WorldChest>>()
+                .iter(app.world())
+                .next()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn reset_horde_director_restores_initial_cadence() {
+        let mut app = App::new();
+        app.insert_resource(HordeDirector {
+            timer: -5.0,
+            pattern: 7,
+            last_level: 12,
+        })
+        .add_systems(Update, reset_horde_director);
+        app.update();
+        let horde = app.world().resource::<HordeDirector>();
+        assert_eq!(horde.timer, 32.0);
+        assert_eq!(horde.pattern, 0);
+        assert_eq!(horde.last_level, 1);
+    }
+}

@@ -213,4 +213,71 @@ mod tests {
             assert_eq!(config.builds.upgrade("power").unwrap().effects[0].flat, 6.0);
         }
     }
+
+    #[test]
+    fn validation_rejects_unsupported_versions() {
+        for version in [0, 2] {
+            let config = FrameworkConfig {
+                version,
+                ..FrameworkConfig::default()
+            };
+            assert!(config.validate().is_err());
+        }
+        assert!(FrameworkConfig::default().validate().is_ok());
+    }
+
+    #[test]
+    fn validation_catches_skill_rank_mismatches() {
+        let config = FrameworkConfig::default();
+        let original = config.skills.skills.len();
+        assert!(original > 0);
+        // An active skill whose level count disagrees with its upgrade rank cap
+        // must fail validation rather than desynchronizing HUD and build state.
+        let mut broken = config.clone();
+        if let Some(skill) = broken
+            .skills
+            .skills
+            .iter_mut()
+            .find(|s| s.role == survivors_gameplay::skills::SkillRole::Active)
+        {
+            skill.levels.truncate(1);
+        }
+        assert!(broken.validate().is_err());
+    }
+
+    #[test]
+    fn validation_catches_unknown_kit_skills() {
+        let mut broken = FrameworkConfig::default();
+        let loadout = broken
+            .metagame
+            .loadouts
+            .iter_mut()
+            .find(|l| !l.starting_skills.is_empty())
+            .expect("a loadout with starting skills");
+        loadout.starting_skills[0] = "not-a-real-skill".parse().unwrap();
+        assert!(broken.validate().is_err());
+    }
+
+    #[test]
+    fn validation_catches_out_of_range_attributes() {
+        let mut broken = FrameworkConfig::default();
+        let attribute = broken
+            .builds
+            .attributes
+            .iter_mut()
+            .find(|a| a.id.as_str() == "critical_chance")
+            .expect("critical_chance attribute");
+        attribute.max = 0.99; // beyond the 0.6 ceiling the balance contract allows
+        assert!(broken.validate().is_err());
+    }
+
+    #[test]
+    fn defaults_match_between_bundled_and_shipped_files() {
+        let bundled: FrameworkConfig =
+            survivors_core::parse_config(include_bytes!("defaults/framework.ron")).unwrap();
+        let shipped: FrameworkConfig =
+            survivors_core::parse_config(include_bytes!("../../assets/config/framework.ron"))
+                .unwrap();
+        assert_eq!(bundled, shipped, "bundled defaults must match shipped config");
+    }
 }

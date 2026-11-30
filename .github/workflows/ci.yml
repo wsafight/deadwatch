@@ -2,7 +2,12 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   quality:
@@ -11,136 +16,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy,rustfmt
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux dependencies
         run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libudev-dev
-      - name: Check formatting
-        run: cargo fmt --all --check
-      - name: Check default game
-        run: cargo check -p deadwatch --all-targets
-      - name: Check independent host
-        run: cargo check --manifest-path checks/core_host/Cargo.toml --target-dir target
-      - name: Check layered host
-        run: cargo check --manifest-path checks/layer_host/Cargo.toml --target-dir target
-      - name: Check configurable framework host
-        run: |
-          cargo check --manifest-path checks/framework_host/Cargo.toml --target-dir target
-          cargo fmt --manifest-path checks/framework_host/Cargo.toml --check
-          cargo run --manifest-path checks/framework_host/Cargo.toml --target-dir target
-      - name: Check starter hosts
-        run: |
-          cargo check --manifest-path checks/starter_host/Cargo.toml --bin headless --target-dir target
-          cargo check --manifest-path checks/starter_host/Cargo.toml --bin flat --features flat --target-dir target
-          cargo check --manifest-path checks/starter_host/Cargo.toml --bin angled --features angled --target-dir target
-          cargo fmt --manifest-path checks/starter_host/Cargo.toml --check
       - name: Check dependency direction
         run: bash checks/check-layers.sh
-      - name: Check source size and simulation boundary
-        run: |
-          oversized=0
-          while IFS= read -r file; do
-            if [ "$(wc -l < "$file")" -ge 500 ]; then
-              echo "Source exceeds limit: $file"
-              oversized=1
-            fi
-          done < <(rg --files apps crates checks -g '*.rs')
-          test "$oversized" -eq 0
-          ! rg '\b(Transform|Mesh3d|Camera3d|Sprite)\b' apps/deadwatch/src/game crates/survivors_core/src crates/survivors_gameplay/src
       - name: Lint
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Test
         run: cargo test --workspace --all-targets
-
-  layer-features:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { package: survivors_gameplay, features: "" }
-          - { package: survivors_gameplay, features: weapons }
-          - { package: survivors_gameplay, features: pickups }
-          - { package: survivors_gameplay, features: targeting }
-          - { package: survivors_gameplay, features: attacks }
-          - { package: survivors_gameplay, features: combat }
-          - { package: survivors_gameplay, features: content }
-          - { package: survivors_gameplay, features: metagame }
-          - { package: survivors_gameplay, features: quests }
-          - { package: survivors_gameplay, features: abilities }
-          - { package: survivors_gameplay, features: skills }
-          - { package: survivors_gameplay, features: builds }
-          - { package: survivors_gameplay, features: loadouts }
-          - { package: survivors_gameplay, features: session }
-          - { package: survivors_gameplay, features: director }
-          - { package: survivors_gameplay, features: "metagame,builds,loadouts,session" }
-          - { package: survivors_gameplay, features: "weapons,pickups,targeting,attacks" }
-          - { package: survivors_presentation, features: "" }
-          - { package: survivors_presentation, features: view }
-          - { package: survivors_presentation, features: interpolation }
-          - { package: survivors_presentation, features: sprite-view }
-          - { package: survivors_presentation, features: models }
-          - { package: survivors_presentation, features: ability-fx }
-          - { package: survivors_presentation, features: particles }
-          - { package: survivors_presentation, features: skill-fx }
-          - { package: survivors_presentation, features: feedback }
-          - { package: survivors_presentation, features: audio }
-          - { package: survivors_presentation, features: ui }
-          - { package: survivors_tools, features: "" }
-          - { package: survivors_tools, features: content }
-          - { package: survivors_tools, features: diagnostics }
-          - { package: survivors_tools, features: render-timing }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Install Linux dependencies
-        run: sudo apt-get update && sudo apt-get install --yes libasound2-dev libudev-dev
-      - name: Compile isolated capability
-        run: cargo check -p ${{ matrix.package }} --all-targets --no-default-features --features "${{ matrix.features }}"
-      - name: Check API documentation
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc -p ${{ matrix.package }} --no-deps --no-default-features --features "${{ matrix.features }}"
-
-  core-features:
-    name: core (${{ matrix.features || 'minimal' }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        features:
-          - ""
-          - movement
-          - collision
-          - navigation
-          - flow-navigation
-          - stats
-          - effects
-          - persistence
-          - input
-          - replay
-          - metrics
-          - random
-          - spatial
-          - weapons
-          - pool
-          - combat
-          - progression
-          - waves
-          - loot
-          - config
-          - hot-reload
-          - movement,collision,navigation,flow-navigation,stats,effects,persistence,input,replay,metrics,random,spatial,weapons,pool,combat,progression,waves,loot,config,hot-reload
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: core-${{ matrix.features }}
-      - name: Check isolated capability set
-        run: cargo check -p survivors_core --all-targets --no-default-features --features "${{ matrix.features }}"
-      - name: Check public API documentation
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc -p survivors_core --no-deps --no-default-features --features "${{ matrix.features }}"

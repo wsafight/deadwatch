@@ -282,3 +282,404 @@ pub fn resolve_damage(
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use survivors_gameplay::skills::Overdrive;
+    use std::time::Duration;
+
+    fn enemy_entity(app: &mut App, health: f32) -> Entity {
+        app.world_mut()
+            .spawn((
+                Health::new(health),
+                Combatant::default(),
+                HOSTILE,
+                WorldPosition::default(),
+                identity::SimId(1),
+            ))
+            .id()
+    }
+
+    fn player_entity(app: &mut App, health: f32) -> Entity {
+        app.world_mut()
+            .spawn((
+                Player,
+                Health::new(health),
+                Combatant::default(),
+                FRIEND,
+                WorldPosition::default(),
+                identity::SimId(2),
+            ))
+            .id()
+    }
+
+    fn damage_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<RunRng>()
+            .init_resource::<WeaponCatalog>()
+            .init_resource::<PlayerBuild>()
+            .init_resource::<Arsenal>()
+            .init_resource::<survivors_gameplay::skills::OnHitPending>()
+            .init_resource::<RunStats>()
+            .init_resource::<Overdrive>()
+            .init_resource::<Time<Fixed>>()
+            .add_message::<DamageMessage>()
+            .add_message::<DamageApplied>()
+            .add_message::<HitFeedback>()
+            .add_message::<survivors_gameplay::skills::SkillFeedback>()
+            .add_systems(Update, resolve_damage);
+        app
+    }
+
+    fn write_damage(app: &mut App, target: Entity, amount: f32, source: DamageSource) {
+        app.world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .write(DamageMessage {
+                target,
+                amount,
+                source,
+            });
+    }
+
+    #[test]
+    fn weapon_damage_hurts_enemies_and_reports_feedback() {
+        let mut app = damage_app();
+        let enemy = enemy_entity(&mut app, 100.0);
+        write_damage(
+            &mut app,
+            enemy,
+            30.0,
+            DamageSource::Weapon {
+                index: 0,
+                orbital: false,
+            },
+        );
+        app.update();
+        let health = app.world().get::<Health>(enemy).unwrap();
+        assert!(
+            health.current < 100.0 && health.current > 0.0,
+            "damage applied but not fatal: {}",
+            health.current
+        );
+        let applied: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageApplied>>()
+            .drain()
+            .collect();
+        assert_eq!(applied.len(), 1);
+        assert!(!applied[0].fatal);
+        let feedback: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<HitFeedback>>()
+            .drain()
+            .collect();
+        assert_eq!(feedback.len(), 1);
+        assert!(!feedback[0].player);
+    }
+
+    #[test]
+    fn fatal_damage_is_reported_exactly_once() {
+        let mut app = damage_app();
+        let enemy = enemy_entity(&mut app, 10.0);
+        for _ in 0..2 {
+            write_damage(
+                &mut app,
+                enemy,
+                50.0,
+                DamageSource::Weapon {
+                    index: 0,
+                    orbital: false,
+                },
+            );
+        }
+        app.update();
+        assert_eq!(app.world().get::<Health>(enemy).unwrap().current, 0.0);
+        let applied: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageApplied>>()
+            .drain()
+            .collect();
+        assert_eq!(
+            applied.iter().filter(|a| a.fatal).count(),
+            1,
+            "the killing blow is fatal exactly once"
+        );
+        // Further damage on the corpse is ignored.
+        write_damage(
+            &mut app,
+            enemy,
+            50.0,
+            DamageSource::Weapon {
+                index: 0,
+                orbital: false,
+            },
+        );
+        app.update();
+        assert!(
+            app.world()
+                .resource::<Messages<DamageApplied>>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn armor_mitigates_physical_damage() {
+        let mut app = damage_app();
+        let mut armored_combatant = Combatant::default();
+        armored_combatant.defense.armor = 100.0;
+        let armored = app
+            .world_mut()
+            .spawn((
+                Health::new(100.0),
+                armored_combatant,
+                HOSTILE,
+                WorldPosition::default(),
+                identity::SimId(3),
+            ))
+            .id();
+        let plain = enemy_entity(&mut app, 100.0);
+        for target in [armored, plain] {
+            write_damage(&mut app, target, 40.0, DamageSource::Ability);
+        }
+        app.update();
+        let armored_taken = 100.0 - app.world().get::<Health>(armored).unwrap().current;
+        let plain_taken = 100.0 - app.world().get::<Health>(plain).unwrap().current;
+        assert!(
+            (plain_taken - 40.0).abs() < 1e-3,
+            "unarmored takes full damage: {plain_taken}"
+        );
+        assert!(
+            armored_taken < plain_taken * 0.6,
+            "100 armor roughly halves physical damage: {armored_taken}"
+        );
+    }
+
+    #[test]
+    fn contact_damage_only_flows_into_the_player() {
+        let mut app = damage_app();
+        let player = player_entity(&mut app, 100.0);
+        let enemy = enemy_entity(&mut app, 100.0);
+        // Enemy contact hurts the player...
+        write_damage(&mut app, player, 25.0, DamageSource::EnemyContact);
+        // ...but a contact-tagged hit on an enemy is a no-op: hostile allegiance
+        // cannot damage hostile targets.
+        write_damage(&mut app, enemy, 25.0, DamageSource::EnemyContact);
+        app.update();
+        assert_eq!(app.world().get::<Health>(player).unwrap().current, 75.0);
+        assert_eq!(app.world().get::<Health>(enemy).unwrap().current, 100.0);
+        // And weapons never hurt the player.
+        write_damage(
+            &mut app,
+            player,
+            25.0,
+            DamageSource::Weapon {
+                index: 0,
+                orbital: false,
+            },
+        );
+        app.update();
+        assert_eq!(app.world().get::<Health>(player).unwrap().current, 75.0);
+    }
+
+    #[test]
+    fn despawned_targets_and_nan_damage_are_ignored() {
+        let mut app = damage_app();
+        let enemy = enemy_entity(&mut app, 100.0);
+        let ghost = app.world_mut().spawn_empty().id();
+        app.world_mut().despawn(ghost);
+        write_damage(&mut app, ghost, 10.0, DamageSource::Ability);
+        write_damage(&mut app, enemy, f32::NAN, DamageSource::Ability);
+        write_damage(&mut app, enemy, -5.0, DamageSource::Ability);
+        app.update();
+        assert_eq!(app.world().get::<Health>(enemy).unwrap().current, 100.0);
+        assert!(
+            app.world()
+                .resource::<Messages<DamageApplied>>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn burning_ticks_damage_over_time_until_expiry() {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .add_message::<DamageMessage>()
+            .add_systems(Update, tick_effects);
+        let mut combatant = Combatant::default();
+        combatant
+            .effects
+            .apply(survivors_core::EffectSpec {
+                kind: Status::Burning,
+                duration: 1.1,
+                period: Some(0.5),
+                maximum_stacks: 3,
+                policy: survivors_core::StackPolicy::Stack,
+            })
+            .unwrap();
+        let enemy = app
+            .world_mut()
+            .spawn((Health::new(1000.0), combatant))
+            .id();
+        let advance = |app: &mut App, frames: usize| {
+            for _ in 0..frames {
+                app.world_mut()
+                    .resource_mut::<Time<Fixed>>()
+                    .advance_by(Duration::from_secs_f32(0.25));
+                app.update();
+                app.world_mut()
+                    .resource_mut::<Messages<DamageMessage>>()
+                    .clear();
+            }
+        };
+        // First pulse at 0.5s.
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.5));
+        app.update();
+        let pulses: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(pulses.len(), 1, "one burn pulse after 0.5s");
+        assert_eq!(pulses[0].target, enemy);
+        assert!((pulses[0].amount - 4.0).abs() < 1e-4);
+        assert_eq!(pulses[0].source, DamageSource::Burning);
+        // Burn expires after 1.1s total: no more pulses.
+        advance(&mut app, 4);
+        assert!(
+            app.world()
+                .resource::<Messages<DamageMessage>>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn burning_never_ticks_on_dead_actors() {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .add_message::<DamageMessage>()
+            .add_systems(Update, tick_effects);
+        let mut combatant = Combatant::default();
+        combatant
+            .effects
+            .apply(survivors_core::EffectSpec {
+                kind: Status::Burning,
+                duration: 5.0,
+                period: Some(0.5),
+                maximum_stacks: 3,
+                policy: survivors_core::StackPolicy::Stack,
+            })
+            .unwrap();
+        app.world_mut().spawn((
+            Health {
+                current: 0.0,
+                max: 100.0,
+            },
+            combatant,
+        ));
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.6));
+        app.update();
+        assert!(
+            app.world()
+                .resource::<Messages<DamageMessage>>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn chilled_slows_movement_and_impulse_decays() {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .add_systems(Update, apply_status_motion);
+        let mut chilled_combatant = Combatant::default();
+        chilled_combatant
+            .effects
+            .apply(survivors_core::EffectSpec {
+                kind: Status::Chilled,
+                duration: 5.0,
+                period: None,
+                maximum_stacks: 1,
+                policy: survivors_core::StackPolicy::Refresh,
+            })
+            .unwrap();
+        let chilled = app
+            .world_mut()
+            .spawn((chilled_combatant, Velocity(Vec2::new(10.0, 0.0))))
+            .id();
+        let unaffected = app
+            .world_mut()
+            .spawn((Combatant::default(), Velocity(Vec2::new(10.0, 0.0))))
+            .id();
+        let pushed = Combatant {
+            impulse: Vec2::X * 100.0,
+            ..Default::default()
+        };
+        let pushed = app
+            .world_mut()
+            .spawn((pushed, Velocity(Vec2::ZERO)))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(1.0 / 60.0));
+        app.update();
+        let chilled_velocity = app.world().get::<Velocity>(chilled).unwrap().0;
+        let normal_velocity = app.world().get::<Velocity>(unaffected).unwrap().0;
+        assert!(
+            chilled_velocity.x < normal_velocity.x * 0.7,
+            "chill applies the 0.6 slow: {chilled_velocity:?} vs {normal_velocity:?}"
+        );
+        assert_eq!(normal_velocity.x, 10.0, "unaffected actors keep velocity");
+        let impulse = app.world().get::<Combatant>(pushed).unwrap().impulse;
+        assert!(
+            impulse.x < 100.0 && impulse.x > 0.0,
+            "impulse decays exponentially: {impulse:?}"
+        );
+    }
+
+    #[test]
+    fn attach_combatants_assigns_allegiance_and_armor_by_rank() {
+        let mut app = App::new();
+        app.init_resource::<GameplayConfig>()
+            .add_systems(Update, attach_combatants);
+        let player = app.world_mut().spawn(Player).id();
+        let walker = app
+            .world_mut()
+            .spawn(Enemy {
+                speed: 1.0,
+                contact_damage: 1.0,
+                experience: 1,
+                kind: EnemyKind::Walker,
+            })
+            .id();
+        let brute = app
+            .world_mut()
+            .spawn(Enemy {
+                speed: 1.0,
+                contact_damage: 1.0,
+                experience: 1,
+                kind: EnemyKind::Brute,
+            })
+            .id();
+        app.update();
+        assert_eq!(
+            app.world().get::<Allegiance>(player).unwrap().team,
+            FRIEND.team
+        );
+        assert_eq!(
+            app.world().get::<Allegiance>(walker).unwrap().team,
+            HOSTILE.team
+        );
+        assert_eq!(
+            app.world().get::<Combatant>(walker).unwrap().defense.armor,
+            0.0
+        );
+        assert_eq!(
+            app.world().get::<Combatant>(brute).unwrap().defense.armor,
+            15.0
+        );
+    }
+}

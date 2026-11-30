@@ -285,3 +285,225 @@ pub fn proc_weapon_evolutions(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::InactiveProjectile;
+
+    fn projectile_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<GameplayConfig>()
+            .init_resource::<EnemySpatialIndex>()
+            .add_message::<WeaponImpact>()
+            .add_systems(
+                Update,
+                (
+                    crate::game::systems::rebuild_enemy_spatial_index,
+                    resolve_projectile_hits,
+                )
+                    .chain(),
+            );
+        app
+    }
+
+    fn enemy_at(app: &mut App, position: Vec2, health: f32) -> Entity {
+        app.world_mut()
+            .spawn((
+                Enemy {
+                    speed: 0.0,
+                    contact_damage: 1.0,
+                    experience: 1,
+                    kind: EnemyKind::Walker,
+                },
+                Health::new(health),
+                Collider { radius: 14.0 },
+                WorldPosition(position),
+            ))
+            .id()
+    }
+
+    fn projectile_at(app: &mut App, position: Vec2, pierce: u32) -> Entity {
+        app.world_mut()
+            .spawn((
+                Projectile {
+                    damage: 10.0,
+                    weapon: 0,
+                    pierce,
+                },
+                Collider { radius: 6.0 },
+                WorldPosition(position),
+            ))
+            .id()
+    }
+
+    fn impacts(app: &mut App) -> Vec<WeaponImpact> {
+        app.world_mut()
+            .resource_mut::<Messages<WeaponImpact>>()
+            .drain()
+            .collect()
+    }
+
+    #[test]
+    fn projectile_without_pierce_despawns_after_the_first_hit() {
+        let mut app = projectile_app();
+        enemy_at(&mut app, Vec2::ZERO, 50.0);
+        enemy_at(&mut app, Vec2::new(5.0, 0.0), 50.0);
+        let projectile = projectile_at(&mut app, Vec2::ZERO, 0);
+        app.update();
+        assert!(
+            app.world().get::<InactiveProjectile>(projectile).is_some(),
+            "non-piercing projectiles return to the pool after one hit"
+        );
+    }
+
+    #[test]
+    fn piercing_projectile_strikes_every_enemy_in_its_sweep() {
+        let mut app = projectile_app();
+        let first = enemy_at(&mut app, Vec2::new(0.0, 0.0), 50.0);
+        let second = enemy_at(&mut app, Vec2::new(12.0, 0.0), 50.0);
+        let projectile = projectile_at(&mut app, Vec2::ZERO, 2);
+        app.update();
+        let hits = impacts(&mut app);
+        assert_eq!(hits.len(), 2, "pierce 2 reaches both overlapping enemies");
+        assert!(hits.iter().any(|h| h.target == first));
+        assert!(hits.iter().any(|h| h.target == second));
+        assert!(
+            app.world().get::<InactiveProjectile>(projectile).is_none(),
+            "remaining pierce keeps the projectile active"
+        );
+    }
+
+    #[test]
+    fn dead_enemies_are_never_hit_by_projectiles() {
+        let mut app = projectile_app();
+        enemy_at(&mut app, Vec2::ZERO, 0.0);
+        projectile_at(&mut app, Vec2::ZERO, 0);
+        app.update();
+        assert!(
+            impacts(&mut app).is_empty(),
+            "corpses do not absorb projectiles"
+        );
+    }
+
+    #[test]
+    fn projectiles_miss_enemies_outside_the_sweep() {
+        let mut app = projectile_app();
+        enemy_at(&mut app, Vec2::new(400.0, 0.0), 50.0);
+        projectile_at(&mut app, Vec2::ZERO, 0);
+        app.update();
+        assert!(impacts(&mut app).is_empty());
+    }
+
+    #[test]
+    fn forward_weapon_impacts_preserves_attribution() {
+        let mut app = App::new();
+        app.add_message::<WeaponImpact>()
+            .add_message::<DamageMessage>()
+            .add_systems(Update, forward_weapon_impacts);
+        let target = app.world_mut().spawn_empty().id();
+        app.world_mut()
+            .resource_mut::<Messages<WeaponImpact>>()
+            .write(WeaponImpact {
+                target,
+                amount: 17.5,
+                weapon: 3,
+                orbital: true,
+            });
+        app.update();
+        let damage: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(damage.len(), 1);
+        assert_eq!(damage[0].target, target);
+        assert!((damage[0].amount - 17.5).abs() < 1e-6);
+        assert_eq!(
+            damage[0].source,
+            DamageSource::Weapon {
+                index: 3,
+                orbital: true
+            }
+        );
+    }
+
+    fn orbital_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<GameplayConfig>()
+            .init_resource::<EnemySpatialIndex>()
+            .add_message::<WeaponImpact>()
+            .add_systems(
+                Update,
+                (
+                    crate::game::systems::rebuild_enemy_spatial_index,
+                    resolve_orbital_hits,
+                )
+                    .chain(),
+            );
+        app
+    }
+
+    #[test]
+    fn orbital_hits_respect_their_per_enemy_cooldown() {
+        let mut app = orbital_app();
+        let enemy = enemy_at(&mut app, Vec2::ZERO, 50.0);
+        app.world_mut()
+            .entity_mut(enemy)
+            .insert(OrbitalHitCooldown::default());
+        app.world_mut().spawn((
+            OrbitingWeapon {
+                weapon: 0,
+                slot: 0,
+                count: 1,
+                angle: 0.0,
+                angular_speed: 1.0,
+                orbit_radius: 10.0,
+                damage: 8.0,
+                hit_cooldown: 0.5,
+            },
+            Collider { radius: 10.0 },
+            WorldPosition::default(),
+        ));
+        app.update();
+        let first = impacts(&mut app);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].target, enemy);
+        assert!(first[0].orbital);
+        // The cooldown has not ticked: the same overlap cannot double-hit.
+        app.update();
+        assert!(
+            impacts(&mut app).is_empty(),
+            "orbital hit cooldown prevents same-frame-style re-hits"
+        );
+    }
+
+    #[test]
+    fn orbitals_skip_dead_enemies_and_out_of_range_targets() {
+        let mut app = orbital_app();
+        let corpse = enemy_at(&mut app, Vec2::ZERO, 0.0);
+        app.world_mut()
+            .entity_mut(corpse)
+            .insert(OrbitalHitCooldown::default());
+        let distant = enemy_at(&mut app, Vec2::new(300.0, 0.0), 50.0);
+        app.world_mut()
+            .entity_mut(distant)
+            .insert(OrbitalHitCooldown::default());
+        app.world_mut().spawn((
+            OrbitingWeapon {
+                weapon: 0,
+                slot: 0,
+                count: 1,
+                angle: 0.0,
+                angular_speed: 1.0,
+                orbit_radius: 10.0,
+                damage: 8.0,
+                hit_cooldown: 0.5,
+            },
+            Collider { radius: 10.0 },
+            WorldPosition::default(),
+        ));
+        app.update();
+        assert!(impacts(&mut app).is_empty());
+    }
+}

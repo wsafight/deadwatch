@@ -235,3 +235,178 @@ fn gold_drop(kind: EnemyKind, elite: bool, boss: bool, greed: f32) -> u64 {
     };
     (base * greed).round().max(1.0) as u64
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::game::objective;
+    use super::*;
+
+    #[test]
+    fn gold_drop_never_pays_less_than_one_coin() {
+        assert_eq!(gold_drop(EnemyKind::Walker, false, false, 0.0), 1);
+        assert_eq!(gold_drop(EnemyKind::Walker, false, false, 0.1), 1);
+    }
+
+    #[test]
+    fn gold_drop_scales_with_rank_and_greed() {
+        assert_eq!(gold_drop(EnemyKind::Walker, false, false, 1.0), 1);
+        assert_eq!(gold_drop(EnemyKind::Brute, false, false, 1.0), 3);
+        assert_eq!(gold_drop(EnemyKind::Walker, true, false, 1.0), 10);
+        assert_eq!(gold_drop(EnemyKind::Walker, false, true, 1.0), 40);
+        assert!(gold_drop(EnemyKind::Walker, false, true, 2.0) > gold_drop(EnemyKind::Walker, false, true, 1.0));
+    }
+
+    fn loot_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<GameplayConfig>()
+            .init_resource::<RunRng>()
+            .init_resource::<RunStats>()
+            .init_resource::<EnemyDropTables>()
+            .init_resource::<objective::RunObjective>()
+            .init_resource::<OverflowExperience>()
+            .init_resource::<OverflowGold>()
+            .init_resource::<PlayerBuild>()
+            .init_resource::<crate::game::framework::FrameworkConfig>()
+            .add_message::<survivors_gameplay::ActorDefeated>()
+            .add_message::<crate::game::DamageMessage>()
+            .add_message::<crate::game::EnemySkillEvent>()
+            .add_systems(Update, resolve_enemy_deaths);
+        app
+    }
+
+    fn spawn_dead_walker(app: &mut App, position: Vec2) -> Entity {
+        app.world_mut()
+            .spawn((
+                Enemy {
+                    speed: 10.0,
+                    contact_damage: 1.0,
+                    experience: 8,
+                    kind: EnemyKind::Walker,
+                },
+                WorldPosition(position),
+                Health {
+                    current: 0.0,
+                    max: 10.0,
+                },
+            ))
+            .id()
+    }
+
+    #[test]
+    fn gems_overflow_once_the_pickup_budget_is_exhausted() {
+        let mut app = loot_app();
+        app.world_mut()
+            .resource_mut::<GameplayConfig>()
+            .pickup_budget
+            .gems = 0;
+        spawn_dead_walker(&mut app, Vec2::ZERO);
+        app.update();
+        assert_eq!(app.world().resource::<OverflowExperience>().0, 8);
+        assert!(
+            app.world_mut()
+                .query_filtered::<Entity, With<ExperienceGem>>()
+                .iter(app.world())
+                .next()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn gem_budget_spawns_real_gems_before_overflowing() {
+        let mut app = loot_app();
+        app.world_mut()
+            .resource_mut::<GameplayConfig>()
+            .pickup_budget
+            .gems = 1;
+        spawn_dead_walker(&mut app, Vec2::ZERO);
+        spawn_dead_walker(&mut app, Vec2::new(10.0, 0.0));
+        app.update();
+        assert_eq!(
+            app.world_mut()
+                .query_filtered::<Entity, With<ExperienceGem>>()
+                .iter(app.world())
+                .count(),
+            1
+        );
+        assert_eq!(app.world().resource::<OverflowExperience>().0, 8);
+    }
+
+    #[test]
+    fn kills_increment_stats_and_combo() {
+        let mut app = loot_app();
+        spawn_dead_walker(&mut app, Vec2::ZERO);
+        spawn_dead_walker(&mut app, Vec2::new(10.0, 0.0));
+        app.update();
+        let stats = app.world().resource::<RunStats>();
+        assert_eq!(stats.kills, 2);
+        assert_eq!(stats.combo, 2);
+        assert_eq!(stats.best_combo, 2);
+        assert!(stats.combo_timer > 0.0);
+    }
+
+    #[test]
+    fn boss_death_marks_the_objective() {
+        let mut app = loot_app();
+        app.world_mut().spawn((
+            Enemy {
+                speed: 10.0,
+                contact_damage: 1.0,
+                experience: 100,
+                kind: EnemyKind::Brute,
+            },
+            WorldPosition(Vec2::ZERO),
+            Health {
+                current: 0.0,
+                max: 10.0,
+            },
+            objective::Boss::default(),
+        ));
+        app.update();
+        assert!(app.world().resource::<objective::RunObjective>().boss_defeated);
+        let defeated: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<survivors_gameplay::ActorDefeated>>()
+            .drain()
+            .collect();
+        assert_eq!(defeated.len(), 1);
+        assert_eq!(defeated[0].importance, 2);
+    }
+
+    #[test]
+    fn walker_corpses_are_capped_per_frame() {
+        let mut app = loot_app();
+        for idx in 0..20 {
+            spawn_dead_walker(&mut app, Vec2::new(idx as f32, 0.0));
+        }
+        app.update();
+        assert_eq!(
+            app.world_mut()
+                .query_filtered::<Entity, With<crate::game::CorpseBlock>>()
+                .iter(app.world())
+                .count(),
+            MAX_CORPSE_BLOCKS
+        );
+    }
+
+    #[test]
+    fn living_enemies_are_not_collected() {
+        let mut app = loot_app();
+        app.world_mut().spawn((
+            Enemy {
+                speed: 10.0,
+                contact_damage: 1.0,
+                experience: 8,
+                kind: EnemyKind::Walker,
+            },
+            WorldPosition(Vec2::ZERO),
+            Health::new(10.0),
+        ));
+        app.update();
+        assert_eq!(app.world().resource::<RunStats>().kills, 0);
+        assert!(
+            app.world()
+                .resource::<Messages<survivors_gameplay::ActorDefeated>>()
+                .is_empty()
+        );
+    }
+}

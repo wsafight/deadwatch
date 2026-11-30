@@ -223,3 +223,341 @@ pub(super) fn is_area(hit: &DamageMessage, build: &PlayerBuild, catalog: &Weapon
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use survivors_gameplay::skills::SkillDamage;
+
+    fn weapon_index(catalog: &WeaponCatalog, id: &str) -> usize {
+        catalog
+            .weapons
+            .iter()
+            .position(|w| w.id.as_str() == id)
+            .unwrap_or_else(|| panic!("weapon `{id}` must exist in the default catalog"))
+    }
+
+    fn hit(amount: f32, source: DamageSource) -> DamageMessage {
+        DamageMessage {
+            target: Entity::PLACEHOLDER,
+            amount,
+            source,
+        }
+    }
+
+    fn fixtures() -> (WeaponCatalog, PlayerBuild, Arsenal) {
+        let catalog = WeaponCatalog::default();
+        let build = PlayerBuild::default();
+        let arsenal = Arsenal::new(&catalog);
+        (catalog, build, arsenal)
+    }
+
+    #[test]
+    fn reaction_matrix_prioritizes_stronger_elements() {
+        use DamageKind::{Fire, Physical, Pure};
+        // No statuses -> no reaction.
+        assert!(primary_reaction(false, Physical, false, false, false, false, false).is_none());
+        // MELT: fire on chilled.
+        let melt = primary_reaction(true, Fire, true, false, false, false, false).unwrap();
+        assert_eq!(melt.id, "MELT");
+        assert!((melt.multiplier - 1.40).abs() < 1e-6);
+        // SHATTER: pure on chilled.
+        let shatter = primary_reaction(false, Pure, true, false, false, false, false).unwrap();
+        assert_eq!(shatter.id, "SHATTER");
+        // OVERLOAD: fire on shocked, converts to pure.
+        let overload = primary_reaction(true, Fire, false, true, false, false, false).unwrap();
+        assert_eq!(overload.id, "OVERLOAD");
+        assert!(overload.convert_pure);
+        // RUPTURE: marked target hit by the rupture skill.
+        let rupture = primary_reaction(false, Physical, false, false, true, false, true).unwrap();
+        assert_eq!(rupture.id, "RUPTURE");
+        // FRAGILE is the weakest fallback.
+        let fragile = primary_reaction(false, Physical, false, false, false, true, false).unwrap();
+        assert_eq!(fragile.id, "FRAGILE");
+        // Priority: melt beats fragile, overload beats fragile.
+        assert_eq!(
+            primary_reaction(true, Fire, true, false, false, true, false)
+                .unwrap()
+                .id,
+            "MELT"
+        );
+        assert_eq!(
+            primary_reaction(true, Fire, false, true, false, true, false)
+                .unwrap()
+                .id,
+            "OVERLOAD"
+        );
+        // A marked target without the rupture skill never ruptures.
+        assert!(primary_reaction(false, Physical, false, false, true, false, false).is_none());
+    }
+
+    #[test]
+    fn enemy_impulse_points_away_from_the_player() {
+        let (catalog, build, arsenal) = fixtures();
+        let axe = weapon_index(&catalog, "axe");
+        let actor = Combatant::default();
+        // Enemy stands to the right of the player: knockback pushes further right.
+        let (impact, _) = impact(
+            &hit(
+                10.0,
+                DamageSource::Weapon {
+                    index: axe,
+                    orbital: true,
+                },
+            ),
+            &actor,
+            Vec2::X * 50.0,
+            &catalog,
+            &build,
+            &arsenal,
+        );
+        assert!(impact.impulse.x > 0.0);
+        assert!(impact.impulse.y.abs() < 1e-6);
+        assert!((impact.impulse.length() - 110.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn impulse_is_zero_length_safe_for_overlapping_positions() {
+        let (catalog, build, arsenal) = fixtures();
+        let axe = weapon_index(&catalog, "axe");
+        let actor = Combatant::default();
+        // direction is Vec2::ZERO: normalize_or_zero must not produce NaN.
+        let (impact, _) = impact(
+            &hit(
+                10.0,
+                DamageSource::Weapon {
+                    index: axe,
+                    orbital: false,
+                },
+            ),
+            &actor,
+            Vec2::ZERO,
+            &catalog,
+            &build,
+            &arsenal,
+        );
+        assert!(impact.impulse.is_finite());
+        assert_eq!(impact.impulse, Vec2::ZERO);
+    }
+
+    #[test]
+    fn burning_and_player_hits_never_crit_and_carry_no_impulse() {
+        let (catalog, build, arsenal) = fixtures();
+        let actor = Combatant::default();
+        for source in [DamageSource::Burning, DamageSource::EnemyContact] {
+            let (impact, _) = impact(
+                &hit(10.0, source),
+                &actor,
+                Vec2::X * 40.0,
+                &catalog,
+                &build,
+                &arsenal,
+            );
+            assert_eq!(impact.damage.critical_chance, 0.0, "{source:?}");
+            assert_eq!(impact.impulse, Vec2::ZERO, "{source:?}");
+        }
+        // Ability damage can crit and carries knockback like any player-side hit.
+        let (ability, _) = impact(
+            &hit(10.0, DamageSource::Ability),
+            &actor,
+            Vec2::X * 40.0,
+            &catalog,
+            &build,
+            &arsenal,
+        );
+        assert!(ability.damage.critical_chance > 0.0);
+        assert!(ability.impulse.x > 0.0);
+        assert_eq!(
+            impact(
+                &hit(10.0, DamageSource::Burning),
+                &actor,
+                Vec2::X,
+                &catalog,
+                &build,
+                &arsenal
+            )
+            .0
+            .damage
+            .kind,
+            DamageKind::Fire
+        );
+    }
+
+    #[test]
+    fn weapon_hits_apply_their_status_effects() {
+        let (catalog, build, arsenal) = fixtures();
+        let actor = Combatant::default();
+        let cases = [
+            ("axe", Status::Fragile),
+            ("nova", Status::Burning),
+            ("scattergun", Status::Burning),
+        ];
+        for (id, kind) in cases {
+            let index = weapon_index(&catalog, id);
+            let (impact, _) = impact(
+                &hit(
+                    10.0,
+                    DamageSource::Weapon {
+                        index,
+                        orbital: true,
+                    },
+                ),
+                &actor,
+                Vec2::X,
+                &catalog,
+                &build,
+                &arsenal,
+            );
+            let effect = impact
+                .effect
+                .unwrap_or_else(|| panic!("{id} must apply a status"));
+            assert_eq!(effect.kind, kind, "{id}");
+            assert!(effect.duration > 0.0, "{id}");
+            if kind == Status::Burning {
+                assert_eq!(effect.period, Some(0.5), "burning pulses every 0.5s");
+            }
+        }
+    }
+
+    #[test]
+    fn out_of_range_skill_durations_are_dropped() {
+        let (catalog, build, arsenal) = fixtures();
+        let actor = Combatant::default();
+        for duration_ms in [0, 10001, u32::MAX] {
+            let (impact, _) = impact(
+                &hit(
+                    10.0,
+                    DamageSource::Skill {
+                        skill: 0,
+                        duration_ms,
+                        damage_kind: SkillDamage::Physical,
+                        status: Some(survivors_gameplay::skills::SkillStatus::Chilled),
+                    },
+                ),
+                &actor,
+                Vec2::X,
+                &catalog,
+                &build,
+                &arsenal,
+            );
+            assert!(
+                impact.effect.is_none(),
+                "duration {duration_ms}ms must not apply a status"
+            );
+        }
+        let (impact, _) = impact(
+            &hit(
+                10.0,
+                DamageSource::Skill {
+                    skill: 0,
+                    duration_ms: 1500,
+                    damage_kind: SkillDamage::Physical,
+                    status: Some(survivors_gameplay::skills::SkillStatus::Chilled),
+                },
+            ),
+            &actor,
+            Vec2::X,
+            &catalog,
+            &build,
+            &arsenal,
+        );
+        let effect = impact.effect.expect("valid duration applies the status");
+        assert_eq!(effect.kind, Status::Chilled);
+        assert!((effect.duration - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn melt_converts_nova_damage_but_overload_turns_it_pure() {
+        let (catalog, build, arsenal) = fixtures();
+        let nova = weapon_index(&catalog, "nova");
+        let mut chilled = Combatant::default();
+        chilled
+            .effects
+            .apply(EffectSpec {
+                kind: Status::Chilled,
+                duration: 5.0,
+                period: None,
+                maximum_stacks: 1,
+                policy: StackPolicy::Refresh,
+            })
+            .unwrap();
+        let (impact, reaction) = impact(
+            &hit(
+                100.0,
+                DamageSource::Weapon {
+                    index: nova,
+                    orbital: false,
+                },
+            ),
+            &chilled,
+            Vec2::X,
+            &catalog,
+            &build,
+            &arsenal,
+        );
+        assert_eq!(reaction, Some("MELT"));
+        // Default build has no global_damage modifier: 100 * 1.40.
+        assert!((impact.damage.amount - 140.0).abs() < 1e-3);
+        assert_eq!(impact.damage.kind, DamageKind::Fire, "melt keeps fire");
+    }
+
+    #[test]
+    fn unknown_weapon_indices_do_not_panic() {
+        let (catalog, build, arsenal) = fixtures();
+        let actor = Combatant::default();
+        let (impact, _) = impact(
+            &hit(
+                10.0,
+                DamageSource::Weapon {
+                    index: usize::MAX,
+                    orbital: false,
+                },
+            ),
+            &actor,
+            Vec2::X,
+            &catalog,
+            &build,
+            &arsenal,
+        );
+        assert!(impact.effect.is_none());
+        assert_eq!(impact.damage.kind, DamageKind::Physical);
+    }
+
+    #[test]
+    fn area_detection_covers_catalog_and_rejects_unknown() {
+        let (catalog, build, arsenal) = fixtures();
+        let _ = arsenal;
+        for (id, expected) in [
+            ("nova", true),
+            ("blades", true),
+            ("axe", true),
+            ("pistol", false),
+        ] {
+            let index = weapon_index(&catalog, id);
+            let area = is_area(
+                &hit(
+                    1.0,
+                    DamageSource::Weapon {
+                        index,
+                        orbital: false,
+                    },
+                ),
+                &build,
+                &catalog,
+            );
+            assert_eq!(area, expected, "{id}");
+        }
+        assert!(!is_area(
+            &hit(
+                1.0,
+                DamageSource::Weapon {
+                    index: usize::MAX,
+                    orbital: false
+                }
+            ),
+            &build,
+            &catalog
+        ));
+        assert!(!is_area(&hit(1.0, DamageSource::Burning), &build, &catalog));
+    }
+}

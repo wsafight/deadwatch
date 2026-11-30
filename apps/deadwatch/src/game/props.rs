@@ -314,3 +314,323 @@ pub fn tick_wave_events(
         WaveEventKind::BloodRush | WaveEventKind::Encirclement | WaveEventKind::AmbushPack => {}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::{DamageMessage, DamageSource, EnemyKind, PlayerBuild};
+    use std::time::Duration;
+    use survivors_core::WaveSchedule;
+
+    #[test]
+    fn wave_event_banners_are_non_empty_in_both_languages() {
+        for kind in [
+            WaveEventKind::BloodRush,
+            WaveEventKind::TreasureCache,
+            WaveEventKind::CursedSurge,
+            WaveEventKind::Encirclement,
+            WaveEventKind::AmbushPack,
+        ] {
+            for language in [Language::Chinese, Language::English] {
+                assert!(!kind.banner(language).is_empty());
+            }
+        }
+        // Languages must not share the same text.
+        assert_ne!(
+            WaveEventKind::BloodRush.banner(Language::Chinese),
+            WaveEventKind::BloodRush.banner(Language::English)
+        );
+    }
+
+    fn props_harness() -> App {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<RunRng>()
+            .init_resource::<PropSpawnTimer>()
+            .init_resource::<MagnetSurge>()
+            .init_resource::<WaveEventState>()
+            .add_systems(Update, spawn_breakable_barrels);
+        app
+    }
+
+    #[test]
+    fn barrels_spawn_on_timer_but_never_exceed_the_cap() {
+        let mut app = props_harness();
+        app.world_mut().spawn((Player, WorldPosition(Vec2::ZERO)));
+        for _ in 0..6 {
+            app.world_mut().spawn(BreakableProp {
+                health: 18.0,
+                explosive: false,
+            });
+        }
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(10.0));
+        app.update();
+        assert!(
+            app.world_mut()
+                .query::<&BreakableProp>()
+                .iter(app.world())
+                .count()
+                == 6,
+            "cap of 6 props must hold"
+        );
+    }
+
+    #[test]
+    fn barrels_spawn_near_the_player_with_finite_positions() {
+        let mut app = props_harness();
+        app.world_mut()
+            .spawn((Player, WorldPosition(Vec2::new(400.0, -300.0))));
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(10.0));
+        app.update();
+        let mut query = app.world_mut().query_filtered::<&WorldPosition, With<BreakableProp>>();
+        let positions: Vec<Vec2> = query.iter(app.world()).map(|p| p.0).collect();
+        assert_eq!(positions.len(), 1);
+        let pos = positions[0];
+        assert!(pos.is_finite());
+        assert!(pos.distance(Vec2::new(400.0, -300.0)) < 600.0);
+    }
+
+    #[test]
+    fn destroyed_barrels_drop_pickups_and_explosives_damage_enemies() {
+        let mut app = App::new();
+        app.init_resource::<RunRng>()
+            .init_resource::<RunStats>()
+            .init_resource::<PlayerBuild>()
+            .init_resource::<EnemySpatialIndex>()
+            .add_message::<DamageMessage>()
+            .add_message::<SkillFeedback>()
+            .add_message::<ActorDefeated>()
+            .add_systems(Update, resolve_prop_hits);
+        app.world_mut()
+            .spawn((Player, WorldPosition(Vec2::ZERO)));
+        let enemy = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 1.0,
+                    contact_damage: 1.0,
+                    experience: 1,
+                    kind: EnemyKind::Walker,
+                },
+                WorldPosition(Vec2::new(30.0, 0.0)),
+                Health::new(500.0),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<EnemySpatialIndex>()
+            .rebuild(96.0, [(enemy, Vec2::new(30.0, 0.0))].into_iter());
+        app.world_mut().spawn((
+            BreakableProp {
+                health: 5.0,
+                explosive: true,
+            },
+            Collider { radius: 18.0 },
+            WorldPosition(Vec2::ZERO),
+        ));
+        app.world_mut().spawn((
+            Projectile {
+                damage: 10.0,
+                weapon: 0,
+                pierce: 1,
+            },
+            Collider { radius: 4.0 },
+            WorldPosition(Vec2::new(5.0, 0.0)),
+        ));
+        app.update();
+        assert!(
+            app.world_mut()
+                .query::<&BreakableProp>()
+                .iter(app.world())
+                .next()
+                .is_none(),
+            "destroyed prop must despawn"
+        );
+        let damage: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(damage.len(), 1);
+        assert_eq!(damage[0].target, enemy);
+        assert!(matches!(damage[0].source, DamageSource::Ability));
+        let drops = app
+            .world_mut()
+            .query_filtered::<Entity, Or<(With<MagnetOrb>, With<HealingPickup>, With<GoldPickup>)>>()
+            .iter(app.world())
+            .count();
+        assert!(drops >= 1, "destroyed prop must drop a reward");
+    }
+
+    #[test]
+    fn intact_props_survive_out_of_range_projectiles() {
+        let mut app = App::new();
+        app.init_resource::<RunRng>()
+            .init_resource::<RunStats>()
+            .init_resource::<PlayerBuild>()
+            .init_resource::<EnemySpatialIndex>()
+            .add_message::<DamageMessage>()
+            .add_message::<SkillFeedback>()
+            .add_message::<ActorDefeated>()
+            .add_systems(Update, resolve_prop_hits);
+        app.world_mut()
+            .spawn((Player, WorldPosition(Vec2::ZERO)));
+        let prop = app
+            .world_mut()
+            .spawn((
+                BreakableProp {
+                    health: 5.0,
+                    explosive: false,
+                },
+                Collider { radius: 18.0 },
+                WorldPosition(Vec2::ZERO),
+            ))
+            .id();
+        app.world_mut().spawn((
+            Projectile {
+                damage: 10.0,
+                weapon: 0,
+                pierce: 1,
+            },
+            Collider { radius: 4.0 },
+            WorldPosition(Vec2::new(500.0, 0.0)),
+        ));
+        app.update();
+        assert!(app.world().get_entity(prop).is_ok());
+        assert!(app.world().resource::<Messages<ActorDefeated>>().is_empty());
+    }
+
+    #[test]
+    fn magnet_orbs_grant_a_surge_and_pull_pickups() {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<GameplayConfig>()
+            .init_resource::<MagnetSurge>()
+            .add_message::<ActorDefeated>()
+            .add_systems(Update, (collect_magnet_orbs, apply_magnet_surge).chain());
+        app.world_mut()
+            .spawn((Player, WorldPosition(Vec2::ZERO)));
+        let orb = app
+            .world_mut()
+            .spawn((MagnetOrb, WorldPosition(Vec2::new(10.0, 0.0))))
+            .id();
+        app.update();
+        assert!(app.world().get_entity(orb).is_err());
+        assert!(app.world().resource::<MagnetSurge>().remaining > 0.0);
+
+        let gem = app
+            .world_mut()
+            .spawn((ExperienceGem { value: 1 }, WorldPosition(Vec2::new(-300.0, 0.0))))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.5));
+        app.update();
+        let pulled = app.world().get::<WorldPosition>(gem).unwrap().0;
+        assert!(
+            pulled.x > -300.0,
+            "surge must pull gems toward the player: {pulled:?}"
+        );
+    }
+
+    #[test]
+    fn magnet_surge_expires_and_stops_pulling() {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .insert_resource(MagnetSurge { remaining: 0.05 })
+            .add_systems(Update, apply_magnet_surge);
+        app.world_mut()
+            .spawn((Player, WorldPosition(Vec2::ZERO)));
+        let gem = app
+            .world_mut()
+            .spawn((ExperienceGem { value: 1 }, WorldPosition(Vec2::new(-300.0, 0.0))))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        assert_eq!(app.world().resource::<MagnetSurge>().remaining, 0.0);
+        let pos = app.world().get::<WorldPosition>(gem).unwrap().0;
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.5));
+        app.update();
+        assert_eq!(app.world().get::<WorldPosition>(gem).unwrap().0, pos);
+    }
+
+    #[test]
+    fn wave_events_fire_once_per_wave_with_the_rotation_mapping() {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<MagnetSurge>()
+            .init_resource::<WaveEventState>()
+            .insert_resource(WaveDirector::new(
+                WaveSchedule::new(1.0, 0.0, Some(8)).unwrap(),
+                survivors_core::WaveCadence::new(99, 99).unwrap(),
+            ))
+            .add_systems(Update, tick_wave_events);
+        app.world_mut()
+            .spawn((Player, WorldPosition(Vec2::ZERO)));
+        // Advance the director into wave 2 (active phase).
+        app.world_mut()
+            .resource_mut::<WaveDirector>()
+            .advance(1.1);
+        assert_eq!(app.world().resource::<WaveDirector>().snapshot().wave, 2);
+        app.update();
+        let events = app.world().resource::<WaveEventState>();
+        assert_eq!(events.active, Some(WaveEventKind::BloodRush));
+        assert!(events.banner_timer > 0.0);
+        // Updating again within the same wave must not re-fire.
+        app.update();
+        assert_eq!(
+            app.world().resource::<WaveEventState>().last_wave,
+            2,
+            "same wave must not double-fire"
+        );
+        // Wave 3 maps to TreasureCache and spawns barrels.
+        app.world_mut()
+            .resource_mut::<WaveDirector>()
+            .advance(1.1);
+        app.update();
+        assert_eq!(
+            app.world().resource::<WaveEventState>().active,
+            Some(WaveEventKind::TreasureCache)
+        );
+        let props = app
+            .world_mut()
+            .query_filtered::<Entity, With<BreakableProp>>()
+            .iter(app.world())
+            .count();
+        assert_eq!(props, 4);
+        // Wave 4 maps to CursedSurge and starts the magnet surge.
+        app.world_mut()
+            .resource_mut::<WaveDirector>()
+            .advance(1.1);
+        app.update();
+        assert_eq!(
+            app.world().resource::<WaveEventState>().active,
+            Some(WaveEventKind::CursedSurge)
+        );
+        assert!(app.world().resource::<MagnetSurge>().remaining > 0.0);
+    }
+
+    #[test]
+    fn wave_events_stay_idle_during_intermission_and_wave_one() {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<MagnetSurge>()
+            .init_resource::<WaveEventState>()
+            .insert_resource(WaveDirector::new(
+                WaveSchedule::new(10.0, 5.0, Some(8)).unwrap(),
+                survivors_core::WaveCadence::new(99, 99).unwrap(),
+            ))
+            .add_systems(Update, tick_wave_events);
+        app.world_mut()
+            .spawn((Player, WorldPosition(Vec2::ZERO)));
+        app.update();
+        assert_eq!(app.world().resource::<WaveEventState>().active, None);
+    }
+}

@@ -79,4 +79,55 @@ mod tests {
             [EnemyDrop::Experience, EnemyDrop::Healing]
         );
     }
+
+    #[test]
+    fn frequency_zero_and_one_never_panic_and_always_heal() {
+        let mut tables = EnemyDropTables::default();
+        let mut rng = RunRng::new(1);
+        for frequency in [0, 1] {
+            for _ in 0..8 {
+                assert_eq!(
+                    tables.roll(false, frequency, &mut rng),
+                    [EnemyDrop::Experience, EnemyDrop::Healing]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn elites_heal_more_often_than_ordinary_enemies() {
+        let mut tables = EnemyDropTables::default();
+        let mut rng = RunRng::new(42);
+        let count_heals = |elite: bool, tables: &mut EnemyDropTables, rng: &mut RunRng| {
+            (0..600)
+                .filter(|_| {
+                    tables
+                        .roll(elite, 18, rng)
+                        .contains(&EnemyDrop::Healing)
+                })
+                .count()
+        };
+        let elite_heals = count_heals(true, &mut tables, &mut rng);
+        let ordinary_heals = count_heals(false, &mut tables, &mut rng);
+        assert!(
+            elite_heals > ordinary_heals,
+            "elite {elite_heals} should exceed ordinary {ordinary_heals}"
+        );
+        // Ordinary rate is 1/18 (~33 in 600); allow generous statistical slack.
+        assert!(ordinary_heals < 120, "ordinary heals {ordinary_heals} far above the 1/18 rate");
+    }
+
+    #[test]
+    fn live_frequency_changes_rebuild_the_tables() {
+        let mut tables = EnemyDropTables::default();
+        let mut rng = RunRng::new(4);
+        let _ = tables.roll(false, 18, &mut rng);
+        // Switching to frequency 1 must take effect immediately, not reuse the old table.
+        for _ in 0..4 {
+            assert_eq!(
+                tables.roll(false, 1, &mut rng),
+                [EnemyDrop::Experience, EnemyDrop::Healing]
+            );
+        }
+    }
 }

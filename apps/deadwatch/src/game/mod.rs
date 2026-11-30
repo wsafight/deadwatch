@@ -274,6 +274,7 @@ impl Plugin for GamePlugin {
                     attract_experience,
                     props::apply_magnet_surge,
                     spin_axe,
+                    boomerang_axes,
                     move_orbiting_weapons,
                     tick_orbital_hit_cooldowns,
                     battle::apply_status_motion,

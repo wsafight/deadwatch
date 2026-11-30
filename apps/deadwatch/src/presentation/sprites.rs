@@ -13,6 +13,8 @@ pub(super) struct SpriteVisualAssets {
     pub elite_ring_material: Handle<StandardMaterial>,
     pub boss_ring_material: Handle<StandardMaterial>,
     pub affix_rings: [Handle<StandardMaterial>; 4],
+    pub turret_material: Handle<StandardMaterial>,
+    pub wraith_material: Handle<StandardMaterial>,
     heroes: [Handle<StandardMaterial>; 8],
     enemies: [Handle<StandardMaterial>; 6],
     enemies_flash: [Handle<StandardMaterial>; 6],
@@ -114,13 +116,13 @@ pub(super) fn setup_sprite_assets(
         sprite_mat(&mut materials, "textures/sprites/hero_ghost.png", hero_tint),
         sprite_mat(
             &mut materials,
-            "textures/sprites/hero_medic.png",
-            Color::srgb(0.68, 1.12, 0.94),
+            "textures/sprites/hero_necromancer.png",
+            hero_tint,
         ),
         sprite_mat(
             &mut materials,
-            "textures/sprites/hero_survivor.png",
-            Color::srgb(1.16, 0.96, 0.68),
+            "textures/sprites/hero_artificer.png",
+            hero_tint,
         ),
     ];
 
@@ -162,6 +164,16 @@ pub(super) fn setup_sprite_assets(
 
     let elite_ring_material = ring_mat(&mut materials, Color::srgb(1.0, 0.46, 0.14), 4.8);
     let boss_ring_material = ring_mat(&mut materials, Color::srgb(1.0, 0.16, 0.18), 6.0);
+    let turret_material = sprite_mat(
+        &mut materials,
+        "textures/sprites/summon_turret.png",
+        Color::srgb(1.14, 1.08, 0.96),
+    );
+    let wraith_material = sprite_mat(
+        &mut materials,
+        "textures/sprites/summon_wraith.png",
+        Color::srgb(0.92, 1.24, 1.16),
+    );
 
     commands.insert_resource(SpriteVisualAssets {
         quad_mesh: meshes.add(Rectangle::new(1.0, 1.0)),
@@ -170,6 +182,8 @@ pub(super) fn setup_sprite_assets(
         elite_ring_material,
         boss_ring_material,
         affix_rings,
+        turret_material,
+        wraith_material,
         heroes,
         enemies,
         enemies_flash,

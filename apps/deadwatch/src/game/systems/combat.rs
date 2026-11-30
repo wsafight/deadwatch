@@ -392,4 +392,341 @@ mod tests {
         assert_eq!(app.world().get::<Health>(target).unwrap().current, 0.0);
         assert_eq!(app.world().resource::<RunStats>().damage_dealt, 12.0);
     }
+
+    fn contact_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<GameplayConfig>()
+            .init_resource::<EnemySpatialIndex>()
+            .init_resource::<RunStats>()
+            .init_resource::<survivors_gameplay::skills::Overdrive>()
+            .add_message::<DamageMessage>()
+            .add_systems(
+                Update,
+                (
+                    crate::game::systems::rebuild_enemy_spatial_index,
+                    resolve_enemy_contact,
+                )
+                    .chain(),
+            );
+        app
+    }
+
+    fn contact_player(app: &mut App, extra: impl Bundle) -> Entity {
+        app.world_mut()
+            .spawn((
+                Player,
+                Health::new(100.0),
+                Collider { radius: 20.0 },
+                WorldPosition::default(),
+                Invulnerability::default(),
+                extra,
+            ))
+            .id()
+    }
+
+    fn contact_enemy(app: &mut App, position: Vec2, kind: crate::game::EnemyKind) -> Entity {
+        app.world_mut()
+            .spawn((
+                Enemy {
+                    speed: 0.0,
+                    contact_damage: 12.0,
+                    experience: 1,
+                    kind,
+                },
+                Health::new(50.0),
+                Collider { radius: 16.0 },
+                WorldPosition(position),
+            ))
+            .id()
+    }
+
+    #[test]
+    fn overlapping_enemy_hits_the_player_once_and_grants_invulnerability() {
+        let mut app = contact_app();
+        let player = contact_player(&mut app, crate::game::unique::UniqueState::default());
+        contact_enemy(&mut app, Vec2::new(10.0, 0.0), crate::game::EnemyKind::Walker);
+
+        app.update();
+
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].target, player);
+        assert!((hits[0].amount - 12.0).abs() < 1e-6);
+        assert_eq!(hits[0].source, DamageSource::EnemyContact);
+        let invulnerability = app.world().get::<Invulnerability>(player).unwrap();
+        assert!(
+            invulnerability.remaining > 0.0,
+            "contact grants the invulnerability window"
+        );
+        assert_eq!(
+            app.world().resource::<RunStats>().pending_hit.as_str(),
+            "walker"
+        );
+
+        // While invulnerable, no further damage is written.
+        app.update();
+        assert!(
+            app.world()
+                .resource::<Messages<DamageMessage>>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn distant_enemies_never_deal_contact_damage() {
+        let mut app = contact_app();
+        contact_player(&mut app, crate::game::unique::UniqueState::default());
+        contact_enemy(&mut app, Vec2::new(500.0, 0.0), crate::game::EnemyKind::Walker);
+        app.update();
+        assert!(
+            app.world()
+                .resource::<Messages<DamageMessage>>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn dead_players_and_dead_enemies_deal_no_contact_damage() {
+        let mut app = contact_app();
+        let player = contact_player(&mut app, crate::game::unique::UniqueState::default());
+        app.world_mut().get_mut::<Health>(player).unwrap().current = 0.0;
+        contact_enemy(&mut app, Vec2::new(5.0, 0.0), crate::game::EnemyKind::Walker);
+        app.update();
+        assert!(
+            app.world()
+                .resource::<Messages<DamageMessage>>()
+                .is_empty(),
+            "a dead player cannot be hit"
+        );
+    }
+
+    #[test]
+    fn reflect_unique_turns_contact_back_on_the_attacker() {
+        let mut app = contact_app();
+        contact_player(
+            &mut app,
+            crate::game::unique::UniqueState {
+                reflect: 1.2,
+                ..Default::default()
+            },
+        );
+        let enemy = contact_enemy(&mut app, Vec2::new(10.0, 0.0), crate::game::EnemyKind::Brute);
+        app.update();
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 2, "contact plus the reflected volley");
+        let reflected = hits.iter().find(|h| h.target == enemy).unwrap();
+        assert_eq!(reflected.source, DamageSource::Ability);
+        assert!((reflected.amount - 12.0 * 0.45).abs() < 1e-4);
+    }
+
+    #[test]
+    fn contact_knockback_pushes_the_player_away_from_the_enemy() {
+        let mut app = contact_app();
+        let player = contact_player(&mut app, crate::game::unique::UniqueState::default());
+        contact_enemy(&mut app, Vec2::new(10.0, 0.0), crate::game::EnemyKind::Walker);
+        app.update();
+        let position = app.world().get::<WorldPosition>(player).unwrap().0;
+        assert!(
+            position.x < 0.0,
+            "enemy is to the right, knockback pushes left: {position:?}"
+        );
+    }
+
+    fn exploder_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<RunStats>()
+            .add_message::<DamageMessage>()
+            .add_message::<crate::game::EnemySkillEvent>()
+            .add_systems(Update, resolve_exploder_bursts);
+        app
+    }
+
+    #[test]
+    fn exploder_detonation_kills_itself_and_hits_a_close_player() {
+        let mut app = exploder_app();
+        let player = app
+            .world_mut()
+            .spawn((Player, Health::new(100.0), WorldPosition::default()))
+            .id();
+        let exploder = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 0.0,
+                    contact_damage: 10.0,
+                    experience: 1,
+                    kind: crate::game::EnemyKind::Exploder,
+                },
+                Health::new(30.0),
+                WorldPosition(Vec2::new(40.0, 0.0)),
+                crate::game::EnemyAction {
+                    timer: 0.9,
+                    phase: 1,
+                },
+            ))
+            .id();
+        app.update();
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].target, player);
+        assert!((hits[0].amount - 24.0).abs() < 1e-4, "2.4x contact damage");
+        assert_eq!(app.world().get::<Health>(exploder).unwrap().current, 0.0);
+        let events: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<crate::game::EnemySkillEvent>>()
+            .drain()
+            .collect();
+        assert!(
+            matches!(
+                events.first(),
+                Some(crate::game::EnemySkillEvent::ExploderDetonate { .. })
+            ),
+            "the detonation telegraph is emitted"
+        );
+    }
+
+    #[test]
+    fn exploder_outside_the_blast_or_mid_windup_does_not_detonate() {
+        let mut app = exploder_app();
+        app.world_mut()
+            .spawn((Player, Health::new(100.0), WorldPosition::default()));
+        // Far away but fully wound up.
+        let far = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 0.0,
+                    contact_damage: 10.0,
+                    experience: 1,
+                    kind: crate::game::EnemyKind::Exploder,
+                },
+                Health::new(30.0),
+                WorldPosition(Vec2::new(500.0, 0.0)),
+                crate::game::EnemyAction {
+                    timer: 0.9,
+                    phase: 1,
+                },
+            ))
+            .id();
+        // Close but the fuse has not burned down.
+        let winding = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 0.0,
+                    contact_damage: 10.0,
+                    experience: 1,
+                    kind: crate::game::EnemyKind::Exploder,
+                },
+                Health::new(30.0),
+                WorldPosition(Vec2::new(30.0, 0.0)),
+                crate::game::EnemyAction {
+                    timer: 0.2,
+                    phase: 1,
+                },
+            ))
+            .id();
+        app.update();
+        assert!(
+            app.world()
+                .resource::<Messages<DamageMessage>>()
+                .is_empty(),
+            "out-of-range blast hurts nobody"
+        );
+        assert_eq!(app.world().get::<Health>(far).unwrap().current, 0.0);
+        assert!(
+            app.world().get::<Health>(winding).unwrap().current > 0.0,
+            "the fuse has not completed"
+        );
+    }
+
+    fn game_over_app() -> App {
+        let mut app = App::new();
+        let config = GameplayConfig::default();
+        let director = crate::game::WaveDirector::new(
+            config.waves.schedule().expect("default wave schedule"),
+            config.waves.elite_cadence().expect("default elite cadence"),
+        );
+        app.init_resource::<RunStats>()
+            .insert_resource(director)
+            .init_resource::<NextState<GameState>>()
+            .add_systems(Update, detect_game_over);
+        app
+    }
+
+    #[test]
+    fn game_over_requires_a_dead_player() {
+        let mut app = game_over_app();
+        let player = app.world_mut().spawn((Player, Health::new(100.0))).id();
+        app.update();
+        assert!(matches!(
+            app.world().resource::<NextState<GameState>>(),
+            NextState::Unchanged
+        ));
+        app.world_mut().get_mut::<Health>(player).unwrap().current = 0.0;
+        app.update();
+        assert!(matches!(
+            app.world().resource::<NextState<GameState>>(),
+            NextState::Pending(GameState::GameOver)
+        ));
+        assert_eq!(
+            app.world().resource::<RunStats>().death_source.as_str(),
+            "contact"
+        );
+    }
+
+    #[test]
+    fn damage_stats_split_weapon_skill_and_incoming_damage() {
+        let mut app = App::new();
+        app.init_resource::<RunStats>()
+            .add_message::<DamageApplied>()
+            .add_systems(Update, record_damage_stats);
+        let mut write = |source: DamageSource, amount: f32| {
+            app.world_mut()
+                .resource_mut::<Messages<DamageApplied>>()
+                .write(DamageApplied {
+                    target: Entity::PLACEHOLDER,
+                    amount,
+                    source,
+                    fatal: false,
+                });
+        };
+        write(
+            DamageSource::Weapon {
+                index: 0,
+                orbital: false,
+            },
+            10.0,
+        );
+        write(
+            DamageSource::Skill {
+                skill: 0,
+                duration_ms: 1000,
+                damage_kind: survivors_gameplay::skills::SkillDamage::Fire,
+                status: None,
+            },
+            20.0,
+        );
+        write(DamageSource::EnemyContact, 5.0);
+        write(DamageSource::Burning, 3.0);
+        app.update();
+        let stats = app.world().resource::<RunStats>();
+        assert!((stats.weapon_damage - 10.0).abs() < 1e-6);
+        assert!((stats.skill_damage - 20.0).abs() < 1e-6);
+        assert!((stats.damage_dealt - 33.0).abs() < 1e-6);
+        assert!((stats.damage_taken - 5.0).abs() < 1e-6);
+        assert_eq!(stats.weapon_hits, 1);
+    }
 }

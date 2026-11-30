@@ -7,7 +7,10 @@ use survivors_presentation::{
     world_transform,
 };
 
-use super::vfx::{VfxMeshes, VfxSpec, spawn_beam, spawn_flash, spawn_vfx};
+use super::{
+    sprites::{Hd2dBillboard, RotatingRune, SpriteVisualAssets},
+    vfx::{VfxMeshes, VfxSpec, spawn_beam, spawn_flash, spawn_vfx},
+};
 use crate::{
     app_state::GameState,
     game::{
@@ -109,6 +112,7 @@ pub(super) fn attach_art_entity_visuals(
     mut commands: Commands,
     meshes: Option<Res<VfxMeshes>>,
     assets: Option<Res<ArtEntityAssets>>,
+    sprites: Option<Res<SpriteVisualAssets>>,
     waves: Query<(Entity, &WorldPosition, &SoulWave), Added<SoulWave>>,
     vortices: Query<(Entity, &WorldPosition, &GravityVortex), Added<GravityVortex>>,
     meteors: Query<(Entity, &WorldPosition), Added<RollingMeteor>>,
@@ -192,36 +196,99 @@ pub(super) fn attach_art_entity_visuals(
     }
 
     for (entity, pos) in &wraiths {
-        commands
-            .entity(entity)
-            .insert((
-                world_transform(pos.0, 18.0),
-                WorldVisual::at_height(18.0),
-                Visibility::Visible,
+        let mut cmd = commands.entity(entity);
+        cmd.insert((
+            world_transform(pos.0, 14.0),
+            WorldVisual::at_height(14.0),
+            Visibility::Visible,
+        ));
+        if let Some(spr) = sprites.as_deref() {
+            let size = 62.0;
+            cmd.with_child((
+                Mesh3d(spr.quad_mesh.clone()),
+                MeshMaterial3d(spr.wraith_material.clone()),
+                Transform::from_xyz(0.0, -14.0 + size * 0.48, 0.0)
+                    .with_scale(Vec3::new(size, size, 1.0)),
+                Hd2dBillboard {
+                    base_size: size,
+                    feet_offset_y: -14.0,
+                    default_faces_right: true,
+                    bob_phase: (entity.index_u32() as f32) * 1.1,
+                    bob_speed: 6.5,
+                    last_sign: 1.0,
+                    walk_cycle: 0.0,
+                    move_blend: 0.0,
+                    normal_material: spr.wraith_material.clone(),
+                    flash_material: None,
+                },
+                NotShadowCaster,
             ))
             .with_child((
+                Mesh3d(spr.ground_quad_mesh.clone()),
+                MeshMaterial3d(spr.shadow_material.clone()),
+                Transform::from_xyz(0.0, -13.4, 0.0).with_scale(Vec3::new(32.0, 1.0, 24.0)),
+                NotShadowCaster,
+            ))
+            .with_child((
+                Mesh3d(spr.ground_quad_mesh.clone()),
+                MeshMaterial3d(spr.affix_rings[1].clone()),
+                Transform::from_xyz(0.0, -13.1, 0.0).with_scale(Vec3::new(38.0, 1.0, 38.0)),
+                RotatingRune { speed: 1.4 },
+                NotShadowCaster,
+            ));
+        } else {
+            cmd.with_child((
                 Mesh3d(m.orb.clone()),
                 MeshMaterial3d(a.wraith_core.clone()),
                 Transform::from_scale(Vec3::splat(13.0)),
                 NotShadowCaster,
-            ))
-            .with_child((
-                Mesh3d(m.ring.clone()),
-                MeshMaterial3d(a.wraith_core.clone()),
-                Transform::from_scale(Vec3::new(19.0, 4.0, 19.0)),
-                NotShadowCaster,
             ));
+        }
     }
 
     for (entity, pos) in &turrets {
-        commands
-            .entity(entity)
-            .insert((
-                world_transform(pos.0, 16.0),
-                WorldVisual::at_height(16.0),
-                Visibility::Visible,
+        let mut cmd = commands.entity(entity);
+        cmd.insert((
+            world_transform(pos.0, 14.0),
+            WorldVisual::at_height(14.0),
+            Visibility::Visible,
+        ));
+        if let Some(spr) = sprites.as_deref() {
+            let size = 68.0;
+            cmd.with_child((
+                Mesh3d(spr.quad_mesh.clone()),
+                MeshMaterial3d(spr.turret_material.clone()),
+                Transform::from_xyz(0.0, -14.0 + size * 0.48, 0.0)
+                    .with_scale(Vec3::new(size, size, 1.0)),
+                Hd2dBillboard {
+                    base_size: size,
+                    feet_offset_y: -14.0,
+                    default_faces_right: true,
+                    bob_phase: (entity.index_u32() as f32) * 0.7,
+                    bob_speed: 3.0,
+                    last_sign: 1.0,
+                    walk_cycle: 0.0,
+                    move_blend: 0.0,
+                    normal_material: spr.turret_material.clone(),
+                    flash_material: None,
+                },
+                NotShadowCaster,
             ))
             .with_child((
+                Mesh3d(spr.ground_quad_mesh.clone()),
+                MeshMaterial3d(spr.shadow_material.clone()),
+                Transform::from_xyz(0.0, -13.4, 0.0).with_scale(Vec3::new(38.0, 1.0, 28.0)),
+                NotShadowCaster,
+            ))
+            .with_child((
+                Mesh3d(spr.ground_quad_mesh.clone()),
+                MeshMaterial3d(spr.affix_rings[2].clone()),
+                Transform::from_xyz(0.0, -13.1, 0.0).with_scale(Vec3::new(48.0, 1.0, 48.0)),
+                RotatingRune { speed: 1.1 },
+                NotShadowCaster,
+            ));
+        } else {
+            cmd.with_child((
                 Mesh3d(m.pillar.clone()),
                 MeshMaterial3d(a.turret_body.clone()),
                 Transform::from_scale(Vec3::new(10.0, 34.0, 10.0)),
@@ -234,6 +301,7 @@ pub(super) fn attach_art_entity_visuals(
                     .with_scale(Vec3::new(22.0, 4.0, 22.0)),
                 NotShadowCaster,
             ));
+        }
     }
 }
 
@@ -285,6 +353,14 @@ pub(super) fn spawn_art_vfx_events(
                     LinearRgba::rgb(11.5, 2.0, 13.5)
                 };
                 spawn_beam(&mut commands, &mut materials, m.pillar.clone(), a, b, 15.0, 0.24, col, em);
+                if execute {
+                    spawn_vfx(&mut commands, &mut materials, m.ring.clone(), VfxSpec {
+                        pos: b - Vec3::Y * 14.0, rot: Quat::IDENTITY,
+                        start: Vec3::new(14.0, 6.0, 14.0), end: Vec3::new(96.0, 2.0, 96.0),
+                        life: 0.28, spin: 8.0, rise: 0.0, color: col, emissive: em,
+                    });
+                    spawn_flash(&mut commands, b, Color::srgb(1.0, 0.84, 0.32), 1_400_000.0, 360.0, 0.22);
+                }
                 for yaw in [0.78_f32, -0.78_f32] {
                     spawn_vfx(&mut commands, &mut materials, m.pillar.clone(), VfxSpec {
                         pos: b,
@@ -312,6 +388,17 @@ pub(super) fn spawn_art_vfx_events(
                 let col = Color::srgba(0.55, 0.96, 1.0, 0.95);
                 let em = LinearRgba::rgb(1.8, 8.8, 13.5);
                 spawn_beam(&mut commands, &mut materials, m.pillar.clone(), a, b, 12.0, 0.28, col, em);
+                spawn_vfx(&mut commands, &mut materials, m.ring.clone(), VfxSpec {
+                    pos: b - Vec3::Y * 12.0, rot: Quat::IDENTITY,
+                    start: Vec3::new(10.0, 5.0, 10.0), end: Vec3::new(68.0, 2.0, 68.0),
+                    life: 0.26, spin: 7.0, rise: 0.0, color: col, emissive: em,
+                });
+                spawn_vfx(&mut commands, &mut materials, m.spike.clone(), VfxSpec {
+                    pos: b, rot: Quat::from_rotation_z(0.55),
+                    start: Vec3::new(8.0, 14.0, 8.0), end: Vec3::new(14.0, 62.0, 14.0),
+                    life: 0.28, spin: 4.0, rise: 12.0, color: col, emissive: em,
+                });
+                spawn_flash(&mut commands, b, Color::srgb(0.45, 0.94, 1.0), 1_100_000.0, 320.0, 0.20);
                 particles.write(ParticleRequest::Burst(
                     ParticleBurst::at(b, BurstStyle {
                         count: 24, radius: 18.0, lifetime: Vec2::new(0.18, 0.42),
@@ -393,19 +480,31 @@ pub(super) fn spawn_art_vfx_events(
             }
             ArtVfxEvent::WraithBlast { pos, radius } => {
                 let ground = logical_to_world(pos, 10.0);
+                let col = Color::srgba(0.28, 1.0, 0.78, 0.95);
+                let em = LinearRgba::rgb(2.2, 12.0, 8.6);
+                spawn_vfx(&mut commands, &mut materials, m.pillar.clone(), VfxSpec {
+                    pos: ground + Vec3::Y * 45.0, rot: Quat::IDENTITY,
+                    start: Vec3::new(16.0, 28.0, 16.0), end: Vec3::new(4.0, 140.0, 4.0),
+                    life: 0.34, spin: 9.0, rise: 35.0, color: col, emissive: em,
+                });
                 spawn_vfx(&mut commands, &mut materials, m.ring.clone(), VfxSpec {
                     pos: ground, rot: Quat::IDENTITY,
                     start: Vec3::new(18.0, 10.0, 18.0), end: Vec3::new(radius, 3.0, radius),
-                    life: 0.34, spin: 7.0, rise: 0.0,
-                    color: Color::srgba(0.28, 1.0, 0.78, 0.95),
-                    emissive: LinearRgba::rgb(2.2, 12.0, 8.6),
+                    life: 0.36, spin: 7.0, rise: 0.0, color: col, emissive: em,
                 });
-                spawn_flash(&mut commands, ground, Color::srgb(0.24, 1.0, 0.78), 1_400_000.0, 380.0, 0.24);
+                spawn_vfx(&mut commands, &mut materials, m.disc.clone(), VfxSpec {
+                    pos: ground, rot: Quat::IDENTITY,
+                    start: Vec3::new(16.0, 1.0, 16.0), end: Vec3::new(radius * 0.85, 1.0, radius * 0.85),
+                    life: 0.42, spin: -3.0, rise: 0.0,
+                    color: Color::srgba(0.18, 0.92, 0.68, 0.34),
+                    emissive: LinearRgba::rgb(0.9, 5.2, 3.8),
+                });
+                spawn_flash(&mut commands, ground, Color::srgb(0.24, 1.0, 0.78), 1_600_000.0, 400.0, 0.26);
                 particles.write(ParticleRequest::Burst(
                     ParticleBurst::at(ground + Vec3::Y * 12.0, BurstStyle {
-                        count: 28, radius: 24.0, lifetime: Vec2::new(0.20, 0.48),
-                        speed: Vec2::new(90.0, 230.0), lift: Vec2::new(40.0, 130.0),
-                        gravity: 90.0, stretch: 2.8, size: Vec2::new(4.5, 10.5),
+                        count: 34, radius: 24.0, lifetime: Vec2::new(0.20, 0.50),
+                        speed: Vec2::new(90.0, 240.0), lift: Vec2::new(50.0, 150.0),
+                        gravity: 80.0, stretch: 2.8, size: Vec2::new(4.8, 11.0),
                         color: Color::srgb(0.36, 1.0, 0.82),
                         end_color: Color::srgba(0.08, 0.55, 0.45, 0.0),
                         ..default()
@@ -413,19 +512,28 @@ pub(super) fn spawn_art_vfx_events(
                 ));
             }
             ArtVfxEvent::TurretZap { from, to } => {
-                let a = logical_to_world(from, 24.0);
+                let a = logical_to_world(from, 28.0);
                 let b = logical_to_world(to, 20.0);
-                spawn_beam(
-                    &mut commands,
-                    &mut materials,
-                    m.pillar.clone(),
-                    a,
-                    b,
-                    9.0,
-                    0.18,
-                    Color::srgba(1.0, 0.84, 0.34, 0.95),
-                    LinearRgba::rgb(12.0, 8.5, 2.0),
-                );
+                let gold = Color::srgba(1.0, 0.88, 0.38, 0.96);
+                let em = LinearRgba::rgb(12.5, 9.2, 2.2);
+                spawn_beam(&mut commands, &mut materials, m.pillar.clone(), a, b, 10.5, 0.18, gold, em);
+                spawn_beam(&mut commands, &mut materials, m.pillar.clone(), a, b, 4.5, 0.14,
+                    Color::srgba(0.70, 0.98, 1.0, 0.98), LinearRgba::rgb(6.0, 12.0, 14.0));
+                spawn_vfx(&mut commands, &mut materials, m.ring.clone(), VfxSpec {
+                    pos: b - Vec3::Y * 12.0, rot: Quat::IDENTITY,
+                    start: Vec3::new(8.0, 4.0, 8.0), end: Vec3::new(44.0, 2.0, 44.0),
+                    life: 0.20, spin: 9.0, rise: 0.0, color: gold, emissive: em,
+                });
+                particles.write(ParticleRequest::Burst(
+                    ParticleBurst::at(b, BurstStyle {
+                        count: 14, radius: 10.0, lifetime: Vec2::new(0.12, 0.28),
+                        speed: Vec2::new(75.0, 190.0), lift: Vec2::new(25.0, 95.0),
+                        gravity: 140.0, stretch: 3.0, size: Vec2::new(3.5, 7.5),
+                        color: Color::srgb(1.0, 0.90, 0.42),
+                        end_color: Color::srgba(0.30, 0.86, 1.0, 0.0),
+                        ..default()
+                    }).with_priority(EffectPriority::Combat),
+                ));
             }
         }
     }

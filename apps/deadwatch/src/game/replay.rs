@@ -313,6 +313,237 @@ pub fn after_step(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn valid_recording() -> Recording {
+        let mut tape = ReplayTape::new(ReplayMetadata {
+            build: env!("REPLAY_BUILD_ID").into(),
+            content: Content {
+                gameplay: GameplayConfig::default(),
+                weapons: WeaponCatalog::default(),
+                framework: framework::FrameworkConfig::default(),
+            },
+            profile: ProfileData::default(),
+            choices: Vec::new(),
+        });
+        tape.frames = vec![[0.0, 0.0]; 4];
+        Recording(tape)
+    }
+
+    fn id(value: &str) -> survivors_gameplay::content::ContentId {
+        value.parse().unwrap()
+    }
+
+    #[test]
+    fn valid_recording_passes_validation() {
+        let mut recording = valid_recording();
+        recording.0.metadata.choices = vec![
+            (2, UpgradeKind::Weapon(id("pistol"))),
+            (3, UpgradeKind::Passive(id("power"))),
+        ];
+        recording.validate().unwrap();
+    }
+
+    #[test]
+    fn validation_rejects_non_finite_and_oversized_frames() {
+        for frame in [
+            [f32::NAN, 0.0],
+            [f32::INFINITY, 0.0],
+            [f32::NEG_INFINITY, 1.0],
+            [0.75, 0.75], // length 1.06 exceeds the unit stick
+        ] {
+            let mut recording = valid_recording();
+            recording.0.frames[1] = frame;
+            assert!(
+                recording.validate().is_err(),
+                "frame {frame:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn validation_accepts_boundary_length_frames() {
+        let mut recording = valid_recording();
+        recording.0.frames[0] = [1.0, 0.0];
+        recording.0.frames[1] = [-1.0, 0.0];
+        let diagonal = std::f32::consts::FRAC_1_SQRT_2;
+        recording.0.frames[2] = [diagonal, diagonal];
+        recording.validate().unwrap();
+    }
+
+    #[test]
+    fn validation_rejects_unknown_upgrade_and_unordered_choice_ticks() {
+        let mut recording = valid_recording();
+        recording.0.metadata.choices = vec![(2, UpgradeKind::Weapon(id("not-a-weapon")))];
+        assert!(recording.validate().is_err());
+
+        let mut recording = valid_recording();
+        recording.0.metadata.choices = vec![
+            (3, UpgradeKind::Weapon(id("pistol"))),
+            (2, UpgradeKind::Weapon(id("pistol"))),
+        ];
+        assert!(recording.validate().is_err());
+
+        let mut recording = valid_recording();
+        recording.0.metadata.choices = vec![(99, UpgradeKind::Weapon(id("pistol")))];
+        assert!(recording.validate().is_err());
+    }
+
+    #[test]
+    fn validation_rejects_corrupt_checkpoints() {
+        let mut recording = valid_recording();
+        recording.0.checkpoints.push(survivors_core::Checkpoint {
+            tick: 2,
+            digest: "not-hex".repeat(8),
+        });
+        assert!(recording.validate().is_err());
+
+        let mut recording = valid_recording();
+        recording.0.checkpoints.push(survivors_core::Checkpoint {
+            tick: 99,
+            digest: "a".repeat(64),
+        });
+        assert!(recording.validate().is_err());
+    }
+
+    #[test]
+    fn load_round_trips_a_valid_recording_and_rejects_empty_frames() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("run.replay");
+        SaveStore::<Recording>::new(path.clone())
+            .save(&valid_recording())
+            .unwrap();
+        let session = ReplaySession::load(path.clone()).unwrap();
+        assert!(session.active());
+        assert!(!session.finished);
+
+        let mut empty = valid_recording();
+        empty.0.frames.clear();
+        SaveStore::<Recording>::new(path.clone())
+            .save(&empty)
+            .unwrap();
+        let Err(error) = ReplaySession::load(path) else {
+            panic!("empty replay must be rejected");
+        };
+        assert!(error.contains("no frames"));
+    }
+
+    #[test]
+    fn load_rejects_missing_and_corrupt_files_without_panicking() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(ReplaySession::load(dir.path().join("missing.replay")).is_err());
+        let path = dir.path().join("corrupt.replay");
+        std::fs::write(&path, b"\xff\xfe not json at all").unwrap();
+        assert!(ReplaySession::load(path).is_err());
+    }
+
+    #[test]
+    fn playback_drives_input_frames_while_recording_captures_them() {
+        fn harness() -> App {
+            let mut app = App::new();
+            app.init_resource::<InputFrame>()
+                .init_resource::<GameplayConfig>()
+                .init_resource::<WeaponCatalog>()
+                .init_resource::<framework::FrameworkConfig>()
+                .init_resource::<ReplaySession>()
+                .add_systems(Update, before_step);
+            app
+        }
+
+        let mut playback = harness();
+        let mut recording = valid_recording();
+        recording.0.frames = vec![[0.5, -0.5], [0.25, 0.0]];
+        playback.world_mut().resource_mut::<ReplaySession>().replay = Some(recording);
+        playback.update();
+        assert_eq!(
+            playback.world().resource::<InputFrame>().movement,
+            Vec2::new(0.5, -0.5)
+        );
+
+        let mut capture = harness();
+        {
+            let mut session = capture.world_mut().resource_mut::<ReplaySession>();
+            session.capture = Some(valid_recording());
+            // Recording sessions are only active with an output path.
+            session.output = Some(std::path::PathBuf::from("unused.replay"));
+        }
+        capture
+            .world_mut()
+            .resource_mut::<ReplaySession>()
+            .capture
+            .as_mut()
+            .unwrap()
+            .0
+            .frames
+            .clear();
+        capture.world_mut().resource_mut::<InputFrame>().movement = Vec2::new(0.0, 1.0);
+        capture.update();
+        let captured = &capture
+            .world()
+            .resource::<ReplaySession>()
+            .capture
+            .as_ref()
+            .unwrap()
+            .0
+            .frames;
+        assert_eq!(captured, &vec![[0.0, 1.0]]);
+    }
+
+    fn upgrade_harness(replay: Recording, options: Vec<UpgradeKind>) -> App {
+        use bevy::state::app::StatesPlugin;
+        let mut app = App::new();
+        app.add_plugins(StatesPlugin)
+            .insert_state(crate::app_state::GameState::LevelUp)
+            .init_resource::<UpgradeChoices>()
+            .init_resource::<RunRng>()
+            .insert_resource(ReplaySession {
+                replay: Some(replay),
+                ..default()
+            })
+            .add_message::<ChooseUpgrade>()
+            .add_systems(Update, drive_upgrade);
+        app.world_mut()
+            .resource_mut::<UpgradeChoices>()
+            .roll_with_guaranteed(options.clone(), options.first().cloned(), options.len(), &mut RunRng::default())
+            .unwrap();
+        app
+    }
+
+    #[test]
+    fn drive_upgrade_requests_the_replayed_choice() {
+        let mut replay = valid_recording();
+        let choice = UpgradeKind::Weapon(id("pistol"));
+        replay.0.metadata.choices = vec![(0, choice.clone())];
+        let mut app = upgrade_harness(replay, vec![choice.clone()]);
+        app.update();
+        let requests: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<ChooseUpgrade>>()
+            .drain()
+            .collect();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].choice, choice);
+        assert!(app.world().resource::<ReplaySession>().error.is_none());
+    }
+
+    #[test]
+    fn drive_upgrade_mismatch_sets_an_error_instead_of_choosing() {
+        let mut replay = valid_recording();
+        replay.0.metadata.choices = vec![(0, UpgradeKind::Weapon(id("pistol")))];
+        let mut app = upgrade_harness(replay, vec![UpgradeKind::Weapon(id("blades"))]);
+        app.update();
+        assert!(app.world().resource::<Messages<ChooseUpgrade>>().is_empty());
+        assert!(app.world().resource::<ReplaySession>().error.is_some());
+    }
+
+    #[test]
+    fn recording_stops_with_an_error_at_the_frame_limit() {
+        let mut tape = ReplayTape::new(());
+        for _ in 0..FRAME_LIMIT {
+            tape.record([0.0, 0.0], FRAME_LIMIT).unwrap();
+        }
+        assert!(tape.record([0.0, 0.0], FRAME_LIMIT).is_err());
+    }
+
     #[test]
     fn saving_between_checkpoints_captures_the_last_tick_once() {
         let mut session = ReplaySession {

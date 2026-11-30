@@ -1,10 +1,9 @@
-use super::i18n::{UiText, t};
-use super::names::{item_description, item_name};
+use super::names::{attr_name, item_description, item_name, tag_name};
 use super::theme;
 use crate::app_state::GameState;
 use crate::game::chests::{ChestState, ChooseChest};
 use crate::game::framework::FrameworkConfig;
-use crate::game::profile::Profile;
+use crate::game::profile::{Language, Profile};
 use bevy::prelude::*;
 use survivors_gameplay::metagame::ItemInventory;
 
@@ -18,6 +17,8 @@ pub(crate) struct ChestTitle(usize);
 pub(crate) struct ChestEffect(usize);
 #[derive(Component)]
 pub(crate) struct ChestSell(usize);
+#[derive(Component)]
+pub(crate) struct ChestSellLabel;
 #[derive(Component)]
 pub(crate) struct ChestReplaceHint;
 #[derive(Component)]
@@ -52,8 +53,8 @@ pub(super) fn setup(mut commands: Commands) {
                         Button,
                         ChestCard(index),
                         Node {
-                            width: px(220),
-                            height: px(210),
+                            width: px(236),
+                            min_height: px(216),
                             padding: UiRect::all(px(16)),
                             border: UiRect::all(px(1)),
                             border_radius: theme::radius_lg(),
@@ -97,6 +98,7 @@ pub(super) fn setup(mut commands: Commands) {
                             BorderColor::all(theme::border()),
                         ))
                         .with_child((
+                            ChestSellLabel,
                             Text::new("SELL"),
                             TextFont {
                                 font_size: FontSize::Px(12.0),
@@ -155,6 +157,13 @@ type ChestHintFilter = (
     With<ChestReplaceHint>,
     Without<ChestTitle>,
     Without<ChestEffect>,
+    Without<ChestSellLabel>,
+);
+type ChestSellLabelFilter = (
+    With<ChestSellLabel>,
+    Without<ChestTitle>,
+    Without<ChestEffect>,
+    Without<ChestReplaceHint>,
 );
 type ChestReplaceItem = (
     &'static mut ChestReplace,
@@ -167,6 +176,7 @@ type ChestReplaceLabelFilter = (
     Without<ChestTitle>,
     Without<ChestEffect>,
     Without<ChestReplaceHint>,
+    Without<ChestSellLabel>,
 );
 
 pub(super) fn update_open(
@@ -198,9 +208,17 @@ pub(super) fn update_copy(
     mut titles: Query<(&ChestTitle, &mut Text)>,
     mut effects: Query<(&ChestEffect, &mut Text), Without<ChestTitle>>,
     mut hint: Query<&mut Text, ChestHintFilter>,
+    mut sell_labels: Query<&mut Text, ChestSellLabelFilter>,
 ) {
     let open = *state.get() == GameState::ChestOpen;
     let language = profile.data().language;
+    for mut text in &mut sell_labels {
+        let label = match language {
+            Language::Chinese => "出售",
+            Language::English => "SELL",
+        };
+        theme::sync_text(&mut text, label);
+    }
     for (title, mut text) in &mut titles {
         let next = chests
             .offer
@@ -225,7 +243,10 @@ pub(super) fn update_copy(
     }
     for mut text in &mut hint {
         let next = if open && chests.replace_for.is_some() {
-            t(language, UiText::Locked).to_string() + " → replace"
+            match language {
+                Language::Chinese => "遗物槽已满 → 请点击下方已有遗物进行替换".to_owned(),
+                Language::English => "Inventory full → select an item below to replace".to_owned(),
+            }
         } else {
             String::new()
         };
@@ -331,7 +352,24 @@ fn item_card_text(
         .effects
         .iter()
         .filter(|e| e.is_effective())
-        .map(|e| format!("{} {:+} / {:+}%", e.attribute, e.flat, e.percent * 100.0))
+        .map(|e| {
+            let label = attr_name(language, e.attribute.as_str());
+            let mut parts = Vec::new();
+            if e.flat.abs() > 0.0001 {
+                if (e.flat - e.flat.round()).abs() < 0.01 {
+                    parts.push(format!("{:+.0}", e.flat));
+                } else {
+                    parts.push(format!("{:+.2}", e.flat));
+                }
+            }
+            if e.percent.abs() > 0.0001 {
+                parts.push(format!("{:+.0}%", e.percent * 100.0));
+            }
+            if (e.multiplier - 1.0).abs() > 0.0001 {
+                parts.push(format!("×{:.2}", e.multiplier));
+            }
+            format!("{label} {}", parts.join(" / "))
+        })
         .collect::<Vec<_>>()
         .join("\n");
     let desc = item_description(language, id, &fallback);
@@ -340,7 +378,11 @@ fn item_card_text(
     } else if !fallback.is_empty() {
         lines.push(fallback);
     }
-    lines.push(format!("{rank} → {next}"));
+    let rank_prefix = match language {
+        Language::Chinese => "阶数",
+        Language::English => "Rank",
+    };
+    lines.push(format!("{rank_prefix} {rank} → {next}"));
     if let Some(tag) = item.tags.first() {
         let count = inventory
             .stacks()
@@ -352,7 +394,7 @@ fn item_card_text(
                     .is_some_and(|i| i.tags.iter().any(|t| t == tag))
             })
             .count();
-        lines.push(format!("{} {count}/6", tag.as_str()));
+        lines.push(format!("{} {count}/6", tag_name(language, tag.as_str())));
     }
     lines.join("\n")
 }

@@ -313,3 +313,176 @@ pub fn read_player_input(
 pub fn advance_run_clock(time: Res<Time<Fixed>>, mut stats: ResMut<RunStats>) {
     stats.elapsed += time.delta_secs();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::hero_powers::HeroSkillTriggered;
+    use crate::game::input::InputFrame;
+    use crate::game::unique::UniqueState;
+    use std::time::Duration;
+
+    fn input_app(state: GameState) -> App {
+        let mut app = App::new();
+        app.add_plugins(bevy::state::app::StatesPlugin)
+            .insert_state(state)
+            .init_resource::<InputFrame>()
+            .init_resource::<GameplayConfig>()
+            .init_resource::<PlayerBuild>()
+            .init_resource::<crate::game::RunKit>()
+            .init_resource::<crate::game::map::Arena>()
+            .init_resource::<survivors_gameplay::skills::Overdrive>()
+            .add_message::<HeroSkillTriggered>()
+            .add_message::<SessionRequest>()
+            .add_systems(Update, (read_state_keys, read_player_input));
+        app
+    }
+
+    fn input_player(app: &mut App) -> Entity {
+        app.world_mut()
+            .spawn((
+                Player,
+                Velocity::default(),
+                Facing::default(),
+                WorldPosition::default(),
+                UniqueState {
+                    dodge_charges: 2,
+                    dodge_max: 2,
+                    ..Default::default()
+                },
+                Invulnerability::default(),
+            ))
+            .id()
+    }
+
+    #[test]
+    fn movement_input_scales_into_velocity_and_facing() {
+        let mut app = input_app(GameState::Playing);
+        let player = input_player(&mut app);
+        app.world_mut().resource_mut::<InputFrame>().movement = Vec2::X;
+        app.update();
+        let velocity = app.world().get::<Velocity>(player).unwrap().0;
+        let speed = GameplayConfig::default().player.speed;
+        assert!(
+            (velocity.x - speed).abs() < speed * 0.2,
+            "velocity tracks input * speed: {velocity:?}"
+        );
+        assert!(velocity.y.abs() < 1e-4);
+        assert_eq!(app.world().get::<Facing>(player).unwrap().0, Vec2::X);
+        // Releasing input stops the player but keeps the last facing.
+        app.world_mut().resource_mut::<InputFrame>().movement = Vec2::ZERO;
+        app.update();
+        assert_eq!(app.world().get::<Velocity>(player).unwrap().0, Vec2::ZERO);
+        assert_eq!(app.world().get::<Facing>(player).unwrap().0, Vec2::X);
+    }
+
+    #[test]
+    fn dodge_consumes_a_charge_grants_iframes_and_displaces() {
+        let mut app = input_app(GameState::Playing);
+        let player = input_player(&mut app);
+        {
+            let mut input = app.world_mut().resource_mut::<InputFrame>();
+            input.movement = Vec2::X;
+            input.dodge = true;
+        }
+        app.update();
+        let unique = app.world().get::<UniqueState>(player).unwrap();
+        assert_eq!(unique.dodge_charges, 1, "the dodge consumes one charge");
+        assert!(
+            app.world().get::<Invulnerability>(player).unwrap().remaining > 0.0,
+            "dodging grants invulnerability frames"
+        );
+        let position = app.world().get::<WorldPosition>(player).unwrap().0;
+        assert!(
+            position.x > 20.0,
+            "the dash displaces the player forward: {position:?}"
+        );
+        let events: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<HeroSkillTriggered>>()
+            .drain()
+            .collect();
+        assert_eq!(events.len(), 1, "the hero dodge skill triggers once");
+        // The input latch is consumed: standing still does not chain dashes.
+        app.update();
+        assert_eq!(app.world().get::<UniqueState>(player).unwrap().dodge_charges, 1);
+    }
+
+    #[test]
+    fn dodge_without_charges_or_direction_is_safe() {
+        let mut app = input_app(GameState::Playing);
+        let player = input_player(&mut app);
+        app.world_mut()
+            .get_mut::<UniqueState>(player)
+            .unwrap()
+            .dodge_charges = 0;
+        {
+            let mut input = app.world_mut().resource_mut::<InputFrame>();
+            input.movement = Vec2::X;
+            input.dodge = true;
+        }
+        app.update();
+        assert_eq!(
+            app.world().get::<WorldPosition>(player).unwrap().0,
+            Vec2::ZERO,
+            "no charges: no displacement"
+        );
+        assert!(
+            app.world()
+                .resource::<Messages<HeroSkillTriggered>>()
+                .is_empty()
+        );
+        // Stationary dodge with charges uses the facing fallback and must stay finite.
+        let player2 = input_player(&mut app);
+        {
+            let mut input = app.world_mut().resource_mut::<InputFrame>();
+            input.dodge = true;
+        }
+        app.update();
+        let position = app.world().get::<WorldPosition>(player2).unwrap().0;
+        assert!(position.is_finite());
+        assert!(position.length() > 20.0, "fallback dash uses the facing/default direction");
+    }
+
+    #[test]
+    fn pause_key_only_toggles_in_playing_states() {
+        for (state, expected) in [
+            (GameState::Playing, Some(SessionCommand::Pause)),
+            (GameState::Paused, Some(SessionCommand::Resume)),
+            (GameState::Menu, None),
+            (GameState::GameOver, None),
+        ] {
+            let mut app = input_app(state);
+            app.world_mut().resource_mut::<InputFrame>().pause = true;
+            app.update();
+            let requests: Vec<_> = app
+                .world_mut()
+                .resource_mut::<Messages<SessionRequest>>()
+                .drain()
+                .collect();
+            match expected {
+                Some(command) => {
+                    assert_eq!(requests.len(), 1, "{state:?}");
+                    assert_eq!(requests[0].0, command, "{state:?}");
+                }
+                None => assert!(requests.is_empty(), "{state:?} must ignore pause"),
+            }
+        }
+    }
+
+    #[test]
+    fn run_clock_advances_with_fixed_time() {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<RunStats>()
+            .add_systems(Update, advance_run_clock);
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.5));
+        app.update();
+        assert!(
+            (app.world().resource::<RunStats>().elapsed - 0.5).abs() < 1e-4,
+            "the run clock follows fixed time"
+        );
+    }
+}

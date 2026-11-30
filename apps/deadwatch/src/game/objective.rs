@@ -334,4 +334,101 @@ mod tests {
         assert_eq!(altar_for_index(2).kind, AltarKind::Greed);
         assert_eq!(altar_for_index(3).kind, AltarKind::Healing);
     }
+
+    #[test]
+    fn boss_phase_follows_health_ratio_thresholds() {
+        let config = GameplayConfig::default();
+        let health_at = |ratio: f32| Health {
+            current: 100.0 * ratio,
+            max: 100.0,
+        };
+        assert_eq!(Boss::phase(&health_at(1.0), &config), 1);
+        assert_eq!(Boss::phase(&health_at(config.boss.phase2 + 0.01), &config), 1);
+        assert_eq!(Boss::phase(&health_at(config.boss.phase2), &config), 2);
+        assert_eq!(Boss::phase(&health_at(config.boss.phase3 + 0.01), &config), 2);
+        assert_eq!(Boss::phase(&health_at(config.boss.phase3), &config), 3);
+        assert_eq!(Boss::phase(&health_at(0.0), &config), 3);
+    }
+
+    #[test]
+    fn boss_phase_treats_zero_max_health_as_full() {
+        let config = GameplayConfig::default();
+        let broken = Health {
+            current: 0.0,
+            max: 0.0,
+        };
+        assert_eq!(
+            Boss::phase(&broken, &config),
+            1,
+            "a zero-max boss must not divide by zero or report phase 3"
+        );
+    }
+
+    #[test]
+    fn victory_requires_both_flags_and_a_living_player() {
+        let mut app = App::new();
+        app.init_resource::<NextState<GameState>>()
+            .insert_resource(RunObjective {
+                boss_spawned: true,
+                boss_defeated: true,
+                ..default()
+            })
+            .add_systems(Update, detect_victory);
+        // No player at all: no victory.
+        app.update();
+        assert!(matches!(
+            app.world().resource::<NextState<GameState>>(),
+            NextState::Unchanged
+        ));
+        // Dead player: no victory.
+        app.world_mut().spawn((
+            Player,
+            Health {
+                current: 0.0,
+                max: 100.0,
+            },
+        ));
+        app.update();
+        assert!(matches!(
+            app.world().resource::<NextState<GameState>>(),
+            NextState::Unchanged
+        ));
+        // Living player: victory.
+        app.world_mut()
+            .query_filtered::<&mut Health, With<Player>>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .current = 50.0;
+        app.update();
+        assert!(matches!(
+            app.world().resource::<NextState<GameState>>(),
+            NextState::Pending(GameState::Victory)
+        ));
+    }
+
+    #[test]
+    fn reset_objective_only_fires_without_players() {
+        let mut app = App::new();
+        app.insert_resource(RunObjective {
+            boss_spawned: true,
+            boss_defeated: true,
+            altars_spawned: 4,
+            ..default()
+        })
+        .add_systems(Update, reset_objective);
+        app.world_mut().spawn(Player);
+        app.update();
+        assert!(app.world().resource::<RunObjective>().boss_spawned);
+        let player = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().entity_mut(player).despawn();
+        app.update();
+        let objective = app.world().resource::<RunObjective>();
+        assert!(!objective.boss_spawned);
+        assert!(!objective.boss_defeated);
+        assert_eq!(objective.altars_spawned, 0);
+    }
 }

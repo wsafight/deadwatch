@@ -1,13 +1,10 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
-use bevy::{
-    asset::RenderAssetUsages,
-    light::NotShadowCaster,
-    mesh::{Indices, PrimitiveTopology},
-    prelude::*,
-};
+use bevy::{light::NotShadowCaster, prelude::*};
 use survivors_presentation::{
-    WorldVisual, facing_rotation, logical_to_world,
+    WorldVisual, facing_rotation,
+    hd2d::crescent_arc_mesh,
+    logical_to_world,
     particles::{BurstStyle, EffectPriority, ParticleBurst, ParticleRequest},
     world_transform,
 };
@@ -53,6 +50,7 @@ impl WeaponShape {
             ("scattergun", WeaponBehavior::Projectile(d)) => Self::Pellet(d.radius),
             ("sword", WeaponBehavior::Projectile(d)) => Self::Slash(d.radius),
             ("nova", WeaponBehavior::Projectile(d)) => Self::NovaRing(d.radius),
+            ("axe", WeaponBehavior::Projectile(d)) => Self::Axe(d.radius),
             ("axe", WeaponBehavior::Orbital(d)) => Self::Axe(d.radius),
             (_, WeaponBehavior::Projectile(d)) => Self::Bolt(d.radius),
             (_, WeaponBehavior::Orbital(d)) => Self::Blade(d.radius),
@@ -137,71 +135,6 @@ impl WeaponShape {
             ),
         }
     }
-}
-
-/// Procedural 3D curved crescent blade mesh in the XZ plane (pointing along -Z).
-fn crescent_arc_mesh(
-    inner_r: f32,
-    outer_r: f32,
-    thickness: f32,
-    segments: usize,
-    arc_span: f32,
-) -> Mesh {
-    let segs = segments.max(4);
-    let half_t = thickness * 0.5;
-    let mut positions = Vec::with_capacity((segs + 1) * 4);
-    let mut normals = Vec::with_capacity((segs + 1) * 4);
-    let mut uvs = Vec::with_capacity((segs + 1) * 4);
-    let mut indices = Vec::with_capacity(segs * 12);
-
-    for i in 0..=segs {
-        let u = i as f32 / segs as f32;
-        let angle = -arc_span * 0.5 + u * arc_span;
-        // Taper thickness & radial width toward both tips so it forms a razor crescent
-        let taper = (u * PI).sin().powf(0.65);
-        let r_mid = (inner_r + outer_r) * 0.5;
-        let half_w = (outer_r - inner_r) * 0.5 * taper.max(0.06);
-        let ri = r_mid - half_w;
-        let ro = r_mid + half_w;
-        let y = half_t * taper.max(0.15);
-        let (s, c) = angle.sin_cos();
-        // Oriented forward along -Z
-        let ix = s * ri;
-        let iz = -c * ri + inner_r * 0.45;
-        let ox = s * ro;
-        let oz = -c * ro + inner_r * 0.45;
-
-        // Top inner, top outer, bottom inner, bottom outer
-        positions.push([ix, y, iz]);
-        positions.push([ox, y * 0.35, oz]);
-        positions.push([ix, -y, iz]);
-        positions.push([ox, -y * 0.35, oz]);
-
-        normals.push([0.0, 1.0, 0.0]);
-        normals.push([0.0, 1.0, 0.0]);
-        normals.push([0.0, -1.0, 0.0]);
-        normals.push([0.0, -1.0, 0.0]);
-
-        uvs.push([u, 0.0]);
-        uvs.push([u, 1.0]);
-        uvs.push([u, 0.0]);
-        uvs.push([u, 1.0]);
-    }
-
-    for i in 0..segs {
-        let a = (i * 4) as u32;
-        let b = ((i + 1) * 4) as u32;
-        // Top face
-        indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
-        // Bottom face
-        indices.extend_from_slice(&[a + 2, b + 3, a + 3, a + 2, b + 2, b + 3]);
-    }
-
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_indices(Indices::U32(indices))
 }
 
 pub(super) fn setup_weapon_assets(
@@ -317,6 +250,7 @@ pub(super) fn attach_projectile_visuals(
                     NotShadowCaster,
                 ));
             }
+            WeaponShape::Axe(_) => spawn_axe_children(&mut cmd, visual),
             _ => {
                 cmd.with_child((
                     Mesh3d(visual.primary_mesh.clone()),
@@ -326,6 +260,32 @@ pub(super) fn attach_projectile_visuals(
             }
         }
     }
+}
+
+fn spawn_axe_children(cmd: &mut EntityCommands, visual: &WeaponVisual) {
+    cmd.with_child((
+        Mesh3d(visual.primary_mesh.clone()),
+        MeshMaterial3d(visual.primary_mat.clone()),
+        Transform::from_xyz(0.0, 0.0, -4.0),
+        NotShadowCaster,
+    ))
+    .with_child((
+        Mesh3d(visual.primary_mesh.clone()),
+        MeshMaterial3d(visual.primary_mat.clone()),
+        Transform::from_xyz(0.0, 0.0, 4.0).with_rotation(Quat::from_rotation_y(PI)),
+        NotShadowCaster,
+    ))
+    .with_child((
+        Mesh3d(visual.accent_mesh.clone()),
+        MeshMaterial3d(visual.accent_mat.clone()),
+        Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_2)),
+        NotShadowCaster,
+    ))
+    .with_child((
+        Mesh3d(visual.core_mesh.clone()),
+        MeshMaterial3d(visual.core_mat.clone()),
+        NotShadowCaster,
+    ));
 }
 
 pub(super) fn attach_orbital_visuals(
@@ -368,33 +328,7 @@ pub(super) fn attach_orbital_visuals(
                     NotShadowCaster,
                 ));
             }
-            WeaponShape::Axe(_) => {
-                // Double-headed glowing crimson-gold battleaxe
-                cmd.with_child((
-                    Mesh3d(visual.primary_mesh.clone()),
-                    MeshMaterial3d(visual.primary_mat.clone()),
-                    Transform::from_xyz(0.0, 0.0, -4.0),
-                    NotShadowCaster,
-                ))
-                .with_child((
-                    Mesh3d(visual.primary_mesh.clone()),
-                    MeshMaterial3d(visual.primary_mat.clone()),
-                    Transform::from_xyz(0.0, 0.0, 4.0)
-                        .with_rotation(Quat::from_rotation_y(PI)),
-                    NotShadowCaster,
-                ))
-                .with_child((
-                    Mesh3d(visual.accent_mesh.clone()),
-                    MeshMaterial3d(visual.accent_mat.clone()),
-                    Transform::from_rotation(Quat::from_rotation_z(FRAC_PI_2)),
-                    NotShadowCaster,
-                ))
-                .with_child((
-                    Mesh3d(visual.core_mesh.clone()),
-                    MeshMaterial3d(visual.core_mat.clone()),
-                    NotShadowCaster,
-                ));
-            }
+            WeaponShape::Axe(_) => spawn_axe_children(&mut cmd, visual),
             _ => {
                 cmd.with_child((
                     Mesh3d(visual.primary_mesh.clone()),
@@ -409,12 +343,22 @@ pub(super) fn attach_orbital_visuals(
 #[allow(clippy::type_complexity)]
 pub(super) fn orient_weapon_visuals(
     time: Res<Time>,
-    mut projectiles: Query<(&Velocity, &mut Transform), (With<Projectile>, Without<OrbitingWeapon>)>,
+    assets: Option<Res<WeaponVisuals>>,
+    mut projectiles: Query<
+        (&Projectile, &Velocity, &mut Transform),
+        (With<Projectile>, Without<OrbitingWeapon>),
+    >,
     mut orbitals: Query<&mut Transform, With<OrbitingWeapon>>,
 ) {
     let dt = time.delta_secs();
-    for (velocity, mut transform) in &mut projectiles {
-        if velocity.0.length_squared() > 1.0 {
+    for (proj, velocity, mut transform) in &mut projectiles {
+        let is_axe = assets
+            .as_deref()
+            .and_then(|a| a.0.get(proj.weapon))
+            .is_some_and(|v| matches!(v.shape, WeaponShape::Axe(_)));
+        if is_axe {
+            transform.rotate_y(18.5 * dt);
+        } else if velocity.0.length_squared() > 1.0 {
             transform.rotation = facing_rotation(velocity.0.normalize());
         }
     }
@@ -470,7 +414,10 @@ pub(super) fn emit_weapon_trails(
         let Some(v) = assets.0.get(proj.weapon) else {
             continue;
         };
-        let is_big = matches!(v.shape, WeaponShape::Slash(_) | WeaponShape::NovaRing(_));
+        let is_big = matches!(
+            v.shape,
+            WeaponShape::Slash(_) | WeaponShape::NovaRing(_) | WeaponShape::Axe(_)
+        );
         particles.write(ParticleRequest::Burst(
             ParticleBurst::at(
                 logical_to_world(pos.0, 16.0),

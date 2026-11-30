@@ -166,3 +166,141 @@ pub fn tick_overdrive(
     }));
     feedback.write_batch(visuals.iter().copied());
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use survivors_gameplay::ActorDefeated;
+
+    fn charge_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<RunKit>()
+            .init_resource::<PlayerBuild>()
+            .init_resource::<Overdrive>()
+            .add_message::<ActorDefeated>()
+            .add_message::<DamageApplied>()
+            .add_systems(Update, charge_overdrive);
+        app
+    }
+
+    fn defeat(app: &mut App, importance: u8) {
+        app.world_mut().write_message(ActorDefeated {
+            position: Vec2::ZERO,
+            importance,
+        });
+    }
+
+    #[test]
+    fn kills_charge_the_meter_by_importance() {
+        let mut app = charge_app();
+        defeat(&mut app, 0);
+        app.update();
+        let energy = app.world().resource::<Overdrive>().energy;
+        assert!((energy - 0.04).abs() < 0.0001);
+        defeat(&mut app, 1);
+        defeat(&mut app, 2);
+        app.update();
+        let energy = app.world().resource::<Overdrive>().energy;
+        assert!((energy - 0.32).abs() < 0.0001);
+    }
+
+    #[test]
+    fn stored_charges_bank_when_energy_fills() {
+        let mut app = charge_app();
+        for _ in 0..25 {
+            defeat(&mut app, 0);
+        }
+        app.update();
+        let overdrive = app.world().resource::<Overdrive>();
+        assert_eq!(overdrive.stored, 1, "25 x 0.04 = 1.0 banks one charge");
+    }
+
+    #[test]
+    fn enemy_contact_and_burning_damage_never_charge() {
+        let mut app = charge_app();
+        for source in [DamageSource::EnemyContact, DamageSource::Burning] {
+            app.world_mut().write_message(DamageApplied {
+                target: Entity::PLACEHOLDER,
+                amount: 1000.0,
+                source,
+                fatal: true,
+            });
+        }
+        app.update();
+        assert_eq!(app.world().resource::<Overdrive>().energy, 0.0);
+        assert_eq!(app.world().resource::<Overdrive>().stored, 0);
+    }
+
+    #[test]
+    fn large_player_hits_charge_but_small_hits_do_not() {
+        let mut app = charge_app();
+        app.world_mut().write_message(DamageApplied {
+            target: Entity::PLACEHOLDER,
+            amount: 39.9,
+            source: DamageSource::Weapon {
+                index: 0,
+                orbital: false,
+            },
+            fatal: false,
+        });
+        app.update();
+        assert_eq!(app.world().resource::<Overdrive>().energy, 0.0);
+        app.world_mut().write_message(DamageApplied {
+            target: Entity::PLACEHOLDER,
+            amount: 40.0,
+            source: DamageSource::Weapon {
+                index: 0,
+                orbital: false,
+            },
+            fatal: false,
+        });
+        app.update();
+        assert!((app.world().resource::<Overdrive>().energy - 0.01).abs() < 0.0001);
+    }
+
+    #[test]
+    fn firing_without_cascade_blocks_charge_gain() {
+        let mut app = charge_app();
+        app.world_mut().resource_mut::<Overdrive>().busy = 2.0;
+        defeat(&mut app, 2);
+        app.update();
+        assert_eq!(app.world().resource::<Overdrive>().energy, 0.0);
+        // Cascade relics allow charging while the overdrive is firing.
+        app.world_mut().resource_mut::<RunKit>().cascade = 3;
+        defeat(&mut app, 2);
+        app.update();
+        assert!(app.world().resource::<Overdrive>().energy > 0.0);
+    }
+
+    #[test]
+    fn overdrive_tick_ignores_nonpositive_or_nonfinite_deltas() {
+        let mut overdrive = Overdrive {
+            busy: 2.0,
+            whiteout: 1.0,
+            bulwark: 1.0,
+            ..Default::default()
+        };
+        overdrive.tick(f32::NAN);
+        overdrive.tick(-1.0);
+        assert_eq!(overdrive.busy, 2.0);
+        overdrive.tick(1.5);
+        assert!((overdrive.busy - 0.5).abs() < 0.0001);
+    }
+
+    #[test]
+    fn charge_rejects_nonfinite_or_negative_amounts() {
+        let mut overdrive = Overdrive::default();
+        overdrive.charge(f32::NAN, 0, false);
+        overdrive.charge(-5.0, 0, false);
+        assert_eq!(overdrive.energy, 0.0);
+        assert_eq!(overdrive.stored, 0);
+    }
+
+    #[test]
+    fn stored_capacity_scales_with_cascade_relics() {
+        assert_eq!(Overdrive::capacity(0), 1);
+        assert_eq!(Overdrive::capacity(2), 1);
+        assert_eq!(Overdrive::capacity(3), 2);
+        assert_eq!(Overdrive::capacity(5), 3);
+    }
+}

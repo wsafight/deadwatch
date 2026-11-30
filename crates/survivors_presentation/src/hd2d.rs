@@ -21,6 +21,8 @@ pub struct Hd2dBillboard {
     pub bob_phase: f32,
     pub bob_speed: f32,
     pub last_sign: f32,
+    pub walk_cycle: f32,
+    pub move_blend: f32,
     pub normal_material: Handle<StandardMaterial>,
     pub flash_material: Option<Handle<StandardMaterial>>,
 }
@@ -58,7 +60,8 @@ pub fn tick_hit_flashes(
     }
 }
 
-/// Updates all [`Hd2dBillboard`] transforms, walk-bobbing, horizontal flip, and hit-flash material swaps.
+/// Updates all [`Hd2dBillboard`] transforms with smooth grounded stride, velocity-based facing
+/// hysteresis, subtle forward lean, and hit-flash material swaps.
 pub fn update_hd2d_billboards(
     time: Res<Time>,
     parents: BillboardParentQuery,
@@ -69,32 +72,53 @@ pub fn update_hd2d_billboards(
         &mut MeshMaterial3d<StandardMaterial>,
     )>,
 ) {
+    let dt = time.delta_secs().min(0.05);
     let elapsed = time.elapsed_secs();
     let base_rot = Quat::from_rotation_x(BILLBOARD_PITCH);
     for (parent, mut billboard, mut transform, mut material) in &mut billboards {
         let Ok((parent_tf, facing, velocity, hit_flash)) = parents.get(parent.parent()) else {
             continue;
         };
-        if let Some(facing) = facing
-            && facing.0.x.abs() > 0.12
-        {
-            billboard.last_sign = if (facing.0.x >= 0.0) == billboard.default_faces_right {
+        let vel = velocity.map_or(Vec2::ZERO, |v| v.0);
+        let speed = vel.length();
+        // Prefer horizontal movement direction when moving so characters never moonwalk;
+        // fall back to Facing only when idle with a generous deadzone to prevent jitter.
+        let desired_dir_x = if vel.x.abs() > 14.0 {
+            Some(vel.x)
+        } else if speed <= 14.0 {
+            facing.filter(|f| f.0.x.abs() > 0.25).map(|f| f.0.x)
+        } else {
+            None
+        };
+        if let Some(dir_x) = desired_dir_x {
+            billboard.last_sign = if (dir_x >= 0.0) == billboard.default_faces_right {
                 1.0
             } else {
                 -1.0
             };
         }
-        let speed_sq = velocity.map_or(0.0, |v| v.0.length_squared());
-        let (bob, stretch_y, tilt) = if speed_sq > 25.0 {
-            let phase = elapsed * billboard.bob_speed + billboard.bob_phase;
-            let bob = phase.sin().abs() * (billboard.base_size * 0.055);
-            let stretch_y = 1.0 + (phase * 2.0).sin() * 0.032;
-            let tilt = phase.sin() * 0.045;
-            (bob, stretch_y, tilt)
-        } else {
-            let phase = elapsed * 2.6 + billboard.bob_phase;
-            (0.0, 1.0 + phase.sin() * 0.018, 0.0)
-        };
+
+        let moving = speed > 14.0;
+        let target_blend = if moving { 1.0 } else { 0.0 };
+        billboard.move_blend += (target_blend - billboard.move_blend) * (dt * 14.0).min(1.0);
+        if billboard.move_blend > 0.01 {
+            let speed_scale = (speed / 170.0).clamp(0.65, 1.35);
+            billboard.walk_cycle += dt * billboard.bob_speed * speed_scale;
+        }
+
+        let blend = billboard.move_blend;
+        let step_sin = (billboard.walk_cycle + billboard.bob_phase).sin();
+        // Grounded step arc: subtle foot lift without pogo-stick hopping
+        let step_lift = step_sin.abs() * (billboard.base_size * 0.024) * blend;
+        // Gentle stride sway + subtle forward lean into horizontal velocity
+        let lean_x = (vel.x / 220.0).clamp(-1.0, 1.0);
+        let stride_tilt = (step_sin * 0.028 - lean_x * 0.042) * blend;
+        // Calm idle breathing blended smoothly into crisp footfall compression
+        let idle_breath = (elapsed * 2.4 + billboard.bob_phase).sin() * 0.010 * (1.0 - blend);
+        let footfall_squash = (1.0 - step_sin.abs()) * 0.018 * blend;
+        let stretch_y = 1.0 + idle_breath - footfall_squash;
+        let stretch_x = 1.0 + footfall_squash * 0.6;
+
         let flashing = hit_flash.is_some_and(|flash| flash.remaining > 0.0);
         if let Some(flash_mat) = &billboard.flash_material {
             let desired = if flashing {
@@ -106,15 +130,16 @@ pub fn update_hd2d_billboards(
                 material.0 = desired.clone();
             }
         }
-        let (punch_x, punch_y) = if flashing { (1.16, 0.86) } else { (1.0, 1.0) };
+        let (punch_x, punch_y) = if flashing { (1.14, 0.88) } else { (1.0, 1.0) };
         transform.translation = Vec3::new(
             0.0,
-            billboard.feet_offset_y + billboard.base_size * 0.46 + bob,
+            billboard.feet_offset_y + billboard.base_size * 0.48 + step_lift,
             0.0,
         );
-        transform.rotation = parent_tf.rotation.inverse() * base_rot * Quat::from_rotation_z(tilt);
+        transform.rotation =
+            parent_tf.rotation.inverse() * base_rot * Quat::from_rotation_z(stride_tilt);
         transform.scale = Vec3::new(
-            billboard.base_size * billboard.last_sign * punch_x,
+            billboard.base_size * billboard.last_sign * stretch_x * punch_x,
             billboard.base_size * stretch_y * punch_y,
             1.0,
         );
@@ -127,4 +152,70 @@ pub fn rotate_runes(time: Res<Time>, mut runes: Query<(&RotatingRune, &mut Trans
     for (rune, mut transform) in &mut runes {
         transform.rotate_y(rune.speed * dt);
     }
+}
+
+/// Procedural 3D curved crescent blade mesh in the XZ plane (pointing along -Z).
+pub fn crescent_arc_mesh(
+    inner_r: f32,
+    outer_r: f32,
+    thickness: f32,
+    segments: usize,
+    arc_span: f32,
+) -> Mesh {
+    use bevy::{
+        asset::RenderAssetUsages,
+        mesh::{Indices, PrimitiveTopology},
+    };
+    use std::f32::consts::PI;
+
+    let segs = segments.max(4);
+    let half_t = thickness * 0.5;
+    let mut positions = Vec::with_capacity((segs + 1) * 4);
+    let mut normals = Vec::with_capacity((segs + 1) * 4);
+    let mut uvs = Vec::with_capacity((segs + 1) * 4);
+    let mut indices = Vec::with_capacity(segs * 12);
+
+    for i in 0..=segs {
+        let u = i as f32 / segs as f32;
+        let angle = -arc_span * 0.5 + u * arc_span;
+        let taper = (u * PI).sin().powf(0.65);
+        let r_mid = (inner_r + outer_r) * 0.5;
+        let half_w = (outer_r - inner_r) * 0.5 * taper.max(0.06);
+        let ri = r_mid - half_w;
+        let ro = r_mid + half_w;
+        let y = half_t * taper.max(0.15);
+        let (s, c) = angle.sin_cos();
+        let ix = s * ri;
+        let iz = -c * ri + inner_r * 0.45;
+        let ox = s * ro;
+        let oz = -c * ro + inner_r * 0.45;
+
+        positions.push([ix, y, iz]);
+        positions.push([ox, y * 0.35, oz]);
+        positions.push([ix, -y, iz]);
+        positions.push([ox, -y * 0.35, oz]);
+
+        normals.push([0.0, 1.0, 0.0]);
+        normals.push([0.0, 1.0, 0.0]);
+        normals.push([0.0, -1.0, 0.0]);
+        normals.push([0.0, -1.0, 0.0]);
+
+        uvs.push([u, 0.0]);
+        uvs.push([u, 1.0]);
+        uvs.push([u, 0.0]);
+        uvs.push([u, 1.0]);
+    }
+
+    for i in 0..segs {
+        let a = (i * 4) as u32;
+        let b = ((i + 1) * 4) as u32;
+        indices.extend_from_slice(&[a, a + 1, b + 1, a, b + 1, b]);
+        indices.extend_from_slice(&[a + 2, b + 3, a + 3, a + 2, b + 2, b + 3]);
+    }
+
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(Indices::U32(indices))
 }

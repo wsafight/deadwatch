@@ -112,10 +112,13 @@ pub fn spawn_rolling_meteors_from_skills(
     let level_bonus = stats.progression.level().saturating_sub(1) as f32;
     let power = build.stat("damage").max(0.5) * (1.0 + level_bonus * 0.12);
     let player_info = players.single().ok();
+    // Deferred spawns skip `existing` until the next tick, so track the cap locally.
+    let mut live = existing.iter().len();
     for ev in feedback.read() {
-        if ev.kind != SkillKind::Meteor || !ev.to.is_finite() {
+        if ev.kind != SkillKind::Meteor || !ev.to.is_finite() || live >= 4 {
             continue;
         }
+        live += 1;
         let dir = player_info
             .map(|(p, f)| {
                 let d = (ev.to - p.0).normalize_or_zero();
@@ -356,5 +359,398 @@ pub fn tick_rolling_meteors(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::{Collider, RunEntity, unique::UniqueState};
+    use std::time::Duration;
+
+    #[test]
+    fn soul_waves_spread_radially_and_count_is_clamped() {
+        let mut app = App::new();
+        app.add_systems(Update, |mut commands: Commands| {
+            spawn_soul_waves(&mut commands, Vec2::ZERO, 0, 10.0);
+        });
+        app.update();
+        let count = app
+            .world_mut()
+            .query::<&SoulWave>()
+            .iter(app.world())
+            .count();
+        assert_eq!(count, 10, "counts below the floor clamp up to 10");
+
+        let mut app = App::new();
+        app.add_systems(Update, |mut commands: Commands| {
+            spawn_soul_waves(&mut commands, Vec2::ZERO, 100, 10.0);
+        });
+        app.update();
+        let count = app
+            .world_mut()
+            .query::<&SoulWave>()
+            .iter(app.world())
+            .count();
+        assert_eq!(count, 22, "counts above the cap clamp down to 22");
+    }
+
+    #[test]
+    fn soul_wave_directions_cover_the_full_circle_evenly() {
+        let mut app = App::new();
+        app.add_systems(Update, |mut commands: Commands| {
+            spawn_soul_waves(&mut commands, Vec2::ZERO, 14, 10.0);
+        });
+        app.update();
+        let mut angles: Vec<f32> = app
+            .world_mut()
+            .query::<&SoulWave>()
+            .iter(app.world())
+            .map(|w| w.velocity.y.atan2(w.velocity.x))
+            .collect();
+        assert_eq!(angles.len(), 14);
+        angles.sort_by(f32::total_cmp);
+        let step = TAU / 14.0;
+        for pair in angles.windows(2) {
+            assert!(
+                (pair[1] - pair[0] - step).abs() < 1e-4,
+                "waves must be evenly spaced"
+            );
+        }
+        for wave in app.world_mut().query::<&SoulWave>().iter(app.world()) {
+            assert!(wave.velocity.length() > 400.0);
+            assert!(wave.remaining > 0.0);
+            assert!(wave.damage.is_finite() && wave.damage > 0.0);
+        }
+    }
+
+    #[test]
+    fn gravity_vortex_spawn_has_positive_lifetime_radius_and_pull() {
+        let mut app = App::new();
+        app.add_systems(Update, |mut commands: Commands| {
+            spawn_gravity_vortex(&mut commands, Vec2::new(5.0, 7.0), 245.0, 24.0);
+        });
+        app.update();
+        let (hole, pos) = app
+            .world_mut()
+            .query::<(&GravityVortex, &WorldPosition)>()
+            .single(app.world())
+            .unwrap();
+        assert_eq!(hole.remaining, 2.5);
+        assert_eq!(hole.radius, 245.0);
+        assert!(hole.pull_speed > 0.0);
+        assert!(hole.tick_damage > 0.0);
+        assert_eq!(pos.0, Vec2::new(5.0, 7.0));
+    }
+
+    fn fixed_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<EnemySpatialIndex>()
+            .add_message::<DamageMessage>()
+            .add_message::<ArtVfxEvent>()
+            .add_message::<survivors_gameplay::ActorDefeated>();
+        app
+    }
+
+    #[test]
+    fn soul_wave_despawns_after_lifetime_and_damages_live_enemies() {
+        let mut app = fixed_app();
+        app.add_systems(Update, tick_soul_waves);
+        let enemy = app
+            .world_mut()
+            .spawn((
+                crate::game::Enemy {
+                    speed: 1.0,
+                    contact_damage: 1.0,
+                    experience: 1,
+                    kind: crate::game::EnemyKind::Walker,
+                },
+                WorldPosition(Vec2::new(30.0, 0.0)),
+                Health::new(100.0),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<EnemySpatialIndex>()
+            .rebuild(96.0, [(enemy, Vec2::new(30.0, 0.0))].into_iter());
+        let wave = app
+            .world_mut()
+            .spawn((
+                SoulWave {
+                    velocity: Vec2::ZERO,
+                    remaining: 0.5,
+                    damage: 15.0,
+                    radius: 40.0,
+                    hit_cooldown: 0.0,
+                },
+                RunEntity,
+                WorldPosition(Vec2::ZERO),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].target, enemy);
+        assert_eq!(hits[0].amount, 15.0);
+        // Burn down the rest of the lifetime; the wave must despawn itself.
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.5));
+        app.update();
+        app.update();
+        assert!(app.world().get_entity(wave).is_err());
+    }
+
+    #[test]
+    fn soul_wave_ignores_dead_enemies() {
+        let mut app = fixed_app();
+        app.add_systems(Update, tick_soul_waves);
+        let enemy = app
+            .world_mut()
+            .spawn((
+                crate::game::Enemy {
+                    speed: 1.0,
+                    contact_damage: 1.0,
+                    experience: 1,
+                    kind: crate::game::EnemyKind::Walker,
+                },
+                WorldPosition(Vec2::new(10.0, 0.0)),
+                Health {
+                    current: 0.0,
+                    max: 100.0,
+                },
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<EnemySpatialIndex>()
+            .rebuild(96.0, [(enemy, Vec2::new(10.0, 0.0))].into_iter());
+        app.world_mut().spawn((
+            SoulWave {
+                velocity: Vec2::ZERO,
+                remaining: 0.5,
+                damage: 15.0,
+                radius: 40.0,
+                hit_cooldown: 0.0,
+            },
+            RunEntity,
+            WorldPosition(Vec2::ZERO),
+        ));
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        assert!(
+            app.world().resource::<Messages<DamageMessage>>().is_empty(),
+            "dead enemies must not take ability damage"
+        );
+    }
+
+    #[test]
+    fn vortex_pulls_non_boss_enemies_toward_center_and_despawns() {
+        let mut app = fixed_app();
+        app.add_systems(Update, tick_gravity_vortices);
+        let enemy = app
+            .world_mut()
+            .spawn((
+                crate::game::Enemy {
+                    speed: 1.0,
+                    contact_damage: 1.0,
+                    experience: 1,
+                    kind: crate::game::EnemyKind::Walker,
+                },
+                WorldPosition(Vec2::new(100.0, 0.0)),
+                Collider { radius: 10.0 },
+                Health::new(100.0),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<EnemySpatialIndex>()
+            .rebuild(96.0, [(enemy, Vec2::new(100.0, 0.0))].into_iter());
+        let vortex = app
+            .world_mut()
+            .spawn((
+                GravityVortex {
+                    remaining: 1.0,
+                    radius: 245.0,
+                    pull_speed: 225.0,
+                    tick_timer: 0.0,
+                    tick_damage: 5.0,
+                },
+                RunEntity,
+                WorldPosition(Vec2::ZERO),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        let x = app.world().get::<WorldPosition>(enemy).unwrap().0.x;
+        assert!(x < 100.0, "enemy must be pulled inward (x = {x})");
+        assert!(x > 0.0, "pull must not overshoot the center");
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 1, "first tick applies damage immediately");
+        // Expire the vortex.
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(1.0));
+        app.update();
+        app.update();
+        assert!(app.world().get_entity(vortex).is_err());
+    }
+
+    #[test]
+    fn rolling_meteor_feedback_spawns_at_most_four_per_world() {
+        let mut app = fixed_app();
+        app.init_resource::<RunStats>()
+            .init_resource::<PlayerBuild>()
+            .add_message::<SkillFeedback>()
+            .add_systems(Update, spawn_rolling_meteors_from_skills);
+        app.world_mut().spawn((
+            crate::game::Player,
+            WorldPosition::default(),
+            Facing(Vec2::X),
+        ));
+        for _ in 0..8 {
+            app.world_mut().write_message(SkillFeedback {
+                actor: Entity::PLACEHOLDER,
+                kind: SkillKind::Meteor,
+                from: Vec2::ZERO,
+                to: Vec2::new(10.0, 0.0),
+                radius: 0.0,
+            });
+        }
+        app.update();
+        let count = app
+            .world_mut()
+            .query::<&RollingMeteor>()
+            .iter(app.world())
+            .count();
+        assert_eq!(
+            count, 4,
+            "the cap must include meteors spawned in the same tick (got {count})"
+        );
+    }
+
+    #[test]
+    fn rolling_meteor_feedback_skips_non_meteor_and_non_finite() {
+        let mut app = fixed_app();
+        app.init_resource::<RunStats>()
+            .init_resource::<PlayerBuild>()
+            .add_message::<SkillFeedback>()
+            .add_systems(Update, spawn_rolling_meteors_from_skills);
+        app.world_mut().write_message(SkillFeedback {
+            actor: Entity::PLACEHOLDER,
+            kind: SkillKind::Lightning,
+            from: Vec2::ZERO,
+            to: Vec2::new(10.0, 0.0),
+            radius: 0.0,
+        });
+        app.world_mut().write_message(SkillFeedback {
+            actor: Entity::PLACEHOLDER,
+            kind: SkillKind::Meteor,
+            from: Vec2::ZERO,
+            to: Vec2::new(f32::NAN, 0.0),
+            radius: 0.0,
+        });
+        app.update();
+        assert_eq!(
+            app.world_mut()
+                .query::<&RollingMeteor>()
+                .iter(app.world())
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn phantom_slash_executes_low_health_enemy_and_restores_dodge() {
+        let mut app = fixed_app();
+        app.add_systems(Update, tick_phantom_slash);
+        let player = app
+            .world_mut()
+            .spawn((
+                crate::game::Player,
+                WorldPosition::default(),
+                Invulnerability { remaining: 0.0 },
+                UniqueState {
+                    dodge_charges: 0,
+                    dodge_max: 2,
+                    ..default()
+                },
+                PhantomSlashActive {
+                    remaining: 1,
+                    timer: 0.0,
+                    power: 1.0,
+                    executed_any: false,
+                },
+            ))
+            .id();
+        let enemy = app
+            .world_mut()
+            .spawn((
+                crate::game::Enemy {
+                    speed: 1.0,
+                    contact_damage: 1.0,
+                    experience: 1,
+                    kind: crate::game::EnemyKind::Walker,
+                },
+                WorldPosition(Vec2::new(50.0, 0.0)),
+                Collider { radius: 10.0 },
+                Health {
+                    current: 30.0,
+                    max: 100.0,
+                },
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<EnemySpatialIndex>()
+            .rebuild(96.0, [(enemy, Vec2::new(50.0, 0.0))].into_iter());
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].target, enemy);
+        assert!(
+            hits[0].amount >= 9999.0,
+            "sub-42% targets must be executed (got {})",
+            hits[0].amount
+        );
+        // With only one slash remaining, the next tick consumes it and completion restores a charge.
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.2));
+        app.update();
+        assert!(
+            app.world()
+                .get::<PhantomSlashActive>(player)
+                .is_none()
+        );
+        assert_eq!(
+            app.world().get::<UniqueState>(player).unwrap().dodge_charges,
+            1,
+            "a successful execution restores one dodge charge"
+        );
+        assert_eq!(
+            app.world().get::<WorldPosition>(player).unwrap().0.x,
+            26.0,
+            "player teleports 24px short of the target"
+        );
     }
 }

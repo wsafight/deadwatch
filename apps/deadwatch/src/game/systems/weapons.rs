@@ -43,7 +43,7 @@ pub fn automatic_fire(
         return;
     };
     let origin = player_position.0;
-    let surge = unique.is_some_and(|u| u.weapon_surge > 0.0);
+    let surge = unique.is_some_and(|u| u.weapon_surge > 0.0 || u.axe_spin > 0.0);
     let hero = kit
         .as_deref()
         .and_then(|k| k.loadout.as_ref())
@@ -90,6 +90,10 @@ pub fn automatic_fire(
                 ("breaker", "scattergun") => {
                     extra_surge_shots = 3;
                 }
+                ("warden", "axe") => {
+                    level.cooldown = (level.cooldown * 0.72).max(0.22);
+                    extra_surge_shots = 1;
+                }
                 ("necromancer", "nova") => {
                     level.cooldown = (level.cooldown * 0.75).max(0.08);
                     extra_surge_shots = 2;
@@ -101,11 +105,19 @@ pub fn automatic_fire(
                 _ => {}
             }
         }
+        let is_axe = definition.id.as_str() == "axe";
         if lone_wolf {
             level.damage *= 1.35;
-            extra_surge_shots += 2;
+            extra_surge_shots += if is_axe { 1 } else { 2 };
         }
-        let count = (level.count + build.stat("projectiles") as u32 + extra_surge_shots).min(16);
+        let bonus_proj = build.stat("projectiles") as u32;
+        let scaled_proj = if is_axe {
+            bonus_proj.div_ceil(2).min(2)
+        } else {
+            bonus_proj
+        };
+        let cap = if is_axe { 5 } else { 16 };
+        let count = (level.count + scaled_proj + extra_surge_shots).min(cap);
         let mut shot = projectile.clone();
         let reach_mul = build.value("range").unwrap_or(1.0) * surge_reach;
         let reach = shot.range * reach_mul;
@@ -166,7 +178,8 @@ pub fn automatic_fire(
                 count,
                 damage: level.damage,
                 pierce: crate::game::evolution::evolved(definition, slot.level(), &build)
-                    .map_or(0, |e| e.pierce),
+                    .map_or(0, |e| e.pierce)
+                    + if definition.id.as_str() == "axe" { 2 } else { 0 },
             },
         ) {
             slot.trigger(level.cooldown);
@@ -176,5 +189,141 @@ pub fn automatic_fire(
                 direction: Vec2::from_angle(base_angle),
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::{EnemyKind, RunStats};
+    use std::time::Duration;
+
+    fn fire_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<WeaponCatalog>()
+            .init_resource::<PlayerBuild>()
+            .init_resource::<EnemySpatialIndex>()
+            .init_resource::<Arsenal>()
+            .init_resource::<ProjectilePoolStats>()
+            .init_resource::<RunStats>()
+            .add_message::<survivors_gameplay::WeaponFired>()
+            .add_systems(Update, automatic_fire);
+        app
+    }
+
+    fn indexed_enemy(app: &mut App, position: Vec2) -> Entity {
+        let enemy = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 0.0,
+                    contact_damage: 1.0,
+                    experience: 1,
+                    kind: EnemyKind::Walker,
+                },
+                WorldPosition(position),
+                Health::new(50.0),
+                crate::game::battle::HOSTILE,
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<EnemySpatialIndex>()
+            .rebuild(96.0, [(enemy, position)].into_iter());
+        enemy
+    }
+
+    fn advance(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+    }
+
+    fn projectile_count(app: &mut App) -> usize {
+        app.world_mut()
+            .query::<&Projectile>()
+            .iter(app.world())
+            .count()
+    }
+
+    #[test]
+    fn aimed_weapons_fire_at_the_nearest_enemy() {
+        let mut app = fire_app();
+        app.world_mut().spawn((Player, WorldPosition::default()));
+        indexed_enemy(&mut app, Vec2::new(100.0, 0.0));
+        advance(&mut app);
+        let fired: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<survivors_gameplay::WeaponFired>>()
+            .drain()
+            .collect();
+        assert_eq!(fired.len(), 1);
+        assert!(
+            fired[0].direction.x > 0.9,
+            "the pistol aims at the enemy on +x: {:?}",
+            fired[0].direction
+        );
+    }
+
+    #[test]
+    fn no_shots_without_targets_and_no_cooldown_burned() {
+        let mut app = fire_app();
+        app.world_mut().spawn((Player, WorldPosition::default()));
+        advance(&mut app);
+        assert_eq!(projectile_count(&mut app), 0);
+        assert!(
+            app.world()
+                .resource::<Messages<survivors_gameplay::WeaponFired>>()
+                .is_empty()
+        );
+        assert_eq!(
+            app.world().resource::<RunStats>().weapon_shots,
+            0,
+            "empty volleys do not count as shots"
+        );
+        // A late-joining enemy is acquired quickly because the cooldown was not wasted.
+        indexed_enemy(&mut app, Vec2::new(100.0, 0.0));
+        advance(&mut app);
+        advance(&mut app);
+        assert!(projectile_count(&mut app) > 0);
+    }
+
+    #[test]
+    fn projectile_budget_is_never_exceeded() {
+        let mut app = fire_app();
+        app.world_mut().spawn((Player, WorldPosition::default()));
+        indexed_enemy(&mut app, Vec2::new(100.0, 0.0));
+        // Saturate the budget: every volley must still respect max_projectiles.
+        app.world_mut()
+            .resource_mut::<WeaponCatalog>()
+            .max_projectiles = 3;
+        for _ in 0..10 {
+            advance(&mut app);
+            // Projectiles have no velocity integration here, so they accumulate.
+            assert!(
+                projectile_count(&mut app) <= 3,
+                "active projectiles exceed the budget"
+            );
+        }
+    }
+
+    #[test]
+    fn volley_count_is_capped_at_sixteen() {
+        let mut app = fire_app();
+        app.world_mut().spawn((Player, WorldPosition::default()));
+        indexed_enemy(&mut app, Vec2::new(100.0, 0.0));
+        // Multishot maxed: +4 projectiles on top of weapon count, surge excluded.
+        {
+            let mut build = app.world_mut().resource_mut::<PlayerBuild>();
+            for _ in 0..4 {
+                let _ = build.upgrade("multishot");
+            }
+        }
+        advance(&mut app);
+        assert!(
+            projectile_count(&mut app) <= 16,
+            "volley size respects the hard cap"
+        );
     }
 }

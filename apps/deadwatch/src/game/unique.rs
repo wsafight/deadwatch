@@ -419,4 +419,26 @@ mod tests {
         assert_eq!(state.dodge_charges, 2);
         assert_eq!(state.dodge_recharge, 0.0);
     }
+
+    #[test]
+    fn dodge_recharge_handles_zero_interval_and_overfill() {
+        let mut state = UniqueState {
+            dodge_charges: 0,
+            ..Default::default()
+        };
+        recharge_dodge(&mut state, 0.016, 3, 0.0);
+        assert_eq!(state.dodge_charges, 3, "zero interval recharges instantly");
+        state.dodge_charges = 9;
+        recharge_dodge(&mut state, 0.016, 3, 5.0);
+        assert_eq!(state.dodge_charges, 3, "over-max charges clamp down");
+        assert_eq!(state.dodge_recharge, 0.0);
+    }
+
+    #[test]
+    fn max_dodge_charges_stays_within_one_to_eight() {
+        let config = GameplayConfig::default();
+        let build = PlayerBuild::default();
+        let charges = max_dodge_charges(&config, &build);
+        assert!((1..=8).contains(&charges));
+    }
 }

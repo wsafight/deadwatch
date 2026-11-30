@@ -463,10 +463,12 @@ fn style_buttons(
 pub(super) fn hero_portrait_path(id: &str) -> &'static str {
     match id {
         "runner" => "textures/portraits/runner.png",
-        "medic" | "necromancer" => "textures/portraits/medic.png",
+        "medic" => "textures/portraits/medic.png",
         "breaker" => "textures/portraits/breaker.png",
         "warden" => "textures/portraits/warden.png",
         "ghost" => "textures/portraits/ghost.png",
+        "necromancer" => "textures/portraits/necromancer.png",
+        "artificer" => "textures/portraits/artificer.png",
         _ => "textures/portraits/survivor.png",
     }
 }

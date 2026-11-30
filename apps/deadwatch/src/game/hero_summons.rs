@@ -51,10 +51,12 @@ pub fn tick_soul_wraiths(
     mut damage: MessageWriter<DamageMessage>,
     mut defeated: MessageWriter<ActorDefeated>,
     mut vfx: MessageWriter<ArtVfxEvent>,
+    players: Query<&WorldPosition, (With<super::Player>, Without<SoulWraith>, Without<Enemy>)>,
     enemies: Query<(Entity, &WorldPosition, &Health, Option<&SimId>), (With<Enemy>, Without<SoulWraith>)>,
     mut wraiths: Query<(Entity, &mut WorldPosition, &mut SoulWraith)>,
 ) {
     let dt = time.delta_secs();
+    let player_pos = players.single().ok().map(|p| p.0);
     for (entity, mut pos, mut wraith) in &mut wraiths {
         let nearest = spatial
             .nearby(pos.0, wraith.seek_radius)
@@ -69,8 +71,21 @@ pub fn tick_soul_wraiths(
             .min_by(|a, b| a.1.total_cmp(&b.1).then(a.2.cmp(&b.2)))
             .map(|(p, _, _)| p);
 
-        match wraith.step(pos.0, nearest, dt) {
-            MinionStep::Move(delta) => pos.0 += delta,
+        // Brief 0.45s emergence grace so newly raised wraiths are always clearly visible
+        // before detonating inside dense enemy packs.
+        let emerging = wraith.remaining > 8.05;
+        let step_target = if emerging { None } else { nearest };
+        match wraith.step(pos.0, step_target, dt) {
+            MinionStep::Move(delta) => {
+                if delta.length_squared() > 0.01 {
+                    pos.0 += delta;
+                } else if let Some(anchor) = player_pos {
+                    let to_player = anchor - pos.0;
+                    if to_player.length_squared() > 75.0 * 75.0 {
+                        pos.0 += to_player.normalize_or_zero() * (wraith.speed * 0.85 * dt);
+                    }
+                }
+            }
             MinionStep::Detonate => detonate_wraith(
                 &mut commands,
                 entity,
@@ -242,5 +257,360 @@ pub fn trigger_artificer_overclock(
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn spawned_wraith_and_turret_have_positive_combat_stats() {
+        let mut app = App::new();
+        app.add_systems(Update, |mut commands: Commands| {
+            spawn_soul_wraith(&mut commands, Vec2::ZERO, 40.0);
+            spawn_rune_turret(&mut commands, Vec2::ZERO, 26.0);
+        });
+        app.update();
+        let wraith = app
+            .world_mut()
+            .query::<&SoulWraith>()
+            .single(app.world())
+            .unwrap();
+        assert!(wraith.remaining > 0.0);
+        assert!(wraith.speed > 0.0);
+        assert!(wraith.contact_radius < wraith.blast_radius);
+        assert_eq!(wraith.blast_damage, 40.0);
+        let turret = app
+            .world_mut()
+            .query::<&RuneTurret>()
+            .single(app.world())
+            .unwrap();
+        assert!(turret.remaining > 0.0);
+        assert!(turret.fire_interval > 0.0);
+        assert!(turret.range > 0.0);
+        assert_eq!(turret.damage, 26.0);
+    }
+
+    fn enemy(app: &mut App, pos: Vec2, hp: f32) -> Entity {
+        app.world_mut()
+            .spawn((
+                crate::game::Enemy {
+                    speed: 1.0,
+                    contact_damage: 1.0,
+                    experience: 1,
+                    kind: crate::game::EnemyKind::Walker,
+                },
+                WorldPosition(pos),
+                Health::new(hp),
+            ))
+            .id()
+    }
+
+    fn message_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<Time<Fixed>>()
+            .init_resource::<EnemySpatialIndex>()
+            .add_message::<DamageMessage>()
+            .add_message::<ActorDefeated>()
+            .add_message::<ArtVfxEvent>();
+        app
+    }
+
+    #[test]
+    fn wraith_detonation_despawns_and_damages_enemies_in_blast() {
+        let mut app = message_app();
+        app.add_systems(Update, tick_soul_wraiths);
+        let near = enemy(&mut app, Vec2::new(30.0, 0.0), 100.0);
+        let far = enemy(&mut app, Vec2::new(500.0, 0.0), 100.0);
+        app.world_mut().resource_mut::<EnemySpatialIndex>().rebuild(
+            96.0,
+            [(near, Vec2::new(30.0, 0.0)), (far, Vec2::new(500.0, 0.0))].into_iter(),
+        );
+        // Put the wraith on top of `near` so contact forces detonation.
+        let wraith = app
+            .world_mut()
+            .spawn((
+                SoulWraith {
+                    remaining: 5.0,
+                    speed: 225.0,
+                    seek_radius: 440.0,
+                    contact_radius: 28.0,
+                    blast_radius: 108.0,
+                    blast_damage: 55.0,
+                },
+                RunEntity,
+                WorldPosition(Vec2::new(30.0, 0.0)),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        app.update();
+        assert!(app.world().get_entity(wraith).is_err(), "wraith despawns on detonation");
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 1, "only the enemy inside the blast is hit");
+        assert_eq!(hits[0].target, near);
+        assert_eq!(hits[0].amount, 55.0);
+        let blasts: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<ArtVfxEvent>>()
+            .drain()
+            .collect();
+        assert_eq!(blasts.len(), 1);
+    }
+
+    #[test]
+    fn wraith_moves_toward_target_and_expires_without_contact() {
+        let mut app = message_app();
+        app.add_systems(Update, tick_soul_wraiths);
+        let target = enemy(&mut app, Vec2::new(400.0, 0.0), 100.0);
+        app.world_mut()
+            .resource_mut::<EnemySpatialIndex>()
+            .rebuild(96.0, [(target, Vec2::new(400.0, 0.0))].into_iter());
+        let wraith = app
+            .world_mut()
+            .spawn((
+                SoulWraith {
+                    remaining: 0.15,
+                    speed: 225.0,
+                    seek_radius: 440.0,
+                    contact_radius: 28.0,
+                    blast_radius: 108.0,
+                    blast_damage: 55.0,
+                },
+                RunEntity,
+                WorldPosition(Vec2::ZERO),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        let x = app.world().get::<WorldPosition>(wraith).unwrap().0.x;
+        assert!(x > 20.0, "wraith moves toward the target (x = {x})");
+        // Lifetime expires on the next step: it detonates in place.
+        app.update();
+        app.update();
+        assert!(app.world().get_entity(wraith).is_err());
+    }
+
+    #[test]
+    fn turret_fires_at_nearest_enemy_and_despsawns_on_expiry() {
+        let mut app = message_app();
+        app.add_systems(Update, tick_rune_turrets);
+        let near = enemy(&mut app, Vec2::new(50.0, 0.0), 100.0);
+        let far = enemy(&mut app, Vec2::new(300.0, 0.0), 100.0);
+        app.world_mut().resource_mut::<EnemySpatialIndex>().rebuild(
+            96.0,
+            [(near, Vec2::new(50.0, 0.0)), (far, Vec2::new(300.0, 0.0))].into_iter(),
+        );
+        app.world_mut().spawn((
+            RuneTurret {
+                remaining: 1.0,
+                fire_timer: 0.0,
+                fire_interval: 0.58,
+                overclock: 0.0,
+                range: 360.0,
+                damage: 33.0,
+            },
+            RunEntity,
+            WorldPosition(Vec2::ZERO),
+        ));
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        let hits: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<DamageMessage>>()
+            .drain()
+            .collect();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].target, near, "the nearest enemy is targeted");
+        assert_eq!(hits[0].amount, 33.0);
+        let zaps: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<ArtVfxEvent>>()
+            .drain()
+            .collect();
+        assert_eq!(zaps.len(), 1);
+    }
+
+    #[test]
+    fn turret_retries_soon_when_no_enemy_in_range() {
+        let mut app = message_app();
+        app.add_systems(Update, tick_rune_turrets);
+        let turret = app
+            .world_mut()
+            .spawn((
+                RuneTurret {
+                    remaining: 1.0,
+                    fire_timer: 0.0,
+                    fire_interval: 0.58,
+                    overclock: 0.0,
+                    range: 360.0,
+                    damage: 33.0,
+                },
+                RunEntity,
+                WorldPosition(Vec2::ZERO),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time<Fixed>>()
+            .advance_by(Duration::from_secs_f32(0.1));
+        app.update();
+        assert!(app.world().resource::<Messages<DamageMessage>>().is_empty());
+        assert_eq!(
+            app.world().get::<RuneTurret>(turret).unwrap().fire_timer,
+            0.12,
+            "with no target the turret retries quickly instead of firing"
+        );
+    }
+
+    #[test]
+    fn necromancer_detonation_resummons_three_wraiths_and_blasts_old_ones() {
+        let mut app = message_app();
+        let near = enemy(&mut app, Vec2::new(100.0, 0.0), 100.0);
+        app.world_mut()
+            .resource_mut::<EnemySpatialIndex>()
+            .rebuild(96.0, [(near, Vec2::new(100.0, 0.0))].into_iter());
+        let old_wraith = app
+            .world_mut()
+            .spawn((RunEntity, WorldPosition(Vec2::new(90.0, 0.0))))
+            .id();
+        let old_positions = vec![(old_wraith, Vec2::new(90.0, 0.0))];
+        app.add_systems(Update, move |mut commands: Commands,
+                                      spatial: Res<EnemySpatialIndex>,
+                                      mut damage: MessageWriter<DamageMessage>,
+                                      mut defeated: MessageWriter<ActorDefeated>,
+                                      mut vfx: MessageWriter<ArtVfxEvent>,
+                                      mut fired: Local<bool>| {
+            if *fired {
+                return;
+            }
+            *fired = true;
+            trigger_necromancer_detonation(
+                &mut commands,
+                Vec2::ZERO,
+                2.0,
+                1.0,
+                &old_positions,
+                &spatial,
+                |_| true,
+                &mut damage,
+                &mut defeated,
+                &mut vfx,
+            );
+        });
+        app.update();
+        app.update();
+        assert!(app.world().get_entity(old_wraith).is_err(), "old wraiths detonate");
+        assert_eq!(
+            app.world_mut()
+                .query::<&SoulWraith>()
+                .iter(app.world())
+                .count(),
+            3,
+            "detonation always resummons three fresh wraiths"
+        );
+        // Ring positions sit 44px from the destination.
+        for pos in app
+            .world_mut()
+            .query_filtered::<&WorldPosition, With<SoulWraith>>()
+            .iter(app.world())
+        {
+            assert!((pos.0.length() - 44.0).abs() < 1e-3);
+        }
+        assert!(!app.world().resource::<Messages<DamageMessage>>().is_empty());
+    }
+
+    #[test]
+    fn artificer_overclock_spawns_turret_up_to_cap_only() {
+        let mut app = message_app();
+        app.init_resource::<EnemySpatialIndex>();
+        let mut positions: Vec<Vec2> = Vec::new();
+        app.add_systems(Update, move |mut commands: Commands,
+                                      spatial: Res<EnemySpatialIndex>,
+                                      mut damage: MessageWriter<DamageMessage>,
+                                      mut vfx: MessageWriter<ArtVfxEvent>,
+                                      mut fired: Local<bool>| {
+            if *fired {
+                return;
+            }
+            *fired = true;
+            trigger_artificer_overclock(
+                &mut commands,
+                Vec2::ZERO,
+                0,
+                1.0,
+                &mut positions,
+                &spatial,
+                |_| true,
+                &mut damage,
+                &mut vfx,
+            );
+        });
+        app.update();
+        app.update();
+        assert_eq!(
+            app.world_mut()
+                .query::<&RuneTurret>()
+                .iter(app.world())
+                .count(),
+            1,
+            "below the cap a new turret spawns"
+        );
+    }
+
+    #[test]
+    fn artificer_overclock_at_cap_spawns_nothing_extra() {
+        let mut app = message_app();
+        app.init_resource::<EnemySpatialIndex>();
+        // oc_rank 0 => cap 3; pre-fill three positions.
+        let mut positions: Vec<Vec2> =
+            vec![Vec2::ZERO, Vec2::new(50.0, 0.0), Vec2::new(100.0, 0.0)];
+        app.add_systems(Update, move |mut commands: Commands,
+                                      spatial: Res<EnemySpatialIndex>,
+                                      mut damage: MessageWriter<DamageMessage>,
+                                      mut vfx: MessageWriter<ArtVfxEvent>,
+                                      mut fired: Local<bool>| {
+            if *fired {
+                return;
+            }
+            *fired = true;
+            trigger_artificer_overclock(
+                &mut commands,
+                Vec2::new(200.0, 0.0),
+                0,
+                1.0,
+                &mut positions,
+                &spatial,
+                |_| true,
+                &mut damage,
+                &mut vfx,
+            );
+        });
+        app.update();
+        app.update();
+        assert_eq!(
+            app.world_mut()
+                .query::<&RuneTurret>()
+                .iter(app.world())
+                .count(),
+            0,
+            "at cap no new turret spawns"
+        );
+        // Zap links between the three pre-existing turret positions still emit.
+        assert!(
+            !app.world().resource::<Messages<ArtVfxEvent>>().is_empty(),
+            "existing turret pairs still fire zap links"
+        );
     }
 }

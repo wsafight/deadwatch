@@ -184,3 +184,186 @@ pub fn apply_chest_choice(
         break;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn catalog() -> ItemCatalog {
+        framework::FrameworkConfig::default().items
+    }
+
+    #[test]
+    fn normal_chests_offer_three_items_and_rare_offer_four() {
+        let catalog = catalog();
+        let inventory = survivors_gameplay::metagame::ItemInventory::default();
+        let mut rng = RunRng::new(9);
+        let normal = roll_items(&catalog, &inventory, ChestRarity::Normal, &mut rng);
+        let rare = roll_items(&catalog, &inventory, ChestRarity::Rare, &mut rng);
+        assert_eq!(normal.len(), 3);
+        assert_eq!(rare.len(), 4);
+        for item in normal.iter().chain(rare.iter()) {
+            assert!(catalog.get(item.as_str()).is_some());
+        }
+    }
+
+    #[test]
+    fn offers_have_no_duplicates_across_seeds() {
+        let catalog = catalog();
+        let inventory = survivors_gameplay::metagame::ItemInventory::default();
+        for seed in 0..32 {
+            let mut rng = RunRng::new(seed);
+            let offer = roll_items(&catalog, &inventory, ChestRarity::Rare, &mut rng);
+            let unique: std::collections::BTreeSet<_> = offer.iter().collect();
+            assert_eq!(unique.len(), offer.len());
+        }
+    }
+
+    #[test]
+    fn maxed_items_leave_the_pool() {
+        let catalog = catalog();
+        let mut inventory = survivors_gameplay::metagame::ItemInventory::with_slots(12);
+        let first = catalog
+            .items
+            .iter()
+            .find(|item| item.is_effective())
+            .expect("default catalog has effective items")
+            .id
+            .clone();
+        for _ in 0..3 {
+            inventory.add(first.clone(), false).expect("stack to max");
+        }
+        assert_eq!(inventory.rank(first.as_str()), 3);
+        let mut rng = RunRng::new(3);
+        let offer = roll_items(&catalog, &inventory, ChestRarity::Rare, &mut rng);
+        assert!(!offer.contains(&first));
+    }
+
+    #[test]
+    fn fully_exhausted_pool_falls_back_to_raw_items() {
+        let catalog = catalog();
+        let mut inventory = survivors_gameplay::metagame::ItemInventory::with_slots(12);
+        for item in catalog.items.iter().filter(|i| i.is_effective()) {
+            for _ in 0..3 {
+                let _ = inventory.add(item.id.clone(), false);
+            }
+        }
+        let mut rng = RunRng::new(3);
+        let offer = roll_items(&catalog, &inventory, ChestRarity::Normal, &mut rng);
+        assert_eq!(offer.len(), 3, "fallback still produces three picks");
+    }
+
+    fn chest_app(state: GameState) -> App {
+        let mut app = App::new();
+        app.add_plugins(bevy::state::app::StatesPlugin)
+            .init_state::<GameState>()
+            .insert_state(state)
+            .init_resource::<ChestState>()
+            .init_resource::<survivors_gameplay::metagame::ItemInventory>()
+            .init_resource::<PlayerBuild>()
+            .init_resource::<RunStats>()
+            .init_resource::<framework::FrameworkConfig>()
+            .insert_resource(profile::Profile::memory(profile::ProfileData::default()))
+            .add_message::<ChooseChest>()
+            .add_systems(Update, apply_chest_choice);
+        app
+    }
+
+    fn seed_offer(app: &mut App) {
+        let catalog = catalog();
+        let ids: Vec<_> = catalog.items.iter().map(|i| i.id.clone()).take(3).collect();
+        let mut chest = app.world_mut().resource_mut::<ChestState>();
+        chest.offer = ids;
+        chest.revision = 1;
+    }
+
+    #[test]
+    fn selling_grants_gold_and_returns_to_playing() {
+        let mut app = chest_app(GameState::ChestOpen);
+        seed_offer(&mut app);
+        app.world_mut().write_message(ChooseChest {
+            revision: 1,
+            index: 0,
+            sell: true,
+            replace: None,
+        });
+        app.update();
+        assert_eq!(app.world().resource::<RunStats>().gold, 8);
+        assert!(matches!(
+            app.world().resource::<NextState<GameState>>(),
+            NextState::Pending(GameState::Playing)
+        ));
+        assert!(app.world().resource::<ChestState>().offer.is_empty());
+    }
+
+    #[test]
+    fn stale_revisions_and_out_of_range_indices_are_ignored() {
+        let mut app = chest_app(GameState::ChestOpen);
+        seed_offer(&mut app);
+        for (revision, index) in [(0, 0), (2, 0), (1, 99)] {
+            app.world_mut().write_message(ChooseChest {
+                revision,
+                index,
+                sell: false,
+                replace: None,
+            });
+        }
+        app.update();
+        assert!(matches!(
+            app.world().resource::<NextState<GameState>>(),
+            NextState::Unchanged
+        ));
+        assert_eq!(app.world().resource::<ChestState>().offer.len(), 3);
+    }
+
+    #[test]
+    fn choosing_outside_chest_open_state_is_ignored() {
+        let mut app = chest_app(GameState::Playing);
+        seed_offer(&mut app);
+        app.world_mut().write_message(ChooseChest {
+            revision: 1,
+            index: 0,
+            sell: true,
+            replace: None,
+        });
+        app.update();
+        assert_eq!(app.world().resource::<RunStats>().gold, 0);
+    }
+
+    #[test]
+    fn full_inventory_prompts_a_replace_choice() {
+        let mut app = chest_app(GameState::ChestOpen);
+        seed_offer(&mut app);
+        let catalog = catalog();
+        // Fill the inventory with distinct items that are not in the offer.
+        {
+            let mut inventory = app
+                .world_mut()
+                .resource_mut::<survivors_gameplay::metagame::ItemInventory>();
+            inventory.slots = 1;
+            let filler = catalog
+                .items
+                .iter()
+                .map(|i| i.id.clone())
+                .nth(3)
+                .expect("fourth item exists");
+            inventory.add(filler, false).expect("fill inventory");
+        }
+        app.world_mut().write_message(ChooseChest {
+            revision: 1,
+            index: 0,
+            sell: false,
+            replace: None,
+        });
+        app.update();
+        assert_eq!(
+            app.world().resource::<ChestState>().replace_for,
+            Some(0),
+            "full inventory asks which item to replace"
+        );
+        assert!(matches!(
+            app.world().resource::<NextState<GameState>>(),
+            NextState::Unchanged
+        ));
+    }
+}

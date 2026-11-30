@@ -227,3 +227,276 @@ fn guaranteed_offensive(
     }
     Some(UpgradeChoice::Passive(pool[rng.index(pool.len())].clone()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::RunRng as GameRng;
+
+    fn fixture() -> (
+        PlayerBuild,
+        Arsenal,
+        WeaponCatalog,
+        FrameworkConfig,
+        RunKit,
+    ) {
+        let catalog = WeaponCatalog::default();
+        let framework = FrameworkConfig::default();
+        (
+            PlayerBuild::default(),
+            Arsenal::new(&catalog),
+            catalog,
+            framework,
+            RunKit {
+                loadout: Some("survivor".parse().unwrap()),
+                ..Default::default()
+            },
+        )
+    }
+
+    fn survivor_loadout(framework: &FrameworkConfig) -> &LoadoutDefinition {
+        framework
+            .metagame
+            .loadout("survivor")
+            .expect("survivor loadout exists in default framework")
+    }
+
+    #[test]
+    fn candidates_never_offer_maxed_weapons() {
+        let (build, mut arsenal, catalog, framework, _kit) = fixture();
+        let (_, pistol) = catalog.find("pistol").unwrap();
+        let max = pistol.levels.len() as u32;
+        while arsenal
+            .0
+            .equip_or_upgrade(pistol.id.clone(), max)
+            .is_ok()
+        {}
+        let loadout = Some(survivor_loadout(&framework));
+        let mut rng = GameRng::new(1);
+        let augments = AugmentState::default();
+        let choices = candidates(&build, &arsenal, &catalog, loadout, 0, &augments, &mut rng);
+        let pistol_choice = UpgradeChoice::Weapon("pistol".parse().unwrap());
+        assert!(!choices.contains(&pistol_choice));
+    }
+
+    #[test]
+    fn candidates_respect_class_weapon_restrictions() {
+        let (build, arsenal, catalog, framework, _kit) = fixture();
+        let loadout = framework
+            .metagame
+            .loadout("survivor")
+            .expect("survivor loadout");
+        let mut rng = GameRng::new(1);
+        let choices = candidates(
+            &build,
+            &arsenal,
+            &catalog,
+            Some(loadout),
+            0,
+            &AugmentState::default(),
+            &mut rng,
+        );
+        for choice in &choices {
+            if let UpgradeChoice::Weapon(id) = choice {
+                assert!(
+                    ["pistol", "nova", "scattergun"].contains(&id.as_str()),
+                    "survivor may not be offered {}",
+                    id.as_str()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn augment_offers_are_capped_and_require_learned_skills() {
+        let (mut build, arsenal, catalog, framework, kit) = fixture();
+        let loadout = Some(survivor_loadout(&framework).clone());
+        let mut rng = GameRng::new(1);
+        // No active skills learned: no augments at all.
+        let before = candidates(
+            &build,
+            &arsenal,
+            &catalog,
+            loadout.as_ref(),
+            0,
+            &AugmentState::default(),
+            &mut rng,
+        );
+        assert!(
+            !before
+                .iter()
+                .any(|choice| matches!(choice, UpgradeChoice::Augment { .. }))
+        );
+        // Learn lightning: augments may appear, but never more than two per roll.
+        build.upgrade("lightning").unwrap();
+        let mut max_seen = 0;
+        for seed in 0..32 {
+            let mut rng = GameRng::new(seed);
+            let choices = candidates(
+                &build,
+                &arsenal,
+                &catalog,
+                loadout.as_ref(),
+                kit.mastery,
+                &AugmentState::default(),
+                &mut rng,
+            );
+            let count = choices
+                .iter()
+                .filter(|choice| matches!(choice, UpgradeChoice::Augment { .. }))
+                .count();
+            max_seen = max_seen.max(count);
+            assert!(count <= 2);
+        }
+        assert!(max_seen > 0, "augments should appear across seeds");
+    }
+
+    #[test]
+    fn shield_skills_exclude_hot_cold_and_greedy_augments() {
+        let framework = FrameworkConfig::default();
+        let build = PlayerBuild::default();
+        let loadout = framework
+            .metagame
+            .loadout("medic")
+            .expect("medic loadout");
+        let mut build = build;
+        build.upgrade("ward").expect("ward is a valid skill");
+        let augs = augment_choices(&build, Some(loadout), &AugmentState::default(), 0);
+        assert!(!augs.is_empty(), "ward should offer some augments");
+        for choice in &augs {
+            if let UpgradeChoice::Augment { id, .. } = choice {
+                assert!(!["hot", "cold", "greedy"].contains(&id.as_str()));
+            }
+        }
+    }
+
+    #[test]
+    fn augment_pool_empties_when_bindings_are_full() {
+        let framework = FrameworkConfig::default();
+        let mut build = PlayerBuild::default();
+        build.upgrade("lightning").unwrap();
+        let loadout = framework
+            .metagame
+            .loadout("survivor")
+            .expect("survivor loadout");
+        let mut augments = AugmentState::default();
+        assert!(!augment_choices(&build, Some(loadout), &augments, 0).is_empty());
+        augments
+            .bind("lightning".parse().unwrap(), "wide".parse().unwrap())
+            .expect("first bind");
+        // Bind a second augment on another skill-free slot is impossible with one skill,
+        // but mastery 0 caps bindings at 2; emulate a full sheet by binding again if allowed.
+        if augments
+            .bind("lightning".parse().unwrap(), "sharp".parse().unwrap())
+            .is_ok()
+        {
+            assert!(augment_choices(&build, Some(loadout), &augments, 0).is_empty());
+        }
+    }
+
+    #[test]
+    fn guaranteed_offensive_disappears_once_an_offensive_skill_is_learned() {
+        let framework = FrameworkConfig::default();
+        let mut build = PlayerBuild::default();
+        let loadout = framework
+            .metagame
+            .loadout("survivor")
+            .expect("survivor loadout");
+        let mut rng = GameRng::new(1);
+        assert!(guaranteed_offensive(&build, Some(loadout), &mut rng).is_some());
+        build.upgrade("lightning").unwrap();
+        assert!(guaranteed_offensive(&build, Some(loadout), &mut rng).is_none());
+    }
+
+    #[test]
+    fn guaranteed_offensive_is_none_without_a_loadout() {
+        let build = PlayerBuild::default();
+        let mut rng = GameRng::new(1);
+        assert!(guaranteed_offensive(&build, None, &mut rng).is_none());
+    }
+
+    #[test]
+    fn roll_choices_handles_everything_maxed_without_panicking() {
+        let catalog = WeaponCatalog::default();
+        let framework = FrameworkConfig::default();
+        let mut build = PlayerBuild::default();
+        // Max every passive the offer pool can produce.
+        for id in [
+            "power",
+            "haste",
+            "multishot",
+            "agility",
+            "reach",
+            "vitality",
+            "magnet",
+            "regeneration",
+            "armor",
+            "lifesteal",
+            "pulse",
+            "lightning",
+            "storm",
+            "meteor",
+        ] {
+            while build.available(id) {
+                if build.upgrade(id).is_err() {
+                    break;
+                }
+            }
+        }
+        let mut arsenal = Arsenal::new(&catalog);
+        for weapon in &catalog.weapons {
+            let max = weapon.levels.len() as u32;
+            loop {
+                if arsenal
+                    .0
+                    .equip_or_upgrade(weapon.id.clone(), max)
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        }
+        let kit = RunKit {
+            loadout: Some("survivor".parse().unwrap()),
+            ..Default::default()
+        };
+        let mut choices = UpgradeChoices::default();
+        roll_choices(
+            &mut choices,
+            &build,
+            &arsenal,
+            &catalog,
+            &mut GameRng::new(7),
+            &framework,
+            &kit,
+            &AugmentState::default(),
+            &[],
+        );
+        assert!(
+            choices.options().len() <= 3,
+            "offer never exceeds three entries"
+        );
+    }
+
+    #[test]
+    fn rolled_offers_have_no_duplicates() {
+        let (build, arsenal, catalog, framework, kit) = fixture();
+        for seed in 0..48 {
+            let mut choices = UpgradeChoices::default();
+            roll_choices(
+                &mut choices,
+                &build,
+                &arsenal,
+                &catalog,
+                &mut GameRng::new(seed),
+                &framework,
+                &kit,
+                &AugmentState::default(),
+                &[],
+            );
+            let options = choices.options();
+            let unique: std::collections::BTreeSet<_> = options.iter().collect();
+            assert_eq!(unique.len(), options.len());
+        }
+    }
+}

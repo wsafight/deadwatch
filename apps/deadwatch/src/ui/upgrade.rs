@@ -144,12 +144,12 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
             .spawn((
                 Button,
                 Node {
-                    width: px(248),
-                    height: px(236),
-                    padding: UiRect::all(px(20)),
+                    width: px(264),
+                    min_height: px(268),
+                    padding: UiRect::all(px(18)),
                     display: Display::Flex,
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(12),
+                    row_gap: px(10),
                     border: UiRect::all(px(1)),
                     border_radius: theme::radius_lg(),
                     ..default()
@@ -186,8 +186,8 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
                 });
                 card.spawn((
                     Node {
-                        width: px(54),
-                        height: px(54),
+                        width: px(48),
+                        height: px(48),
                         display: Display::None,
                         border: UiRect::all(px(1)),
                         border_radius: theme::radius(),
@@ -202,12 +202,12 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
                 card.spawn((
                     Node {
                         width: percent(100),
-                        min_height: px(42),
+                        min_height: px(28),
                         ..default()
                     },
                     Text::new("POWER"),
                     TextFont {
-                        font_size: FontSize::Px(20.0),
+                        font_size: FontSize::Px(19.0),
                         ..default()
                     },
                     TextColor(theme::ink()),

@@ -53,3 +53,76 @@ pub fn separate_enemies(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::EnemyKind;
+
+    fn movement_app() -> App {
+        let mut app = App::new();
+        app.init_resource::<GameplayConfig>()
+            .init_resource::<CrowdWork>()
+            .add_systems(Update, separate_enemies);
+        app
+    }
+
+    fn enemy_at(app: &mut App, position: Vec2, health: f32) -> Entity {
+        app.world_mut()
+            .spawn((
+                Enemy {
+                    speed: 1.0,
+                    contact_damage: 1.0,
+                    experience: 1,
+                    kind: EnemyKind::Walker,
+                },
+                Health::new(health),
+                Collider { radius: 16.0 },
+                WorldPosition(position),
+                SimId(0),
+            ))
+            .id()
+    }
+
+    #[test]
+    fn overlapping_enemies_are_pushed_apart() {
+        let mut app = movement_app();
+        let a = enemy_at(&mut app, Vec2::new(0.0, 0.0), 10.0);
+        let b = enemy_at(&mut app, Vec2::new(4.0, 0.0), 10.0);
+        let before = app.world().get::<WorldPosition>(a).unwrap().0
+            .distance(app.world().get::<WorldPosition>(b).unwrap().0);
+        app.update();
+        let after = app.world().get::<WorldPosition>(a).unwrap().0
+            .distance(app.world().get::<WorldPosition>(b).unwrap().0);
+        assert!(
+            after > before,
+            "overlapping enemies separate: {before} -> {after}"
+        );
+    }
+
+    #[test]
+    fn distant_enemies_are_left_alone() {
+        let mut app = movement_app();
+        let a = enemy_at(&mut app, Vec2::new(0.0, 0.0), 10.0);
+        let b = enemy_at(&mut app, Vec2::new(500.0, 0.0), 10.0);
+        app.update();
+        assert_eq!(app.world().get::<WorldPosition>(a).unwrap().0, Vec2::ZERO);
+        assert_eq!(
+            app.world().get::<WorldPosition>(b).unwrap().0,
+            Vec2::new(500.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn dead_enemies_do_not_block_the_living() {
+        let mut app = movement_app();
+        let living = enemy_at(&mut app, Vec2::new(0.0, 0.0), 10.0);
+        enemy_at(&mut app, Vec2::new(4.0, 0.0), 0.0);
+        app.update();
+        assert_eq!(
+            app.world().get::<WorldPosition>(living).unwrap().0,
+            Vec2::ZERO,
+            "corpses exert no separation pressure"
+        );
+    }
+}

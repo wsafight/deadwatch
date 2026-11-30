@@ -243,13 +243,20 @@ fn passive_delta(id: &str, build: &PlayerBuild, language: Language) -> String {
         if (next - now).abs() < 0.0001 {
             continue;
         }
-        lines.push(format!(
-            "{} {:.2} → {:.2} ({:+.2})",
-            item_name(language, effect.attribute.as_str(), effect.attribute.as_str()),
-            now,
-            next,
-            next - now
-        ));
+        let attr = match (language, effect.attribute.as_str()) {
+            (Language::Chinese, "cooldown") => "冷却倍率".to_owned(),
+            (Language::Chinese, "damage") => "伤害".to_owned(),
+            (Language::Chinese, "speed") => "移速".to_owned(),
+            (Language::Chinese, "max_health") => "最大生命".to_owned(),
+            (Language::Chinese, "pickup_radius") => "拾取范围".to_owned(),
+            (Language::Chinese, "range") => "射程倍率".to_owned(),
+            (Language::Chinese, "projectiles") => "额外弹道".to_owned(),
+            (Language::Chinese, "armor") => "护甲".to_owned(),
+            (Language::Chinese, "crit_chance") => "暴击率".to_owned(),
+            (Language::Chinese, "crit_damage") => "暴击伤害".to_owned(),
+            _ => item_name(language, effect.attribute.as_str(), effect.attribute.as_str()),
+        };
+        lines.push(format!("{attr} {now:.2} → {next:.2} ({:+.2})", next - now));
     }
     lines.join("\n")
 }

@@ -259,3 +259,132 @@ fn apply_choice(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skip_rewards_scale_with_greed_and_wisdom() {
+        let build = PlayerBuild::default();
+        let stats = RunStats::default();
+        let (gold, xp) = skip_rewards(&build, &stats);
+        assert_eq!(gold, 12);
+        assert!(xp > 0, "skip refund scales off the level-up cost");
+    }
+
+    #[test]
+    fn applying_a_passive_heals_and_raises_max_health() {
+        let mut build = PlayerBuild::default();
+        let catalog = WeaponCatalog::default();
+        let mut arsenal = Arsenal::new(&catalog);
+        let mut augments = AugmentState::default();
+        let mut health = Health::new(100.0);
+        health.current = 40.0;
+        let before_max = health.max;
+        let before_current = health.current;
+        // Wrap in a minimal world so we can pass a Mut<Health> as apply_choice expects.
+        let mut app = App::new();
+        let entity = app.world_mut().spawn(health).id();
+        let mut query = app.world_mut().query::<&mut Health>();
+        let health_mut = query.single_mut(app.world_mut()).ok();
+        apply_choice(
+            &UpgradeKind::Passive("vitality".parse().unwrap()),
+            &mut build,
+            &catalog,
+            &mut arsenal,
+            &mut augments,
+            health_mut,
+        )
+        .expect("vitality applies");
+        let health = app.world().get::<Health>(entity).unwrap();
+        assert!(
+            health.max != before_max || health.current >= before_current,
+            "vitality either raises max health or heals"
+        );
+        assert_eq!(build.rank("vitality"), 1);
+    }
+
+    #[test]
+    fn dead_or_missing_players_cannot_choose_upgrades() {
+        let mut build = PlayerBuild::default();
+        let catalog = WeaponCatalog::default();
+        let mut arsenal = Arsenal::new(&catalog);
+        let mut augments = AugmentState::default();
+        assert!(apply_choice(
+            &UpgradeKind::Passive("power".parse().unwrap()),
+            &mut build,
+            &catalog,
+            &mut arsenal,
+            &mut augments,
+            None,
+        )
+        .is_err());
+        assert_eq!(build.rank("power"), 0, "rejected choices never apply");
+        let mut app = App::new();
+        app.world_mut().spawn(Health {
+            current: 0.0,
+            max: 100.0,
+        });
+        let mut query = app.world_mut().query::<&mut Health>();
+        let dead = query.single_mut(app.world_mut()).ok();
+        assert!(apply_choice(
+            &UpgradeKind::Passive("power".parse().unwrap()),
+            &mut build,
+            &catalog,
+            &mut arsenal,
+            &mut augments,
+            dead,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn unknown_weapons_and_skills_are_rejected() {
+        let mut build = PlayerBuild::default();
+        let catalog = WeaponCatalog::default();
+        let mut arsenal = Arsenal::new(&catalog);
+        let mut augments = AugmentState::default();
+        let mut app = App::new();
+        app.world_mut().spawn(Health::new(100.0));
+        let mut query = app.world_mut().query::<&mut Health>();
+        let health = query.single_mut(app.world_mut()).ok();
+        assert!(apply_choice(
+            &UpgradeKind::Weapon("not-a-weapon".parse().unwrap()),
+            &mut build,
+            &catalog,
+            &mut arsenal,
+            &mut augments,
+            health,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn weapon_choices_equip_or_upgrade_the_arsenal() {
+        let mut build = PlayerBuild::default();
+        let catalog = WeaponCatalog::default();
+        let mut arsenal = Arsenal::new(&catalog);
+        let mut augments = AugmentState::default();
+        let mut app = App::new();
+        app.world_mut().spawn(Health::new(100.0));
+        let (_, weapon) = catalog.find("pistol").unwrap();
+        let mut previous = arsenal.level(weapon);
+        for _ in 0..2 {
+            let mut query = app.world_mut().query::<&mut Health>();
+            let health = query.single_mut(app.world_mut()).ok();
+            apply_choice(
+                &UpgradeKind::Weapon("pistol".parse().unwrap()),
+                &mut build,
+                &catalog,
+                &mut arsenal,
+                &mut augments,
+                health,
+            )
+            .expect("pistol applies");
+            let level = arsenal.level(weapon);
+            assert_eq!(level, previous + 1, "each pick gains exactly one level");
+            previous = level;
+        }
+    }
+}

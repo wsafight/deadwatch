@@ -34,13 +34,21 @@ pub(super) fn spawn_enemy_skill_vfx(
                 let em = LinearRgba::rgb(11.5, 2.0, 6.8);
                 spawn_vfx(&mut commands, &mut materials, m.ring.clone(), VfxSpec {
                     pos: muzzle, rot: facing_rotation(dir) * Quat::from_rotation_x(FRAC_PI_2),
-                    start: Vec3::new(6.0, 3.0, 6.0), end: Vec3::new(26.0, 1.5, 26.0),
-                    life: 0.22, spin: 7.0, rise: 0.0, color: col, emissive: em,
+                    start: Vec3::new(6.0, 3.0, 6.0), end: Vec3::new(30.0, 1.5, 30.0),
+                    life: 0.24, spin: 8.0, rise: 0.0, color: col, emissive: em,
                 });
+                spawn_vfx(&mut commands, &mut materials, m.orb.clone(), VfxSpec {
+                    pos: muzzle, rot: Quat::IDENTITY,
+                    start: Vec3::splat(10.0), end: Vec3::splat(2.0),
+                    life: 0.18, spin: 0.0, rise: 0.0,
+                    color: Color::srgba(1.0, 0.76, 0.92, 0.95),
+                    emissive: LinearRgba::rgb(14.0, 5.5, 11.0),
+                });
+                spawn_flash(&mut commands, muzzle, Color::srgb(1.0, 0.32, 0.72), 650_000.0, 220.0, 0.16);
                 particles.write(ParticleRequest::Burst(ParticleBurst::at(muzzle, BurstStyle {
-                    count: 10, radius: 6.0, lifetime: Vec2::new(0.14, 0.28),
-                    speed: Vec2::new(45.0, 130.0), lift: Vec2::new(10.0, 45.0),
-                    gravity: 40.0, stretch: 2.2, size: Vec2::new(3.5, 6.5),
+                    count: 14, radius: 8.0, lifetime: Vec2::new(0.14, 0.30),
+                    speed: Vec2::new(50.0, 145.0), lift: Vec2::new(12.0, 48.0),
+                    gravity: 40.0, stretch: 2.4, size: Vec2::new(3.5, 7.0),
                     color: Color::srgb(1.0, 0.45, 0.80),
                     end_color: Color::srgba(0.65, 0.10, 0.55, 0.0), ..default()
                 }).with_priority(EffectPriority::Combat)));
@@ -48,19 +56,26 @@ pub(super) fn spawn_enemy_skill_vfx(
             EnemySkillEvent::HunterLunge { origin, dir } => {
                 let a = logical_to_world(origin, 18.0);
                 let b = logical_to_world(origin + dir * 135.0, 18.0);
-                let col = Color::srgba(0.95, 0.22, 0.48, 0.92);
-                let em = LinearRgba::rgb(10.5, 1.4, 4.2);
-                spawn_beam(&mut commands, &mut materials, m.pillar.clone(), a, b, 8.5, 0.24, col, em);
+                let col = Color::srgba(0.98, 0.22, 0.46, 0.94);
+                let em = LinearRgba::rgb(12.0, 1.6, 4.8);
+                spawn_beam(&mut commands, &mut materials, m.pillar.clone(), a, b, 9.5, 0.26, col, em);
+                for yaw in [0.62_f32, -0.62_f32] {
+                    spawn_vfx(&mut commands, &mut materials, m.pillar.clone(), VfxSpec {
+                        pos: a, rot: Quat::from_rotation_y(yaw) * Quat::from_rotation_z(FRAC_PI_2),
+                        start: Vec3::new(7.0, 18.0, 3.0), end: Vec3::new(2.0, 74.0, 3.0),
+                        life: 0.22, spin: 0.0, rise: 4.0, color: col, emissive: em,
+                    });
+                }
                 spawn_vfx(&mut commands, &mut materials, m.ring.clone(), VfxSpec {
                     pos: logical_to_world(origin, 6.0), rot: Quat::IDENTITY,
-                    start: Vec3::new(14.0, 4.0, 14.0), end: Vec3::new(44.0, 1.5, 44.0),
+                    start: Vec3::new(14.0, 4.0, 14.0), end: Vec3::new(48.0, 1.5, 48.0),
                     life: 0.26, spin: 6.0, rise: 0.0, color: col, emissive: em,
                 });
                 particles.write(ParticleRequest::Burst(ParticleBurst::at(a, BurstStyle {
-                    count: 14, radius: 12.0, lifetime: Vec2::new(0.16, 0.32),
-                    speed: Vec2::new(60.0, 165.0), lift: Vec2::new(12.0, 50.0),
-                    gravity: 60.0, stretch: 2.8, size: Vec2::new(3.8, 7.2),
-                    color: Color::srgb(1.0, 0.26, 0.52),
+                    count: 18, radius: 12.0, lifetime: Vec2::new(0.16, 0.34),
+                    speed: Vec2::new(65.0, 180.0), lift: Vec2::new(14.0, 56.0),
+                    gravity: 60.0, stretch: 3.0, size: Vec2::new(4.0, 8.0),
+                    color: Color::srgb(1.0, 0.28, 0.54),
                     end_color: Color::srgba(0.45, 0.06, 0.25, 0.0), ..default()
                 }).with_priority(EffectPriority::Combat)));
             }
@@ -108,6 +123,11 @@ pub(super) fn spawn_enemy_skill_vfx(
                     pos: ground + Vec3::Y * 16.0, rot: Quat::IDENTITY,
                     start: Vec3::splat(16.0), end: Vec3::splat(radius * 0.66),
                     life: 0.32, spin: 4.0, rise: 8.0, color: col, emissive: em,
+                });
+                spawn_vfx(&mut commands, &mut materials, m.pillar.clone(), VfxSpec {
+                    pos: ground + Vec3::Y * 50.0, rot: Quat::IDENTITY,
+                    start: Vec3::new(18.0, 24.0, 18.0), end: Vec3::new(5.0, 145.0, 5.0),
+                    life: 0.34, spin: 7.5, rise: 36.0, color: col, emissive: em,
                 });
                 spawn_vfx(&mut commands, &mut materials, m.ring.clone(), VfxSpec {
                     pos: ground, rot: Quat::IDENTITY,
