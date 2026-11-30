@@ -10,15 +10,17 @@ Arrows mean "depends on". Direct dependencies on lower layers are allowed.
 
 ```text
 deadwatch -> survivors_presentation -> survivors_gameplay -> survivors_core
+deadwatch -> survivors_ui ------------------------------> survivors_core
 deadwatch -> survivors_tools ---------------------------> survivors_core
 deadwatch -> survivors_gameplay / survivors_core
 survivors_presentation -> survivors_core
 ```
 
 `survivors_core` depends on none of the other workspace packages. Gameplay may
-depend only on core. Presentation may depend on gameplay and core. Tools is a
-sibling capability library depending only on core, not on the game or presentation.
-The app is the composition root and may depend directly on all four libraries.
+depend only on core. Presentation may depend on gameplay and core. UI (`survivors_ui`)
+and tools (`survivors_tools`) are sibling capability libraries depending only on core,
+not on 3D presentation or the application. The app is the composition root and may
+depend directly on all five libraries.
 
 ## Ownership
 

@@ -1,7 +1,8 @@
 use crate::{
     app_state::GameState,
     game::{
-        Boss,
+        Boss, EnemySkillEvent,
+        hero_arts::ArtVfxEvent,
         hero_powers::{HeroArchetype, HeroSkillTriggered},
     },
 };
@@ -16,6 +17,7 @@ use survivors_gameplay::{
 use survivors_presentation::{
     PresentationSet,
     sound::{SoundBank, SoundSettings},
+    sound_mixer::{AudioVoice as GameAudioVoice, spawn_voice_capped},
 };
 
 const MAX_GAME_VOICES: usize = 8;
@@ -26,14 +28,16 @@ impl Plugin for GameAudioPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_audio_assets).add_systems(
             Update,
-            (play_gameplay_audio, play_state_stings, sync_ambient_bgm)
+            (
+                play_gameplay_audio,
+                play_camp_audio,
+                play_state_stings,
+                sync_ambient_bgm,
+            )
                 .in_set(PresentationSet::Audio),
         );
     }
 }
-
-#[derive(Component)]
-struct GameAudioVoice;
 
 #[derive(Component)]
 struct BgmVoice;
@@ -114,17 +118,7 @@ fn spawn_cue(
     base_volume: f32,
     scale: f32,
 ) -> bool {
-    if *voices >= MAX_GAME_VOICES {
-        return false;
-    }
-    let volume = (base_volume * scale).clamp(0.0, 1.0);
-    commands.spawn((
-        GameAudioVoice,
-        AudioPlayer(handle.clone()),
-        PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume)),
-    ));
-    *voices += 1;
-    true
+    spawn_voice_capped(commands, voices, MAX_GAME_VOICES, handle, base_volume, scale)
 }
 
 #[derive(SystemParam)]
@@ -133,6 +127,8 @@ struct GameplayAudioEvents<'w, 's> {
     defeats: MessageReader<'w, 's, ActorDefeated>,
     skills: MessageReader<'w, 's, SkillFeedback>,
     hero_skills: MessageReader<'w, 's, HeroSkillTriggered>,
+    art_vfx: MessageReader<'w, 's, ArtVfxEvent>,
+    enemy_skills: MessageReader<'w, 's, EnemySkillEvent>,
     abilities: MessageReader<'w, 's, AbilityPulse>,
     xp: MessageReader<'w, 's, ExperienceCollected>,
     gold: MessageReader<'w, 's, GoldCollected>,
@@ -168,6 +164,37 @@ fn play_gameplay_audio(
     for trigger in events.hero_skills.read() {
         hero_skill_kind = Some(trigger.hero);
     }
+    let mut art_execute = false;
+    let mut art_slash = false;
+    for ev in events.art_vfx.read() {
+        match ev {
+            ArtVfxEvent::PhantomSlashStep { execute: true, .. }
+            | ArtVfxEvent::SkyThunder { .. } => {
+                art_execute = true;
+            }
+            ArtVfxEvent::PhantomSlashStep { execute: false, .. }
+            | ArtVfxEvent::FrostChain { .. } => {
+                art_slash = true;
+            }
+            _ => {}
+        }
+    }
+    let mut enemy_heavy = false;
+    let mut enemy_boss_skill = false;
+    for ev in events.enemy_skills.read() {
+        match ev {
+            EnemySkillEvent::BossBarrage { .. } | EnemySkillEvent::BossChargeStart { .. } => {
+                enemy_boss_skill = true;
+            }
+            EnemySkillEvent::ExploderDetonate { .. }
+            | EnemySkillEvent::VolatileNova { .. }
+            | EnemySkillEvent::BruteSlam { .. }
+            | EnemySkillEvent::BossSummon { .. } => {
+                enemy_heavy = true;
+            }
+            _ => {}
+        }
+    }
     let has_skill =
         events.skills.read().next().is_some() || events.abilities.read().next().is_some();
     let has_xp = events.xp.read().next().is_some();
@@ -200,6 +227,14 @@ fn play_gameplay_audio(
     if boss_telegraph_started {
         spawn_cue(&mut commands, &mut voices, &bank.boss_telegraph, vol, 1.15);
     }
+    if enemy_boss_skill && cooldowns.elite_defeat <= 0.0 {
+        spawn_cue(&mut commands, &mut voices, &bank.boss_telegraph, vol, 0.95);
+        spawn_cue(&mut commands, &mut voices, &bank.elite_defeat, vol, 0.85);
+        cooldowns.elite_defeat = 0.22;
+    } else if enemy_heavy && cooldowns.elite_defeat <= 0.0 {
+        spawn_cue(&mut commands, &mut voices, &bank.elite_defeat, vol, 0.78);
+        cooldowns.elite_defeat = 0.16;
+    }
     if let Some(hero) = hero_skill_kind {
         let primary = match hero {
             HeroArchetype::Medic => &bank.heal,
@@ -210,6 +245,13 @@ fn play_gameplay_audio(
         if matches!(hero, HeroArchetype::Breaker | HeroArchetype::Warden | HeroArchetype::Medic) {
             spawn_cue(&mut commands, &mut voices, &bank.skill, vol, 0.85);
         }
+    }
+    if art_execute && cooldowns.elite_defeat <= 0.0 {
+        spawn_cue(&mut commands, &mut voices, &bank.elite_defeat, vol, 0.95);
+        cooldowns.elite_defeat = 0.09;
+    } else if art_slash && cooldowns.skill <= 0.0 {
+        spawn_cue(&mut commands, &mut voices, &bank.skill, vol, 0.78);
+        cooldowns.skill = 0.07;
     }
     if has_upgrade && cooldowns.upgrade <= 0.0 && spawn_cue(&mut commands, &mut voices, &bank.upgrade, vol, 1.0) {
         cooldowns.upgrade = 0.25;
@@ -234,6 +276,37 @@ fn play_gameplay_audio(
     }
     if has_shot && cooldowns.shot <= 0.0 && spawn_cue(&mut commands, &mut voices, &bank.shot, vol, 0.55) {
         cooldowns.shot = 0.075;
+    }
+}
+
+fn play_camp_audio(
+    mut commands: Commands,
+    state: Res<State<GameState>>,
+    settings: Res<SoundSettings>,
+    bank: Option<Res<GameSoundBank>>,
+    view: Res<survivors_gameplay::metagame::MetaView>,
+    active_voices: Query<Entity, With<GameAudioVoice>>,
+    mut last_credits: Local<Option<u64>>,
+) {
+    let current = view.credits;
+    let prev = *last_credits;
+    *last_credits = Some(current);
+    if *state.get() != GameState::Menu || !settings.enabled || settings.validate().is_err() {
+        return;
+    }
+    let (Some(prev), Some(bank)) = (prev, bank) else {
+        return;
+    };
+    if current == prev {
+        return;
+    }
+    let mut voices = active_voices.iter().len();
+    if current < prev {
+        // Spent credits on Camp Forge permanent upgrade
+        spawn_cue(&mut commands, &mut voices, &bank.upgrade, settings.volume, 0.95);
+    } else {
+        // Claimed quest bounty credits
+        spawn_cue(&mut commands, &mut voices, &bank.gold, settings.volume, 1.0);
     }
 }
 

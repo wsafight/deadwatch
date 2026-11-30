@@ -31,6 +31,7 @@ fn main() {
         "survivors_core",
         "survivors_gameplay",
         "survivors_presentation",
+        "survivors_ui",
         "survivors_tools",
     ] {
         let package = workspace.join("crates").join(name);

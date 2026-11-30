@@ -160,6 +160,12 @@ pub fn ensure_run_exists(
                 }
             }
         }
+        // Grant Rank 1 of the hero's innate signature talent from the very start of the run.
+        if let Some(unique_id) = &loadout.unique_ability
+            && build.rank(unique_id.as_str()) == 0
+        {
+            let _ = build.upgrade(unique_id.as_str());
+        }
     }
     if maximum_skills {
         let mut filled = 0;
@@ -231,7 +237,7 @@ pub fn read_state_keys(
 #[allow(clippy::type_complexity)]
 #[allow(clippy::too_many_arguments)]
 pub fn read_player_input(
-    input: Res<super::super::input::InputFrame>,
+    mut input: ResMut<super::super::input::InputFrame>,
     config: Res<GameplayConfig>,
     build: Res<PlayerBuild>,
     kit: Res<super::super::RunKit>,
@@ -250,6 +256,7 @@ pub fn read_player_input(
     >,
 ) {
     let direction = input.movement;
+    let dodge_pressed = std::mem::take(&mut input.dodge);
     let hero = super::super::hero_powers::HeroArchetype::from_id(
         kit.loadout.as_ref().map_or("survivor", |id| id.as_str()),
     );
@@ -270,7 +277,7 @@ pub fn read_player_input(
             * gale
             * runner_passive
             * whiteout;
-        if input.dodge
+        if dodge_pressed
             && let Some(state) = unique.as_mut()
             && state.dodge_charges > 0
         {

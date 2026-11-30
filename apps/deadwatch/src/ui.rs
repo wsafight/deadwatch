@@ -9,7 +9,7 @@ mod i18n;
 mod menu;
 mod names;
 mod performance;
-use survivors_presentation::scroll;
+use survivors_ui::scroll;
 pub(crate) mod settings;
 mod skills;
 pub(crate) mod theme;
@@ -41,6 +41,7 @@ impl Plugin for GameUiPlugin {
             FrameTimeDiagnosticsPlugin::default(),
             EntityCountDiagnosticsPlugin::default(),
         ))
+        .insert_resource(theme::UiFontPath("fonts/NotoSansSC-UI.ttf".into()))
         .init_resource::<PerformanceOverlayState>()
         .init_resource::<SettingsOpen>()
         .init_resource::<settings::CampTab>()
@@ -59,6 +60,7 @@ impl Plugin for GameUiPlugin {
                 (setup_weapon_hud, update_weapon_hud).chain(),
                 update_upgrade_ui,
                 theme::apply_font,
+                theme::sync_responsive_ui_scale,
                 handle_upgrade_choice,
                 handle_skip_reroll,
                 chest::update_open,

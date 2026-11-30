@@ -62,18 +62,27 @@ fn chinese_titles_use_readable_names() {
     let lightning = UpgradeKind::Passive("lightning".parse().unwrap());
     assert_eq!(
         title(&scattergun, &build, &catalog, Language::Chinese),
-        "霰弹枪"
+        "【武器】霰弹枪"
     );
-    assert_eq!(title(&blades, &build, &catalog, Language::Chinese), "环刃");
-    assert_eq!(title(&sword, &build, &catalog, Language::Chinese), "短刀");
-    assert_eq!(title(&axe, &build, &catalog, Language::Chinese), "战斧");
+    assert_eq!(
+        title(&blades, &build, &catalog, Language::Chinese),
+        "【武器】环刃"
+    );
+    assert_eq!(
+        title(&sword, &build, &catalog, Language::Chinese),
+        "【武器】短刀"
+    );
+    assert_eq!(
+        title(&axe, &build, &catalog, Language::Chinese),
+        "【武器】战斧"
+    );
     assert_eq!(
         title(&lightning, &build, &catalog, Language::Chinese),
-        "闪电"
+        "【技能】闪电"
     );
     assert_eq!(
         title(&scattergun, &build, &catalog, Language::English),
-        "SCATTERGUN"
+        "[WEAPON] SCATTERGUN"
     );
 }
 

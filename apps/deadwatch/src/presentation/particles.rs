@@ -203,6 +203,8 @@ fn ambient_auras(
         HeroArchetype::Breaker => (Color::srgb(1.0, 0.55, 0.16), Color::srgba(0.95, 0.18, 0.05, 0.0)),
         HeroArchetype::Warden => (Color::srgb(1.0, 0.78, 0.28), Color::srgba(0.95, 0.30, 0.12, 0.0)),
         HeroArchetype::Ghost => (Color::srgb(0.84, 0.36, 1.0), Color::srgba(0.45, 0.08, 0.85, 0.0)),
+        HeroArchetype::Necromancer => (Color::srgb(0.28, 1.0, 0.78), Color::srgba(0.08, 0.55, 0.42, 0.0)),
+        HeroArchetype::Artificer => (Color::srgb(1.0, 0.78, 0.28), Color::srgba(0.85, 0.45, 0.08, 0.0)),
     };
     let spinning = unique.is_some_and(|u| u.axe_spin > 0.0 || u.reflect > 0.0);
     if surge.remaining > 0.0 {

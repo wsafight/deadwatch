@@ -112,20 +112,24 @@ pub fn tick_corpse_blocks(
     }
 }
 
-type CorpseActorFilter = (Or<(With<Player>, With<Enemy>)>, Without<CorpseBlock>);
+type CorpseActorFilter = (With<Enemy>, Without<CorpseBlock>);
 type AltarPlayerFilter = (With<Player>, Without<WorldAltar>);
 
 pub fn collide_corpse_blocks(
     blocks: Query<(&WorldPosition, &Collider), With<CorpseBlock>>,
     mut actors: Query<(&mut WorldPosition, &Collider), CorpseActorFilter>,
 ) {
+    if blocks.is_empty() {
+        return;
+    }
     for (block_pos, block) in &blocks {
         for (mut position, collider) in &mut actors {
             let min = block.radius + collider.radius;
             let delta = position.0 - block_pos.0;
-            let distance = delta.length();
-            if distance < min && distance > 0.001 {
-                position.0 += delta.normalize() * (min - distance);
+            let dist_sq = delta.length_squared();
+            if dist_sq < min * min && dist_sq > 1e-6 {
+                let distance = dist_sq.sqrt();
+                position.0 += (delta / distance) * (min - distance);
             }
         }
     }

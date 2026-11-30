@@ -11,6 +11,8 @@ mod config_live;
 pub mod config_validation;
 pub(crate) mod configuration;
 pub mod curse;
+pub mod hero_arts;
+pub mod hero_summons;
 mod drops;
 pub mod evolution;
 pub mod framework;
@@ -120,6 +122,7 @@ impl Plugin for GamePlugin {
             .init_resource::<UpgradeChoices>()
             .init_resource::<PendingLevelUps>()
             .add_message::<chests::ChooseChest>()
+            .add_message::<EnemySkillEvent>()
             .init_resource::<EnemySpatialIndex>()
             .init_resource::<CrowdWork>()
             .init_resource::<RunRng>()
@@ -130,6 +133,7 @@ impl Plugin for GamePlugin {
             .init_resource::<curse::HordeDirector>()
             .init_resource::<hero_powers::HeroTraitClock>()
             .add_message::<hero_powers::HeroSkillTriggered>()
+            .add_message::<hero_arts::ArtVfxEvent>()
             .add_message::<DamageMessage>()
             .add_message::<DamageApplied>()
             .add_message::<battle::HitFeedback>()
@@ -198,7 +202,7 @@ impl Plugin for GamePlugin {
                 )
                     .chain(),
             )
-            .add_systems(Last, replay::save_on_exit)
+            .add_systems(Last, (profile::save_on_exit, replay::save_on_exit))
             .configure_sets(
                 FixedUpdate,
                 (
@@ -294,6 +298,13 @@ impl Plugin for GamePlugin {
                 (
                     automatic_fire,
                     hero_powers::resolve_hero_signature_skill,
+                    hero_arts::spawn_rolling_meteors_from_skills,
+                    hero_arts::tick_phantom_slash,
+                    hero_arts::tick_soul_waves,
+                    hero_arts::tick_gravity_vortices,
+                    hero_arts::tick_rolling_meteors,
+                    hero_summons::tick_soul_wraiths,
+                    hero_summons::tick_rune_turrets,
                     survivors_gameplay::abilities::tick_abilities,
                     abilities::pulse_hits,
                     skills::apply_skill_hits,

@@ -24,7 +24,7 @@ fn settlement_is_once_per_run_even_after_the_in_memory_flag_is_reset() {
     app.update();
     let progress = &app.world().resource::<Profile>().data().progress;
     assert_eq!(progress.counter("runs"), 1);
-    assert_eq!(progress.credits(), 5);
+    assert_eq!(progress.credits(), 35);
 }
 #[test]
 fn benchmark_cannot_issue_rewards() {
@@ -76,7 +76,7 @@ fn quests_purchases_and_preferences_survive_disk_reload() {
     assert!(path.with_extension("backup.json").exists());
     let mut restored = Profile::load(Some(SaveStore::new(&path)), ProfileData::default());
     assert!(restored.writable());
-    assert_eq!(restored.data().progress.credits(), 80);
+    assert_eq!(restored.data().progress.credits(), 85);
     assert_eq!(restored.data().progress.rank("armor"), 1);
     assert!(!restored.data().sound);
     assert!(
@@ -89,7 +89,7 @@ fn quests_purchases_and_preferences_survive_disk_reload() {
             ))
             .is_err()
     );
-    assert_eq!(restored.data().progress.credits(), 80);
+    assert_eq!(restored.data().progress.credits(), 85);
     let build = crate::game::PlayerBuild::new(
         &config,
         &restored

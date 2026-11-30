@@ -25,6 +25,8 @@ pub mod quests;
 pub mod session;
 #[cfg(feature = "skills")]
 pub mod skills;
+#[cfg(feature = "summons")]
+pub mod summons;
 #[cfg(feature = "targeting")]
 pub mod targeting;
 #[cfg(feature = "weapons")]

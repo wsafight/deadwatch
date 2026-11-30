@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/deadwatch", "crates/survivors_core", "crates/survivors_gameplay", "crates/survivors_presentation", "crates/survivors_tools"]
+members = ["apps/deadwatch", "crates/survivors_core", "crates/survivors_gameplay", "crates/survivors_presentation", "crates/survivors_ui", "crates/survivors_tools"]
 default-members = ["apps/deadwatch"]
 resolver = "3"
 
@@ -14,6 +14,7 @@ serde = { version = "1", features = ["derive"] }
 survivors_core = { path = "crates/survivors_core", default-features = false }
 survivors_gameplay = { path = "crates/survivors_gameplay", default-features = false }
 survivors_presentation = { path = "crates/survivors_presentation", default-features = false }
+survivors_ui = { path = "crates/survivors_ui", default-features = false }
 survivors_tools = { path = "crates/survivors_tools", default-features = false }
 
 [profile.dev]

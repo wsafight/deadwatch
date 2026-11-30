@@ -80,6 +80,12 @@ pub fn spawn_enemies(
             1.0
         };
 
+        let initial_timer = match kind {
+            EnemyKind::Hunter => run_rng.range_f32(0.0, 1.5),
+            EnemyKind::Brute => run_rng.range_f32(0.0, 1.8),
+            EnemyKind::Ranged => run_rng.range_f32(0.0, 1.3),
+            EnemyKind::Walker | EnemyKind::Exploder => 0.0,
+        };
         let enemy_bundle = (
             Enemy {
                 speed: (archetype.speed + stats.elapsed * archetype.speed_growth_per_second)
@@ -93,7 +99,10 @@ pub fn spawn_enemies(
             OrbitalHitCooldown::default(),
             Velocity::default(),
             Facing::default(),
-            EnemyAction::default(),
+            EnemyAction {
+                timer: initial_timer,
+                phase: 0,
+            },
             Collider {
                 radius: config.enemies.base_radius * archetype.scale * rank_scale,
             },
@@ -114,12 +123,15 @@ pub fn spawn_enemies(
     }
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn steer_enemies(
     mut commands: Commands,
     arena: Res<super::super::map::Arena>,
-    players: Query<&WorldPosition, (With<Player>, Without<Enemy>)>,
+    players: Query<(Entity, &WorldPosition, &Health), (With<Player>, Without<Enemy>)>,
     time: Res<Time<Fixed>>,
+    mut stats: ResMut<RunStats>,
+    mut damage: MessageWriter<super::super::DamageMessage>,
+    mut skill_events: MessageWriter<super::super::EnemySkillEvent>,
     mut enemies: Query<
         (
             &WorldPosition,
@@ -132,18 +144,21 @@ pub fn steer_enemies(
         ),
         (Without<Player>, Without<super::super::Boss>),
     >,
+    mut commanders: Local<Vec<Vec2>>,
 ) {
-    let Ok(player_position) = players.single() else {
+    let Ok((player_entity, player_position, player_health)) = players.single() else {
         return;
     };
     let target = player_position.0;
     let dt = time.delta_secs();
-    let commanders: Vec<Vec2> = enemies
-        .iter()
-        .filter_map(|(position, _, _, _, _, _, affix)| {
-            matches!(affix, Some(EliteAffix::Commander)).then_some(position.0)
-        })
-        .collect();
+    commanders.clear();
+    commanders.extend(
+        enemies
+            .iter()
+            .filter_map(|(position, _, _, _, _, _, affix)| {
+                matches!(affix, Some(EliteAffix::Commander)).then_some(position.0)
+            }),
+    );
 
     for (position, enemy, collider, mut velocity, mut facing, mut action, affix) in &mut enemies {
         let direction =
@@ -157,8 +172,14 @@ pub fn steer_enemies(
             EnemyKind::Walker => (999.0, 0.0, 0.0, 0.0),
         };
         if action.timer >= cycle {
-            action.timer = 0.0;
-            action.phase = 1;
+            if matches!(enemy.kind, EnemyKind::Ranged)
+                && arena.obstacles().blocked(position.0, target, 7.0)
+            {
+                action.timer = cycle - 0.35;
+            } else {
+                action.timer = 0.0;
+                action.phase = 1;
+            }
         }
         let swift = matches!(affix, Some(EliteAffix::Swift));
         let commanded = commanders
@@ -209,21 +230,55 @@ pub fn steer_enemies(
         if face != Vec2::ZERO {
             facing.0 = face;
         }
-        if matches!(enemy.kind, EnemyKind::Ranged)
+        let prev_t = action.timer - dt;
+        if action.phase == 1 && prev_t < windup && action.timer >= windup {
+            match enemy.kind {
+                EnemyKind::Ranged => {
+                    commands.spawn((
+                        super::super::EnemyBolt {
+                            damage: enemy.contact_damage * 1.35,
+                            kind: super::super::EnemyBoltKind::ArcaneSpear,
+                        },
+                        super::super::RunEntity,
+                        WorldPosition(position.0),
+                        Velocity(direction * 245.0),
+                        super::super::Lifetime { remaining: 1.75 },
+                        Collider { radius: 7.0 },
+                    ));
+                    skill_events.write(super::super::EnemySkillEvent::RangedCast {
+                        origin: position.0,
+                        dir: direction,
+                    });
+                }
+                EnemyKind::Hunter => {
+                    skill_events.write(super::super::EnemySkillEvent::HunterLunge {
+                        origin: position.0,
+                        dir: direction,
+                    });
+                }
+                _ => {}
+            }
+        }
+        if matches!(enemy.kind, EnemyKind::Brute)
             && action.phase == 1
-            && action.timer - dt < windup
-            && action.timer >= windup
+            && prev_t < windup + act
+            && action.timer >= windup + act
         {
-            commands.spawn((
-                super::super::EnemyBolt {
-                    damage: enemy.contact_damage * 1.35,
-                },
-                super::super::RunEntity,
-                WorldPosition(position.0),
-                Velocity(direction * 240.0),
-                super::super::Lifetime { remaining: 1.6 },
-                Collider { radius: 7.0 },
-            ));
+            let slam_radius = 78.0;
+            skill_events.write(super::super::EnemySkillEvent::BruteSlam {
+                origin: position.0,
+                radius: slam_radius,
+            });
+            if player_health.current > 0.0
+                && position.0.distance_squared(target) <= slam_radius * slam_radius
+            {
+                stats.pending_hit = "brute_slam".into();
+                damage.write(super::super::DamageMessage {
+                    target: player_entity,
+                    amount: enemy.contact_damage * 1.15,
+                    source: super::super::DamageSource::EnemyContact,
+                });
+            }
         }
         let _ = cycle;
     }

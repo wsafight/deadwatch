@@ -187,6 +187,7 @@ type ExploderEnemyQuery<'w, 's> = Query<
 pub fn resolve_exploder_bursts(
     mut stats: ResMut<RunStats>,
     mut damage: MessageWriter<DamageMessage>,
+    mut skill_events: MessageWriter<crate::game::EnemySkillEvent>,
     players: ExploderPlayerQuery,
     mut enemies: ExploderEnemyQuery,
 ) {
@@ -204,6 +205,10 @@ pub fn resolve_exploder_bursts(
         {
             continue;
         }
+        skill_events.write(crate::game::EnemySkillEvent::ExploderDetonate {
+            origin: position.0,
+            radius: 96.0,
+        });
         if position.0.distance_squared(player_pos.0) < 96.0 * 96.0 {
             stats.pending_hit = "exploder".into();
             damage.write(DamageMessage {
@@ -283,7 +288,10 @@ mod tests {
         let bolt = app
             .world_mut()
             .spawn((
-                crate::game::EnemyBolt { damage: 12.0 },
+                crate::game::EnemyBolt {
+                    damage: 12.0,
+                    kind: crate::game::EnemyBoltKind::ArcaneSpear,
+                },
                 Collider { radius: 7.0 },
                 WorldPosition(Vec2::new(650.0, 0.0)),
             ))

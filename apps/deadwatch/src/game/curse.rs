@@ -40,6 +40,14 @@ impl CurseTier {
         }
     }
 
+    pub fn enemy_damage_mult(self) -> f32 {
+        match self {
+            Self::Standard => 1.0,
+            Self::BloodMoon => 1.30,
+            Self::Abyss => 1.65,
+        }
+    }
+
     pub fn reward_mult(self) -> f32 {
         match self {
             Self::Standard => 1.0,
@@ -110,11 +118,13 @@ pub fn apply_curse_to_new_enemies(
     }
     let hp_mult = curse.tier.enemy_health_mult();
     let spd_mult = curse.tier.enemy_speed_mult();
+    let dmg_mult = curse.tier.enemy_damage_mult();
     let xp_mult = curse.tier.reward_mult();
     for (mut enemy, mut health) in &mut enemies {
         health.max *= hp_mult;
         health.current = health.max;
         enemy.speed *= spd_mult;
+        enemy.contact_damage *= dmg_mult;
         enemy.experience = ((enemy.experience as f32) * xp_mult).round() as u32;
     }
 }

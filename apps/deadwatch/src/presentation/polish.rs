@@ -1,19 +1,20 @@
 use crate::{
     app_state::GameState,
     game::{
-        AltarKind, Boss, EnemyBolt, WorldAltar, WorldPosition,
+        AltarKind, Boss, EnemySkillEvent, WorldAltar, WorldPosition,
+        hero_arts::ArtVfxEvent,
         hero_powers::{HeroArchetype, HeroSkillTriggered},
     },
 };
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_2;
 use survivors_gameplay::{ActorDefeated, HitFeedback};
 use survivors_presentation::{
-    PresentationClock, PresentationSet, WorldCamera, WorldVisual, logical_to_world, world_transform,
+    PresentationClock, PresentationSet,
+    camera_shake::{CameraShake, apply_camera_shake, remove_previous_shake},
+    logical_to_world,
 };
 
-const MAX_SHAKE_OFFSET: f32 = 16.0;
-const TRAUMA_DECAY: f32 = 2.6;
 const MAX_HIT_FLASHES: usize = 32;
 const HIT_FLASH_DURATION: f32 = 0.14;
 
@@ -21,62 +22,17 @@ pub(super) struct GamePolishPlugin;
 
 impl Plugin for GamePolishPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CameraShake>()
-            .add_systems(Startup, setup_polish_assets)
-            .add_systems(
-                PostUpdate,
-                (
-                    attach_enemy_bolt_visuals.in_set(PresentationSet::Proxies),
-                    remove_previous_shake.before(PresentationSet::Camera),
-                    (accumulate_shake, apply_camera_shake)
-                        .chain()
-                        .after(PresentationSet::Camera),
-                    (draw_hit_flashes, draw_altar_beacons)
-                        .after(bevy::transform::TransformSystems::Propagate),
-                ),
-            );
-    }
-}
-
-#[derive(Resource)]
-struct PolishVisualAssets {
-    enemy_bolt_mesh: Handle<Mesh>,
-    enemy_bolt_material: Handle<StandardMaterial>,
-}
-
-fn setup_polish_assets(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    commands.insert_resource(PolishVisualAssets {
-        enemy_bolt_mesh: meshes.add(Sphere::new(7.5)),
-        enemy_bolt_material: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.24, 0.18),
-            emissive: LinearRgba::rgb(12.0, 2.4, 0.9),
-            perceptual_roughness: 0.2,
-            ..default()
-        }),
-    });
-}
-
-fn attach_enemy_bolt_visuals(
-    mut commands: Commands,
-    assets: Option<Res<PolishVisualAssets>>,
-    bolts: Query<(Entity, &WorldPosition), Added<EnemyBolt>>,
-) {
-    let Some(assets) = assets else {
-        return;
-    };
-    for (entity, position) in &bolts {
-        commands.entity(entity).insert((
-            Mesh3d(assets.enemy_bolt_mesh.clone()),
-            MeshMaterial3d(assets.enemy_bolt_material.clone()),
-            world_transform(position.0, 14.0),
-            WorldVisual::at_height(14.0),
-            Visibility::Visible,
-            NotShadowCaster,
-        ));
+        app.init_resource::<CameraShake>().add_systems(
+            PostUpdate,
+            (
+                remove_previous_shake.before(PresentationSet::Camera),
+                (accumulate_shake, apply_camera_shake)
+                    .chain()
+                    .after(PresentationSet::Camera),
+                (draw_hit_flashes, draw_altar_beacons)
+                    .after(bevy::transform::TransformSystems::Propagate),
+            ),
+        );
     }
 }
 
@@ -88,52 +44,13 @@ pub(super) fn hero_visual_palette(loadout: &str) -> (Color, Color) {
         "breaker" => (Color::srgb(1.00, 0.45, 0.15), Color::srgb(1.00, 0.72, 0.50)),
         "warden" => (Color::srgb(1.00, 0.80, 0.30), Color::srgb(1.00, 0.90, 0.64)),
         "ghost" => (Color::srgb(0.76, 0.40, 1.00), Color::srgb(0.88, 0.70, 1.00)),
+        "necromancer" => (Color::srgb(0.24, 1.00, 0.78), Color::srgb(0.58, 1.00, 0.88)),
+        "artificer" => (Color::srgb(1.00, 0.72, 0.22), Color::srgb(1.00, 0.88, 0.56)),
         _ => (Color::srgb(0.16, 0.92, 0.64), Color::srgb(1.00, 0.86, 0.62)),
     }
 }
 
-#[derive(Resource, Default)]
-pub(super) struct CameraShake {
-    trauma: f32,
-    phase: f32,
-    previous_offset: Vec3,
-    boss_telegraph_active: bool,
-}
-
-impl CameraShake {
-    pub(super) fn add_trauma(&mut self, amount: f32) {
-        if amount.is_finite() && amount > 0.0 {
-            self.trauma = (self.trauma + amount).clamp(0.0, 1.0);
-        }
-    }
-
-    fn step_offset(&mut self, dt: f32) -> Vec3 {
-        self.trauma = (self.trauma - TRAUMA_DECAY * dt).max(0.0);
-        if self.trauma <= 0.001 {
-            self.trauma = 0.0;
-            return Vec3::ZERO;
-        }
-        self.phase += dt * 42.0;
-        let magnitude = self.trauma * self.trauma * MAX_SHAKE_OFFSET;
-        let x = (self.phase * 1.13).sin() * 0.65 + (self.phase * 2.41).cos() * 0.35;
-        let z = (self.phase * 1.37).cos() * 0.65 + (self.phase * 2.19).sin() * 0.35;
-        Vec3::new(x * magnitude, 0.0, z * magnitude)
-    }
-}
-
-fn remove_previous_shake(
-    mut shake: ResMut<CameraShake>,
-    mut cameras: Query<&mut Transform, With<WorldCamera>>,
-) {
-    if shake.previous_offset == Vec3::ZERO {
-        return;
-    }
-    for mut transform in &mut cameras {
-        transform.translation -= shake.previous_offset;
-    }
-    shake.previous_offset = Vec3::ZERO;
-}
-
+#[allow(clippy::too_many_arguments)]
 fn accumulate_shake(
     state: Res<State<GameState>>,
     clock: Res<PresentationClock>,
@@ -141,7 +58,10 @@ fn accumulate_shake(
     mut hits: MessageReader<HitFeedback>,
     mut defeats: MessageReader<ActorDefeated>,
     mut hero_skills: MessageReader<HeroSkillTriggered>,
+    mut art_vfx: MessageReader<ArtVfxEvent>,
+    mut enemy_skills: MessageReader<EnemySkillEvent>,
     bosses: Query<&Boss>,
+    mut boss_telegraph_active: Local<bool>,
 ) {
     let active = *state.get() == GameState::Playing && clock.running;
     let mut delta = 0.0_f32;
@@ -170,39 +90,44 @@ fn accumulate_shake(
             delta = delta.max(trauma);
         }
     }
+    for ev in art_vfx.read() {
+        if active {
+            let trauma = match ev {
+                ArtVfxEvent::PhantomSlashStep { execute: true, .. } => 0.34,
+                ArtVfxEvent::PhantomSlashStep { execute: false, .. }
+                | ArtVfxEvent::SkyThunder { .. } => 0.16,
+                _ => 0.0,
+            };
+            delta = delta.max(trauma);
+        }
+    }
+    for ev in enemy_skills.read() {
+        if active {
+            let trauma = match ev {
+                EnemySkillEvent::BossBarrage { .. } | EnemySkillEvent::BossChargeStart { .. } => {
+                    0.34
+                }
+                EnemySkillEvent::ExploderDetonate { .. }
+                | EnemySkillEvent::VolatileNova { .. } => 0.26,
+                EnemySkillEvent::BruteSlam { .. } | EnemySkillEvent::BossSummon { .. } => 0.20,
+                _ => 0.0,
+            };
+            delta = delta.max(trauma);
+        }
+    }
     let telegraphing = active
         && bosses
             .iter()
             .any(|boss| (3.0..4.0).contains(&boss.timer));
-    if telegraphing && !shake.boss_telegraph_active {
+    if telegraphing && !*boss_telegraph_active {
         delta = delta.max(0.22);
     }
-    shake.boss_telegraph_active = telegraphing;
+    *boss_telegraph_active = telegraphing;
     if !active {
-        shake.trauma = 0.0;
+        shake.reset();
         return;
     }
     shake.add_trauma(delta);
-}
-
-fn apply_camera_shake(
-    time: Res<Time>,
-    clock: Res<PresentationClock>,
-    mut shake: ResMut<CameraShake>,
-    mut cameras: Query<&mut Transform, With<WorldCamera>>,
-) {
-    if !clock.running {
-        shake.trauma = 0.0;
-        return;
-    }
-    let offset = shake.step_offset(time.delta_secs());
-    if offset == Vec3::ZERO {
-        return;
-    }
-    for mut transform in &mut cameras {
-        transform.translation += offset;
-    }
-    shake.previous_offset = offset;
 }
 
 struct HitFlash {
@@ -289,22 +214,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn trauma_clamps_and_decays_to_zero() {
-        let mut shake = CameraShake::default();
-        shake.add_trauma(2.5);
-        assert_eq!(shake.trauma, 1.0);
-        let offset = shake.step_offset(0.016);
-        assert!(offset.length() > 0.0 && offset.length() <= MAX_SHAKE_OFFSET * 1.5);
-        for _ in 0..40 {
-            shake.step_offset(0.05);
-        }
-        assert_eq!(shake.trauma, 0.0);
-        assert_eq!(shake.step_offset(0.016), Vec3::ZERO);
-    }
-
-    #[test]
     fn runner_and_ghost_have_distinct_palettes() {
         assert_ne!(hero_visual_palette("runner"), hero_visual_palette("ghost"));
         assert_ne!(hero_visual_palette("breaker"), hero_visual_palette("warden"));
+        assert_ne!(
+            hero_visual_palette("necromancer"),
+            hero_visual_palette("artificer")
+        );
     }
 }

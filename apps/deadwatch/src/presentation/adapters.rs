@@ -44,9 +44,9 @@ fn player_source(path: &str, scale: f32) -> ModelSource {
 #[allow(dead_code)]
 pub(super) fn player_model_path(loadout: &str) -> &'static str {
     match loadout {
-        "survivor" => "models/Rogue.glb",
+        "survivor" | "artificer" => "models/Rogue.glb",
         "runner" => "models/Rogue_Hooded.glb",
-        "medic" => "models/Mage.glb",
+        "medic" | "necromancer" => "models/Mage.glb",
         "breaker" => "models/Barbarian.glb",
         "warden" => "models/Knight.glb",
         "ghost" => "models/Rogue_Hooded.glb",
@@ -57,9 +57,9 @@ pub(super) fn player_model_path(loadout: &str) -> &'static str {
 #[allow(dead_code)]
 pub(super) fn player_model_index(loadout: &str) -> usize {
     match loadout {
-        "survivor" => 4,
+        "survivor" | "artificer" => 4,
         "runner" | "ghost" => 5,
-        "medic" => 6,
+        "medic" | "necromancer" => 6,
         "breaker" => 7,
         _ => 0,
     }
@@ -96,7 +96,16 @@ mod tests {
     #[test]
     fn loadouts_use_matching_catalog_paths() {
         let catalog = model_catalog();
-        for id in ["survivor", "runner", "medic", "breaker", "warden", "ghost"] {
+        for id in [
+            "survivor",
+            "runner",
+            "medic",
+            "breaker",
+            "warden",
+            "ghost",
+            "necromancer",
+            "artificer",
+        ] {
             let index = player_model_index(id);
             assert_eq!(catalog.0[index].path, player_model_path(id), "{id}");
         }

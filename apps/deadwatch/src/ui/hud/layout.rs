@@ -328,6 +328,7 @@ pub(super) fn setup(mut commands: Commands, server: Res<AssetServer>) {
                             OverlayButtonText,
                         ));
                     });
+                crate::ui::camp_hall::post_run_camp_launcher(panel);
                 crate::ui::settings::launcher(panel);
                 crate::ui::menu::return_launcher(panel);
             });

@@ -2289,6 +2289,7 @@ dependencies = [
  "survivors_gameplay",
  "survivors_presentation",
  "survivors_tools",
+ "survivors_ui",
  "tempfile",
  "web-sys",
 ]
@@ -5129,6 +5130,14 @@ dependencies = [
  "bevy",
  "serde",
  "serde_json",
+ "survivors_core",
+]
+
+[[package]]
+name = "survivors_ui"
+version = "0.1.0"
+dependencies = [
+ "bevy",
  "survivors_core",
 ]
 

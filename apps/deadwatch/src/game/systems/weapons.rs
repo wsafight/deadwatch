@@ -20,7 +20,16 @@ pub fn automatic_fire(
     spatial_index: Res<EnemySpatialIndex>,
     mut arsenal: ResMut<Arsenal>,
     mut pool_stats: ResMut<ProjectilePoolStats>,
-    players: Query<&WorldPosition, With<Player>>,
+    players: Query<
+        (
+            &WorldPosition,
+            Option<&super::super::Facing>,
+            Option<&super::super::unique::UniqueState>,
+        ),
+        With<Player>,
+    >,
+    kit: Option<Res<super::super::RunKit>>,
+    inventory: Option<Res<survivors_gameplay::metagame::ItemInventory>>,
     enemies: Query<
         (&WorldPosition, &Health, Option<&Allegiance>, Option<&SimId>),
         (With<Enemy>, Without<Player>),
@@ -30,10 +39,19 @@ pub fn automatic_fire(
     mut fired: MessageWriter<survivors_gameplay::WeaponFired>,
     mut stats: ResMut<super::super::RunStats>,
 ) {
-    let Ok(player_position) = players.single() else {
+    let Ok((player_position, player_facing, unique)) = players.single() else {
         return;
     };
     let origin = player_position.0;
+    let surge = unique.is_some_and(|u| u.weapon_surge > 0.0);
+    let hero = kit
+        .as_deref()
+        .and_then(|k| k.loadout.as_ref())
+        .map_or("survivor", |id| id.as_str());
+    let lone_wolf = arsenal.0.entries().len() == 1
+        && inventory
+            .as_deref()
+            .is_some_and(|inv| inv.rank("lone_wolf") > 0);
     let budget = catalog
         .max_projectiles
         .saturating_sub(projectiles.iter().len());
@@ -52,10 +70,44 @@ pub fn automatic_fire(
             continue;
         }
 
-        let level = super::super::evolution::effective_level(definition, slot.level(), &build);
-        let count = (level.count + build.stat("projectiles") as u32).min(16);
+        let mut level = super::super::evolution::effective_level(definition, slot.level(), &build);
+        let mut extra_surge_shots = 0_u32;
+        let mut surge_reach = 1.0_f32;
+        if surge {
+            match (hero, definition.id.as_str()) {
+                ("survivor", "pistol") => {
+                    level.cooldown = (level.cooldown * 0.65).max(0.08);
+                    extra_surge_shots = 1;
+                }
+                ("runner", "sword") => {
+                    level.cooldown = (level.cooldown * 0.80).max(0.08);
+                    surge_reach = 1.30;
+                }
+                ("medic", "nova") => {
+                    level.cooldown = (level.cooldown * 0.70).max(0.08);
+                    extra_surge_shots = 2;
+                }
+                ("breaker", "scattergun") => {
+                    extra_surge_shots = 3;
+                }
+                ("necromancer", "nova") => {
+                    level.cooldown = (level.cooldown * 0.75).max(0.08);
+                    extra_surge_shots = 2;
+                }
+                ("artificer", "pistol" | "scattergun") => {
+                    level.cooldown = (level.cooldown * 0.75).max(0.08);
+                    extra_surge_shots = 1;
+                }
+                _ => {}
+            }
+        }
+        if lone_wolf {
+            level.damage *= 1.35;
+            extra_surge_shots += 2;
+        }
+        let count = (level.count + build.stat("projectiles") as u32 + extra_surge_shots).min(16);
         let mut shot = projectile.clone();
-        let reach_mul = build.value("range").unwrap_or(1.0);
+        let reach_mul = build.value("range").unwrap_or(1.0) * surge_reach;
         let reach = shot.range * reach_mul;
         shot.range = reach;
         shot.lifetime *= reach_mul;
@@ -63,13 +115,17 @@ pub fn automatic_fire(
             batch.reject(count as usize);
             continue;
         }
+        let target_priority = match (hero, definition.id.as_str()) {
+            ("ghost", _) => TargetPriority::LowestHealth,
+            _ => TargetPriority::Nearest,
+        };
         let base_angle = match shot.pattern {
             ShotPattern::Aimed => {
                 let query = TargetQuery {
                     origin,
                     range: reach,
                     allegiance: Some(super::super::battle::FRIEND),
-                    priority: TargetPriority::Nearest,
+                    priority: target_priority,
                 };
                 let candidates = spatial_index.nearby(origin, reach).filter_map(|entity| {
                     let (position, health, allegiance, id) = enemies.get(entity).ok()?;
@@ -87,7 +143,15 @@ pub fn automatic_fire(
                     slot.trigger(0.05);
                     continue;
                 };
-                (target.position - origin).to_angle()
+                if definition.id.as_str() == "sword"
+                    && let Some(facing) = player_facing
+                    && facing.0.length_squared() > 0.01
+                    && (target.position - origin).normalize_or_zero().dot(facing.0.normalize()) > 0.25
+                {
+                    facing.0.to_angle()
+                } else {
+                    (target.position - origin).to_angle()
+                }
             }
             ShotPattern::Radial => 0.0,
         };

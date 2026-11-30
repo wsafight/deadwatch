@@ -67,6 +67,53 @@ pub(super) enum HallAction {
 #[derive(Component)]
 pub(super) struct HallLabel(pub HallAction);
 
+#[derive(Component)]
+struct PostRunCampButton;
+#[derive(Component)]
+struct PostRunCampLabel;
+
+pub(crate) fn post_run_camp_launcher(parent: &mut ChildSpawnerCommands) {
+    parent
+        .spawn((
+            Button, PostRunCampButton,
+            Node {
+                min_width: px(190), padding: UiRect::axes(px(22), px(12)),
+                display: Display::None, justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center, border: UiRect::all(px(1.5)),
+                border_radius: theme::radius(), ..default()
+            },
+            BackgroundColor(Color::srgb(0.42, 0.24, 0.08)),
+            BorderColor::all(Color::srgba(1.0, 0.80, 0.36, 0.92)),
+        ))
+        .with_child((PostRunCampLabel, Text::new("营地强化"), TextFont::from_font_size(16.0), TextColor(Color::srgb(1.0, 0.94, 0.80))));
+}
+
+#[allow(clippy::type_complexity)]
+fn handle_post_run_camp(
+    state: Res<State<GameState>>,
+    profile: Res<Profile>,
+    mut open: ResMut<CampHallOpen>,
+    mut session: MessageWriter<survivors_gameplay::session::SessionRequest>,
+    mut buttons: Query<(&Interaction, &mut Node), With<PostRunCampButton>>,
+    mut labels: Query<&mut Text, With<PostRunCampLabel>>,
+) {
+    let terminal = matches!(state.get(), GameState::GameOver | GameState::Victory);
+    let label = if profile.data().language == Language::Chinese { "前往营地强化" } else { "CAMP FORGE" };
+    for mut text in &mut labels {
+        theme::sync_text(&mut text, label);
+    }
+    for (interaction, mut node) in &mut buttons {
+        let next = if terminal { Display::Flex } else { Display::None };
+        if node.display != next { node.display = next; }
+        if terminal && *interaction == Interaction::Pressed {
+            open.0 = true;
+            session.write(survivors_gameplay::session::SessionRequest(
+                survivors_gameplay::session::SessionCommand::ReturnToMenu,
+            ));
+        }
+    }
+}
+
 pub(super) struct CampHallPlugin;
 
 impl Plugin for CampHallPlugin {
@@ -77,6 +124,7 @@ impl Plugin for CampHallPlugin {
             .add_systems(
                 Update,
                 (
+                    handle_post_run_camp,
                     handle_actions,
                     update_visibility_and_tabs,
                     update_showcase,
@@ -162,11 +210,18 @@ fn update_visibility_and_tabs(
         return;
     }
     for (body, mut node) in &mut bodies {
-        node.display = if body.0 == *tab {
-            Display::Flex
+        let next = if body.0 == *tab {
+            if body.0 == HallTab::Forge {
+                Display::Grid
+            } else {
+                Display::Flex
+            }
         } else {
             Display::None
         };
+        if node.display != next {
+            node.display = next;
+        }
     }
 }
 
@@ -385,12 +440,7 @@ fn style_buttons(
 ) {
     for (action, interaction, mut bg, mut border) in &mut buttons {
         if matches!(action, HallAction::StartRun) {
-            *bg = BackgroundColor(match *interaction {
-                Interaction::Pressed => Color::srgb(0.76, 0.20, 0.16),
-                Interaction::Hovered => Color::srgb(0.62, 0.17, 0.14),
-                Interaction::None => Color::srgb(0.48, 0.13, 0.11),
-            });
-            *border = BorderColor::all(Color::srgba(1.0, 0.78, 0.42, 0.90));
+            survivors_ui::widgets::style_primary_cta(&mut bg, &mut border, *interaction);
             continue;
         }
         let active = match action {
@@ -400,27 +450,20 @@ fn style_buttons(
             HallAction::Upgrade(id) => view.upgrades.get(id).is_some_and(|u| u.affordable),
             _ => false,
         };
-        *bg = BackgroundColor(if *interaction == Interaction::Pressed {
-            theme::accent_strong()
-        } else if active {
-            theme::accent_soft()
-        } else if *interaction == Interaction::Hovered {
-            theme::surface_hover()
-        } else {
-            theme::surface()
-        });
-        *border = BorderColor::all(if active || *interaction == Interaction::Hovered {
-            Color::srgba(0.95, 0.74, 0.38, 0.85)
-        } else {
-            theme::border()
-        });
+        survivors_ui::widgets::style_selectable_card(
+            &mut bg,
+            &mut border,
+            *interaction,
+            active,
+            Color::srgba(0.95, 0.74, 0.38, 0.85),
+        );
     }
 }
 
 pub(super) fn hero_portrait_path(id: &str) -> &'static str {
     match id {
         "runner" => "textures/portraits/runner.png",
-        "medic" => "textures/portraits/medic.png",
+        "medic" | "necromancer" => "textures/portraits/medic.png",
         "breaker" => "textures/portraits/breaker.png",
         "warden" => "textures/portraits/warden.png",
         "ghost" => "textures/portraits/ghost.png",
@@ -431,10 +474,10 @@ pub(super) fn hero_portrait_path(id: &str) -> &'static str {
 pub(super) fn hero_weapon_icon_path(id: &str) -> &'static str {
     match id {
         "runner" => "textures/icons/weapons/sword.png",
-        "medic" => "textures/icons/weapons/blades.png",
+        "medic" | "necromancer" => "textures/icons/weapons/nova.png",
         "breaker" => "textures/icons/weapons/scattergun.png",
         "warden" => "textures/icons/weapons/axe.png",
-        "ghost" => "textures/icons/weapons/nova.png",
+        "ghost" => "textures/icons/weapons/blades.png",
         _ => "textures/icons/weapons/pistol.png",
     }
 }

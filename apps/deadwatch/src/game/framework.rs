@@ -204,7 +204,7 @@ mod tests {
             let config: FrameworkConfig = survivors_core::parse_config(bytes).unwrap();
             config.validate().unwrap();
             assert_eq!(config.metagame.upgrade("health").unwrap().max_rank, 20);
-            assert_eq!(config.metagame.loadouts.len(), 6);
+            assert_eq!(config.metagame.loadouts.len(), 8);
             assert_eq!(
                 config.metagame.loadout("runner").unwrap().requirement,
                 survivors_gameplay::metagame::Requirement::Always

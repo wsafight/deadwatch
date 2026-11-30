@@ -91,11 +91,18 @@ pub(super) fn impact(
                     .is_some_and(|e| e.burn_zone);
                 Some((Status::Burning, if extra { 3.5 } else { 2.0 }))
             }
+            "scattergun" => {
+                let evolved = crate::game::evolution::evolved(w, arsenal.level(w), build).is_some();
+                Some((Status::Burning, if evolved { 2.6 } else { 1.5 }))
+            }
             "blades" | "sword" => {
                 let extra = crate::game::evolution::evolved(w, arsenal.level(w), build)
                     .map_or(0.0, |e| e.chill_bonus);
                 Some((Status::Chilled, 2.0 + extra))
             }
+            "axe" => Some((Status::Fragile, 2.0)),
+            "pistol" => crate::game::evolution::evolved(w, arsenal.level(w), build)
+                .map(|_| (Status::Shocked, 1.5)),
             _ => None,
         }),
     };
@@ -172,7 +179,7 @@ pub fn primary_reaction(
     } else if fire && shocked {
         Some(Reaction {
             id: "OVERLOAD",
-            multiplier: 1.0,
+            multiplier: 1.25,
             convert_pure: true,
         })
     } else if marked && rupture {

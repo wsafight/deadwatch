@@ -190,3 +190,50 @@ pub fn settle_profile(
         objective.settled = true;
     }
 }
+
+/// Automatically settles any earned gold/kills from an in-progress run and flushes
+/// both client settings and the active profile slot when the application exits.
+#[allow(clippy::too_many_arguments)]
+pub fn save_on_exit(
+    mut exits: MessageReader<AppExit>,
+    state: Res<State<crate::app_state::GameState>>,
+    mut profile: ResMut<Profile>,
+    settings: Res<ClientSettings>,
+    stats: Res<RunStats>,
+    mut objective: ResMut<super::objective::RunObjective>,
+    run: Res<ProfileRun>,
+    config: Res<FrameworkConfig>,
+    session: Res<super::replay::ReplaySession>,
+    benchmark: Res<crate::diagnostics::Benchmark>,
+) {
+    if exits.read().next().is_none() {
+        return;
+    }
+    let _ = settings.save();
+    if session.replay.is_some() || benchmark.0.is_some() || !profile.writable() {
+        return;
+    }
+    if *state.get() != crate::app_state::GameState::Menu
+        && !objective.settled
+        && (stats.gold > 0 || stats.kills > 0)
+        && let Some(receipt) = run.0
+    {
+        let outcome = RunOutcome {
+            won: objective.won,
+            metrics: [(
+                config.metagame.rewards.metric.clone(),
+                u64::from(stats.kills),
+            )]
+            .into(),
+            gold: stats.gold,
+        };
+        if profile
+            .transact(|data| data.progress.settle(&config.metagame, receipt, &outcome))
+            .is_ok()
+        {
+            objective.settled = true;
+            return;
+        }
+    }
+    let _ = profile.save();
+}

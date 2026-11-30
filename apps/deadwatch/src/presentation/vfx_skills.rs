@@ -419,6 +419,26 @@ pub(super) fn spawn_hero_skill_vfx(
                     }).with_priority(EffectPriority::Critical),
                 ));
             }
+            HeroArchetype::Necromancer => {
+                let em = LinearRgba::rgb(2.2, 12.5, 8.8);
+                let col = Color::srgba(0.28, 1.0, 0.78, 0.95);
+                spawn_vfx(&mut commands, &mut materials, m.ring.clone(), VfxSpec {
+                    pos: dest, rot: Quat::IDENTITY,
+                    start: Vec3::new(24.0, 12.0, 24.0), end: Vec3::new(220.0, 4.0, 220.0),
+                    life: 0.44, spin: 7.0, rise: 0.0, color: col, emissive: em,
+                });
+                spawn_flash(&mut commands, dest, Color::srgb(0.24, 1.0, 0.78), 2_000_000.0, 540.0, 0.36);
+            }
+            HeroArchetype::Artificer => {
+                let em = LinearRgba::rgb(12.0, 8.2, 1.8);
+                let col = Color::srgba(1.0, 0.78, 0.28, 0.96);
+                spawn_vfx(&mut commands, &mut materials, m.ring.clone(), VfxSpec {
+                    pos: dest, rot: Quat::IDENTITY,
+                    start: Vec3::new(22.0, 10.0, 22.0), end: Vec3::new(210.0, 4.0, 210.0),
+                    life: 0.40, spin: -8.0, rise: 0.0, color: col, emissive: em,
+                });
+                spawn_flash(&mut commands, dest, Color::srgb(1.0, 0.76, 0.24), 2_000_000.0, 540.0, 0.34);
+            }
         }
     }
 }

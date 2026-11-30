@@ -97,11 +97,12 @@ pub fn sample_input(
         axis(Action::Left, Action::Right),
         axis(Action::Down, Action::Up),
     ) + map.stick(pad);
-    *frame = InputFrame {
-        movement: movement.clamp_length_max(1.0),
-        pause: map.just_pressed(&Action::Pause, &keys, pad),
-        restart: map.just_pressed(&Action::Restart, &keys, pad),
-        dodge: map.just_pressed(&Action::Dodge, &keys, pad),
-        overdrive: map.just_pressed(&Action::Overdrive, &keys, pad),
-    };
+    frame.movement = movement.clamp_length_max(1.0);
+    frame.pause = map.just_pressed(&Action::Pause, &keys, pad);
+    frame.restart = map.just_pressed(&Action::Restart, &keys, pad);
+    // Latch FixedUpdate edge actions so high-FPS render frames never drop Space / Q presses.
+    frame.dodge |=
+        map.just_pressed(&Action::Dodge, &keys, pad) || keys.just_pressed(KeyCode::Space);
+    frame.overdrive |=
+        map.just_pressed(&Action::Overdrive, &keys, pad) || keys.just_pressed(KeyCode::KeyQ);
 }

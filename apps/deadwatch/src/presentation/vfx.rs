@@ -1,7 +1,19 @@
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::prelude::*;
 use survivors_gameplay::ActorDefeated;
 use survivors_presentation::logical_to_world;
+pub(super) use survivors_presentation::transient_vfx::{
+    VfxBudget, VfxMeshes, VfxSpec, setup_vfx_meshes, spawn_beam, spawn_flash, spawn_vfx,
+    tick_transient_lights, tick_transient_vfx,
+};
 
+use super::vfx_arts::{
+    animate_art_entities, attach_art_entity_visuals, setup_art_entity_assets, spawn_art_vfx_events,
+};
+use super::vfx_enemies::{
+    animate_enemy_bolts, attach_enemy_bolt_visuals, draw_enemy_telegraphs_and_auras,
+    setup_enemy_bolt_assets,
+};
+use super::vfx_enemy_skills::spawn_enemy_skill_vfx;
 use super::vfx_skills::{spawn_cast_skill_vfx, spawn_hero_skill_vfx};
 use crate::{
     app_state::GameState,
@@ -12,170 +24,36 @@ pub struct CombatVfxPlugin;
 
 impl Plugin for CombatVfxPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup_vfx_meshes).add_systems(
-            Update,
-            (
-                spawn_cast_skill_vfx,
-                spawn_hero_skill_vfx,
-                spawn_level_up_vfx,
-                spawn_defeat_vfx,
-                spawn_magnet_vfx,
-                tick_transient_vfx,
-                tick_transient_lights,
+        app.init_resource::<VfxBudget>()
+            .add_systems(
+                Startup,
+                (
+                    setup_vfx_meshes,
+                    setup_enemy_bolt_assets,
+                    setup_art_entity_assets,
+                ),
             )
-                .run_if(not(in_state(GameState::Paused))),
-        );
+            .add_systems(
+                Update,
+                (
+                    spawn_cast_skill_vfx,
+                    spawn_hero_skill_vfx,
+                    spawn_art_vfx_events,
+                    spawn_enemy_skill_vfx,
+                    attach_art_entity_visuals,
+                    attach_enemy_bolt_visuals,
+                    animate_art_entities,
+                    animate_enemy_bolts,
+                    draw_enemy_telegraphs_and_auras,
+                    spawn_level_up_vfx,
+                    spawn_defeat_vfx,
+                    spawn_magnet_vfx,
+                    tick_transient_vfx,
+                    tick_transient_lights,
+                )
+                    .run_if(not(in_state(GameState::Paused))),
+            );
     }
-}
-
-#[derive(Resource)]
-pub(super) struct VfxMeshes {
-    pub ring: Handle<Mesh>,
-    pub disc: Handle<Mesh>,
-    pub pillar: Handle<Mesh>,
-    pub orb: Handle<Mesh>,
-    pub spike: Handle<Mesh>,
-}
-
-#[derive(Component)]
-struct TransientVfx {
-    age: f32,
-    lifetime: f32,
-    start_scale: Vec3,
-    end_scale: Vec3,
-    spin: f32,
-    rise: f32,
-    base_alpha: f32,
-    base_emissive: LinearRgba,
-    material: Handle<StandardMaterial>,
-}
-
-#[derive(Component)]
-struct TransientLight {
-    age: f32,
-    lifetime: f32,
-    peak_intensity: f32,
-}
-
-pub(super) struct VfxSpec {
-    pub pos: Vec3,
-    pub rot: Quat,
-    pub start: Vec3,
-    pub end: Vec3,
-    pub life: f32,
-    pub spin: f32,
-    pub rise: f32,
-    pub color: Color,
-    pub emissive: LinearRgba,
-}
-
-fn setup_vfx_meshes(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
-    commands.insert_resource(VfxMeshes {
-        ring: meshes.add(Torus::new(0.84, 1.0)),
-        disc: meshes.add(Cylinder::new(1.0, 0.08)),
-        pillar: meshes.add(Cylinder::new(1.0, 1.0)),
-        orb: meshes.add(Sphere::new(1.0)),
-        spike: meshes.add(Cone::new(0.55, 1.0)),
-    });
-}
-
-pub(super) fn spawn_vfx(
-    commands: &mut Commands,
-    materials: &mut Assets<StandardMaterial>,
-    mesh: Handle<Mesh>,
-    s: VfxSpec,
-) {
-    let base_alpha = s.color.alpha();
-    let material = materials.add(StandardMaterial {
-        base_color: s.color,
-        emissive: s.emissive,
-        unlit: true,
-        alpha_mode: AlphaMode::Add,
-        double_sided: true,
-        cull_mode: None,
-        ..default()
-    });
-    commands.spawn((
-        Mesh3d(mesh),
-        MeshMaterial3d(material.clone()),
-        Transform::from_translation(s.pos)
-            .with_rotation(s.rot)
-            .with_scale(s.start),
-        NotShadowCaster,
-        TransientVfx {
-            age: 0.0,
-            lifetime: s.life.max(0.05),
-            start_scale: s.start,
-            end_scale: s.end,
-            spin: s.spin,
-            rise: s.rise,
-            base_alpha,
-            base_emissive: s.emissive,
-            material,
-        },
-    ));
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn spawn_beam(
-    commands: &mut Commands,
-    materials: &mut Assets<StandardMaterial>,
-    pillar_mesh: Handle<Mesh>,
-    from: Vec3,
-    to: Vec3,
-    width: f32,
-    life: f32,
-    color: Color,
-    emissive: LinearRgba,
-) {
-    let delta = to - from;
-    let length = delta.length();
-    if length < 1.0 {
-        return;
-    }
-    let mid = (from + to) * 0.5;
-    let rot = Quat::from_rotation_arc(Vec3::Y, delta / length);
-    spawn_vfx(
-        commands,
-        materials,
-        pillar_mesh,
-        VfxSpec {
-            pos: mid,
-            rot,
-            start: Vec3::new(width, length, width),
-            end: Vec3::new(width * 0.12, length, width * 0.12),
-            life,
-            spin: 0.0,
-            rise: 0.0,
-            color,
-            emissive,
-        },
-    );
-}
-
-pub(super) fn spawn_flash(
-    commands: &mut Commands,
-    pos: Vec3,
-    color: Color,
-    peak: f32,
-    range: f32,
-    life: f32,
-) {
-    commands.spawn((
-        PointLight {
-            color,
-            intensity: peak,
-            range,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_translation(pos + Vec3::Y * 45.0),
-        TransientLight {
-            age: 0.0,
-            lifetime: life.max(0.05),
-            peak_intensity: peak,
-        },
-    ));
 }
 
 fn spawn_level_up_vfx(
@@ -281,53 +159,4 @@ fn spawn_magnet_vfx(
         spawn_flash(&mut commands, pos, Color::srgb(0.4, 0.9, 1.0), 1_600_000.0, 520.0, 0.45);
     }
     *was_active = active;
-}
-
-fn tick_transient_vfx(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut query: Query<(Entity, &mut TransientVfx, &mut Transform)>,
-) {
-    let dt = time.delta_secs();
-    for (entity, mut vfx, mut transform) in &mut query {
-        vfx.age += dt;
-        if vfx.age >= vfx.lifetime {
-            commands.entity(entity).despawn();
-            continue;
-        }
-        let t = (vfx.age / vfx.lifetime).clamp(0.0, 1.0);
-        let ease = 1.0 - (1.0 - t).powi(3);
-        let fade = (1.0 - t).powi(2);
-        transform.scale = vfx.start_scale.lerp(vfx.end_scale, ease);
-        transform.translation.y += vfx.rise * dt;
-        if vfx.spin != 0.0 {
-            transform.rotate_y(vfx.spin * dt);
-        }
-        if let Some(mut mat) = materials.get_mut(&vfx.material) {
-            mat.base_color.set_alpha(vfx.base_alpha * fade);
-            mat.emissive = LinearRgba::rgb(
-                vfx.base_emissive.red * fade,
-                vfx.base_emissive.green * fade,
-                vfx.base_emissive.blue * fade,
-            );
-        }
-    }
-}
-
-fn tick_transient_lights(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut query: Query<(Entity, &mut TransientLight, &mut PointLight)>,
-) {
-    let dt = time.delta_secs();
-    for (entity, mut light, mut point) in &mut query {
-        light.age += dt;
-        if light.age >= light.lifetime {
-            commands.entity(entity).despawn();
-            continue;
-        }
-        let t = (light.age / light.lifetime).clamp(0.0, 1.0);
-        point.intensity = light.peak_intensity * (1.0 - t).powi(2);
-    }
 }

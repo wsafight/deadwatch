@@ -42,9 +42,18 @@ pub struct EnemyAction {
     pub phase: u8,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum EnemyBoltKind {
+    #[default]
+    ArcaneSpear,
+    BossCursedOrb,
+    BossSpiralOrb,
+}
+
 #[derive(Component)]
 pub struct EnemyBolt {
     pub damage: f32,
+    pub kind: EnemyBoltKind,
 }
 
 #[derive(Component)]

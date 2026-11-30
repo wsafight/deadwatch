@@ -17,6 +17,7 @@ pub struct UniqueState {
     pub dodge_max: u32,
     pub qi_hits: u32,
     pub axe_spin: f32,
+    pub weapon_surge: f32,
 }
 
 pub fn max_dodge_charges(config: &GameplayConfig, build: &PlayerBuild) -> u32 {
@@ -79,6 +80,7 @@ pub fn tick_unique(
     state.unhurt += dt;
     state.reflect = (state.reflect - dt).max(0.0);
     state.axe_spin = (state.axe_spin - dt).max(0.0);
+    state.weapon_surge = (state.weapon_surge - dt).max(0.0);
     recharge_dodge(
         &mut state,
         dt,

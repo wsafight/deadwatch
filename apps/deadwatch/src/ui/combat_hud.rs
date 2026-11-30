@@ -224,6 +224,7 @@ fn update_skill_bar(
     profile: Res<Profile>,
     kit: Res<RunKit>,
     config: Res<crate::game::GameplayConfig>,
+    overdrive: Res<survivors_gameplay::skills::Overdrive>,
     players: Query<&UniqueState, With<Player>>,
     mut roots: Query<(&mut Node, &mut BorderColor), With<SkillBarRoot>>,
     mut labels: Query<&mut Text, With<SkillBarLabel>>,
@@ -260,13 +261,26 @@ fn update_skill_bar(
     } else {
         "RECHARGING"
     };
-    let label = format!("[Space] {name}   {}/{max_charges}  ·  {status}", unique.dodge_charges);
+    let od_pct = (overdrive.energy.clamp(0.0, 1.0) * 100.0).round() as u32;
+    let od_tag = if overdrive.ready() {
+        if lang == Language::Chinese { " [Q]过载就绪!".to_owned() } else { " [Q]OD READY!".to_owned() }
+    } else if lang == Language::Chinese {
+        format!(" [Q]过载 {od_pct}%")
+    } else {
+        format!(" [Q]OD {od_pct}%")
+    };
+    let label = format!(
+        "[Space] {name} {}/{max_charges} · {status}  |{od_tag}",
+        unique.dodge_charges
+    );
     let accent = match loadout {
         "runner" => Color::srgb(0.32, 0.90, 1.0),
         "medic" => Color::srgb(0.32, 0.98, 0.58),
         "breaker" => Color::srgb(1.0, 0.48, 0.16),
         "warden" => Color::srgb(1.0, 0.78, 0.28),
         "ghost" => Color::srgb(0.78, 0.40, 1.0),
+        "necromancer" => Color::srgb(0.24, 1.0, 0.78),
+        "artificer" => Color::srgb(1.0, 0.74, 0.24),
         _ => Color::srgb(0.42, 0.88, 1.0),
     };
 

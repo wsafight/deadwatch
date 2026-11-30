@@ -99,113 +99,138 @@ pub(super) fn setup(
             root.spawn(Node {
                 width: percent(100),
                 flex_grow: 1.0,
+                min_width: px(0),
                 min_height: px(0),
                 flex_direction: FlexDirection::Row,
-                column_gap: px(18),
+                column_gap: px(16),
+                overflow: Overflow::clip(),
                 ..default()
             })
             .with_children(|stage| {
-                // LEFT COLUMN: Hero Showcase + 6-Hero Roster Grid
+                // LEFT COLUMN: Hero Showcase + 2x3 Hero Roster Grid
                 stage
                     .spawn((
                         Node {
-                            width: percent(39),
+                            width: percent(40),
+                            min_width: px(0),
                             height: percent(100),
-                            padding: UiRect::all(px(18)),
+                            padding: UiRect::all(px(14)),
                             flex_direction: FlexDirection::Column,
                             justify_content: JustifyContent::SpaceBetween,
-                            row_gap: px(14),
+                            row_gap: px(10),
                             border: UiRect::all(px(1)),
                             border_radius: theme::radius_lg(),
+                            overflow: Overflow::clip(),
                             ..default()
                         },
                         BackgroundColor(Color::srgba(0.07, 0.065, 0.075, 0.90)),
                         BorderColor::all(Color::srgba(0.86, 0.66, 0.34, 0.38)),
                     ))
                     .with_children(|left| {
-                        // Selected Hero Spotlight
+                        // Selected Hero Spotlight (Portrait + Title row, then full-width Skill Blurb)
                         left.spawn(Node {
                             width: percent(100),
-                            flex_direction: FlexDirection::Row,
-                            column_gap: px(14),
-                            align_items: AlignItems::FlexStart,
+                            min_width: px(0),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(10),
                             ..default()
                         })
-                        .with_children(|spot| {
-                            spot.spawn((
-                                Node {
-                                    width: px(108),
-                                    height: px(108),
-                                    flex_shrink: 0.0,
-                                    border: UiRect::all(px(2)),
-                                    border_radius: theme::radius(),
-                                    overflow: Overflow::clip(),
-                                    ..default()
-                                },
-                                BorderColor::all(Color::srgba(0.92, 0.72, 0.36, 0.78)),
-                                BackgroundColor(Color::srgb(0.05, 0.05, 0.06)),
-                            ))
-                            .with_child((
-                                HallShowcasePortrait,
-                                ImageNode::new(server.load("textures/portraits/survivor.png")),
-                                Node {
+                        .with_children(|spot_col| {
+                            spot_col
+                                .spawn(Node {
                                     width: percent(100),
-                                    height: percent(100),
-                                    ..default()
-                                },
-                            ));
-
-                            spot.spawn(Node {
-                                flex_grow: 1.0,
-                                flex_shrink: 1.0,
-                                min_width: px(0),
-                                flex_direction: FlexDirection::Column,
-                                row_gap: px(8),
-                                ..default()
-                            })
-                            .with_children(|info| {
-                                info.spawn(Node {
-                                    width: percent(100),
+                                    min_width: px(0),
                                     flex_direction: FlexDirection::Row,
+                                    column_gap: px(12),
                                     align_items: AlignItems::Center,
-                                    column_gap: px(10),
                                     ..default()
                                 })
-                                .with_children(|row| {
-                                    row.spawn((
-                                        HallShowcaseWeapon,
+                                .with_children(|spot| {
+                                    spot.spawn((
+                                        Node {
+                                            width: px(76),
+                                            height: px(76),
+                                            flex_shrink: 0.0,
+                                            border: UiRect::all(px(2)),
+                                            border_radius: theme::radius(),
+                                            overflow: Overflow::clip(),
+                                            ..default()
+                                        },
+                                        BorderColor::all(Color::srgba(0.92, 0.72, 0.36, 0.78)),
+                                        BackgroundColor(Color::srgb(0.05, 0.05, 0.06)),
+                                    ))
+                                    .with_child((
+                                        HallShowcasePortrait,
                                         ImageNode::new(
-                                            server.load("textures/icons/weapons/pistol.png"),
+                                            server.load("textures/portraits/survivor.png"),
                                         ),
                                         Node {
-                                            width: px(32),
-                                            height: px(32),
-                                            flex_shrink: 0.0,
+                                            width: percent(100),
+                                            height: percent(100),
                                             ..default()
                                         },
                                     ));
-                                    row.spawn((
-                                        HallShowcaseName,
-                                        Text::new(""),
-                                        TextFont::from_font_size(19.0),
-                                        TextColor(theme::ink()),
-                                    ));
+
+                                    spot.spawn(Node {
+                                        flex_grow: 1.0,
+                                        min_width: px(0),
+                                        flex_direction: FlexDirection::Row,
+                                        align_items: AlignItems::Center,
+                                        column_gap: px(10),
+                                        ..default()
+                                    })
+                                    .with_children(|row| {
+                                        row.spawn((
+                                            HallShowcaseWeapon,
+                                            ImageNode::new(
+                                                server.load("textures/icons/weapons/pistol.png"),
+                                            ),
+                                            Node {
+                                                width: px(30),
+                                                height: px(30),
+                                                flex_shrink: 0.0,
+                                                ..default()
+                                            },
+                                        ));
+                                        row.spawn((
+                                            HallShowcaseName,
+                                            Text::new(""),
+                                            TextFont::from_font_size(18.0),
+                                            TextColor(theme::ink()),
+                                        ));
+                                    });
                                 });
-                                info.spawn((
+
+                            // Full-width recessed skill & mastery card
+                            spot_col
+                                .spawn((
+                                    Node {
+                                        width: percent(100),
+                                        min_width: px(0),
+                                        padding: UiRect::axes(px(12), px(9)),
+                                        border: UiRect::left(px(3)),
+                                        border_radius: theme::radius(),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgba(0.04, 0.04, 0.055, 0.90)),
+                                    BorderColor::all(Color::srgba(0.92, 0.72, 0.36, 0.75)),
+                                ))
+                                .with_child((
                                     HallShowcaseMeta,
                                     Text::new(""),
-                                    TextFont::from_font_size(13.0),
+                                    TextFont::from_font_size(12.5),
                                     TextColor(theme::muted()),
                                 ));
-                            });
                         });
 
-                        // 6-Hero Roster Selector Grid
+                        // 6-Hero Roster Selector (CSS Grid 2x3 — never overflows!)
                         left.spawn(Node {
                             width: percent(100),
-                            flex_wrap: FlexWrap::Wrap,
-                            column_gap: px(10),
-                            row_gap: px(10),
+                            min_width: px(0),
+                            display: Display::Grid,
+                            grid_template_columns: RepeatedGridTrack::flex(2, 1.0),
+                            column_gap: px(8),
+                            row_gap: px(8),
                             ..default()
                         })
                         .with_children(|grid| {
@@ -216,14 +241,16 @@ pub(super) fn setup(
                                     Button,
                                     action.clone(),
                                     Node {
-                                        width: percent(48),
-                                        min_height: px(74),
-                                        padding: UiRect::all(px(8)),
+                                        width: percent(100),
+                                        min_width: px(0),
+                                        height: px(60),
+                                        padding: UiRect::axes(px(8), px(6)),
                                         flex_direction: FlexDirection::Row,
                                         align_items: AlignItems::Center,
-                                        column_gap: px(10),
+                                        column_gap: px(8),
                                         border: UiRect::all(px(1)),
                                         border_radius: theme::radius(),
+                                        overflow: Overflow::clip(),
                                         ..default()
                                     },
                                     BackgroundColor(theme::surface()),
@@ -233,8 +260,8 @@ pub(super) fn setup(
                                     tile.spawn((
                                         ImageNode::new(server.load(portrait)),
                                         Node {
-                                            width: px(54),
-                                            height: px(54),
+                                            width: px(44),
+                                            height: px(44),
                                             flex_shrink: 0.0,
                                             ..default()
                                         },
@@ -243,7 +270,7 @@ pub(super) fn setup(
                                         HallLabel(action),
                                         Text::new(""),
                                         TextFont {
-                                            font_size: FontSize::Px(13.0),
+                                            font_size: FontSize::Px(12.5),
                                             ..default()
                                         },
                                         TextColor(theme::ink()),
@@ -258,23 +285,28 @@ pub(super) fn setup(
                     .spawn((
                         Node {
                             flex_grow: 1.0,
+                            min_width: px(0),
                             height: percent(100),
-                            padding: UiRect::all(px(18)),
+                            padding: UiRect::all(px(14)),
                             flex_direction: FlexDirection::Column,
-                            row_gap: px(14),
+                            row_gap: px(12),
                             border: UiRect::all(px(1)),
                             border_radius: theme::radius_lg(),
+                            overflow: Overflow::clip(),
                             ..default()
                         },
                         BackgroundColor(Color::srgba(0.07, 0.065, 0.075, 0.90)),
                         BorderColor::all(Color::srgba(0.86, 0.66, 0.34, 0.38)),
                     ))
                     .with_children(|right| {
-                        // Tab Strip
+                        // Tab Strip (CSS Grid 3 equal tabs)
                         right
                             .spawn(Node {
                                 width: percent(100),
-                                column_gap: px(10),
+                                min_width: px(0),
+                                display: Display::Grid,
+                                grid_template_columns: RepeatedGridTrack::flex(3, 1.0),
+                                column_gap: px(8),
                                 ..default()
                             })
                             .with_children(|tabs| {
@@ -284,8 +316,9 @@ pub(super) fn setup(
                                         Button,
                                         action.clone(),
                                         Node {
-                                            flex_grow: 1.0,
-                                            height: px(42),
+                                            width: percent(100),
+                                            min_width: px(0),
+                                            height: px(40),
                                             justify_content: JustifyContent::Center,
                                             align_items: AlignItems::Center,
                                             border: UiRect::all(px(1)),
@@ -299,7 +332,7 @@ pub(super) fn setup(
                                         HallLabel(action),
                                         Text::new(""),
                                         TextFont {
-                                            font_size: FontSize::Px(14.0),
+                                            font_size: FontSize::Px(13.5),
                                             ..default()
                                         },
                                         TextColor(theme::ink()),
@@ -307,15 +340,17 @@ pub(super) fn setup(
                                 }
                             });
 
-                        // Tab 1: Forge (2-column upgrade cards)
+                        // Tab 1: Forge (CSS Grid 3 equal columns — all 15 upgrades fit cleanly!)
                         right
                             .spawn((
                                 HallTabBody(HallTab::Forge),
                                 Node {
                                     width: percent(100),
+                                    min_width: px(0),
                                     flex_grow: 1.0,
-                                    flex_wrap: FlexWrap::Wrap,
-                                    align_content: AlignContent::FlexStart,
+                                    display: Display::Grid,
+                                    grid_template_columns: RepeatedGridTrack::flex(3, 1.0),
+                                    align_content: AlignContent::Start,
                                     column_gap: px(10),
                                     row_gap: px(10),
                                     overflow: Overflow::scroll_y(),
@@ -327,9 +362,9 @@ pub(super) fn setup(
                                     card_button(
                                         grid,
                                         HallAction::Upgrade(upgrade.id.clone()),
-                                        percent(48.5),
-                                        68.0,
-                                        13.5,
+                                        percent(100),
+                                        64.0,
+                                        13.0,
                                     );
                                 }
                             });
@@ -403,91 +438,49 @@ pub(super) fn setup(
                 BorderColor::all(Color::srgba(0.86, 0.66, 0.34, 0.45)),
             ))
             .with_children(|footer| {
-                footer.spawn((
-                    HallFooterSummary,
-                    Text::new(""),
-                    TextFont::from_font_size(14.0),
-                    TextColor(theme::ink()),
-                ));
+                footer.spawn((HallFooterSummary, Text::new(""), TextFont::from_font_size(14.0), TextColor(theme::ink())));
                 footer
                     .spawn((
-                        Button,
-                        HallAction::StartRun,
+                        Button, HallAction::StartRun,
                         Node {
-                            min_width: px(240),
-                            height: px(48),
-                            padding: UiRect::axes(px(26), px(10)),
-                            justify_content: JustifyContent::Center,
-                            align_items: AlignItems::Center,
-                            border: UiRect::all(px(1.5)),
-                            border_radius: theme::radius(),
-                            ..default()
+                            min_width: px(210), height: px(46), padding: UiRect::axes(px(22), px(8)),
+                            justify_content: JustifyContent::Center, align_items: AlignItems::Center,
+                            border: UiRect::all(px(1.5)), border_radius: theme::radius(), ..default()
                         },
                         BackgroundColor(Color::srgb(0.48, 0.13, 0.11)),
                         BorderColor::all(Color::srgba(1.0, 0.78, 0.42, 0.90)),
                     ))
-                    .with_child((
-                        HallLabel(HallAction::StartRun),
-                        Text::new("START RUN"),
-                        TextFont::from_font_size(16.0),
-                        TextColor(Color::srgb(1.0, 0.94, 0.84)),
-                    ));
+                    .with_child((HallLabel(HallAction::StartRun), Text::new("START RUN"), TextFont::from_font_size(16.0), TextColor(Color::srgb(1.0, 0.94, 0.84))));
             });
         });
 }
 
-fn card_button(
-    parent: &mut ChildSpawnerCommands,
-    action: HallAction,
-    width: Val,
-    min_height: f32,
-    font_size: f32,
-) {
+fn card_button(parent: &mut ChildSpawnerCommands, action: HallAction, width: Val, min_h: f32, fs: f32) {
     parent
         .spawn((
-            Button,
-            action.clone(),
+            Button, action.clone(),
             Node {
-                width,
-                min_height: px(min_height),
-                padding: UiRect::axes(px(16), px(10)),
+                width, min_width: px(0), min_height: px(min_h),
+                padding: UiRect::axes(px(14), px(8)),
                 align_items: AlignItems::Center,
-                border: UiRect::all(px(1)),
-                border_radius: theme::radius(),
-                ..default()
+                border: UiRect::all(px(1)), border_radius: theme::radius(),
+                overflow: Overflow::clip(), ..default()
             },
-            BackgroundColor(theme::surface()),
-            BorderColor::all(theme::border()),
+            BackgroundColor(theme::surface()), BorderColor::all(theme::border()),
         ))
-        .with_child((
-            HallLabel(action),
-            Text::new(""),
-            TextFont::from_font_size(font_size),
-            TextColor(theme::ink()),
-        ));
+        .with_child((HallLabel(action), Text::new(""), TextFont::from_font_size(fs), TextColor(theme::ink())));
 }
 
 fn small_button(parent: &mut ChildSpawnerCommands, action: HallAction, label: &str) {
     parent
         .spawn((
-            Button,
-            action.clone(),
+            Button, action.clone(),
             Node {
-                height: px(36),
-                padding: UiRect::axes(px(16), px(6)),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(1)),
-                border_radius: theme::radius(),
-                ..default()
+                height: px(34), padding: UiRect::axes(px(14), px(5)),
+                justify_content: JustifyContent::Center, align_items: AlignItems::Center,
+                border: UiRect::all(px(1)), border_radius: theme::radius(), ..default()
             },
-            BackgroundColor(theme::surface()),
-            BorderColor::all(theme::border()),
+            BackgroundColor(theme::surface()), BorderColor::all(theme::border()),
         ))
-        .with_child((
-            HallLabel(action),
-            Text::new(label),
-            TextFont::from_font_size(13.5),
-            TextColor(theme::ink()),
-        ));
+        .with_child((HallLabel(action), Text::new(label), TextFont::from_font_size(13.0), TextColor(theme::ink())));
 }

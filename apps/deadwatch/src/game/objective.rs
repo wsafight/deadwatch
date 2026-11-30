@@ -144,6 +144,7 @@ pub fn steer_boss(
     arena: Res<super::map::Arena>,
     config: Res<GameplayConfig>,
     time: Res<Time<Fixed>>,
+    mut skill_events: MessageWriter<super::EnemySkillEvent>,
     players: Query<&WorldPosition, With<Player>>,
     active_enemies: Query<(), (With<Enemy>, Without<InactiveEnemy>)>,
     mut bosses: Query<
@@ -180,6 +181,16 @@ pub fn steer_boss(
                 (arena.waypoint(position.0, player.0, 52.0) - position.0).normalize_or_zero();
         } else if phase == 3 && before < 5.2 && boss.timer >= 5.2 {
             boss.direction = Vec2::from_angle(boss.direction.to_angle() + 1.8);
+            skill_events.write(super::EnemySkillEvent::BossChargeStart {
+                origin: position.0,
+                dir: boss.direction,
+            });
+        }
+        if before < 4.0 && boss.timer >= 4.0 {
+            skill_events.write(super::EnemySkillEvent::BossChargeStart {
+                origin: position.0,
+                dir: boss.direction,
+            });
         }
 
         // Phase 2 & 3 radial bolt barrage after the primary charge.
@@ -193,7 +204,12 @@ pub fn steer_boss(
                 base_angle,
                 235.0,
                 config.boss.contact_damage * 0.72,
+                super::EnemyBoltKind::BossCursedOrb,
             );
+            skill_events.write(super::EnemySkillEvent::BossBarrage {
+                origin: position.0,
+                spiral: false,
+            });
         }
 
         // Phase 3 secondary spiral barrage + Hunter escort summon after second charge.
@@ -206,7 +222,12 @@ pub fn steer_boss(
                 base_angle,
                 265.0,
                 config.boss.contact_damage * 0.78,
+                super::EnemyBoltKind::BossSpiralOrb,
             );
+            skill_events.write(super::EnemySkillEvent::BossBarrage {
+                origin: position.0,
+                spiral: true,
+            });
             for side in [-1.0_f32, 1.0] {
                 if enemy_count >= config.spawning.max_enemies {
                     break;
@@ -235,6 +256,7 @@ pub fn steer_boss(
                     RunEntity,
                     WorldPosition(spawn_pos),
                 ));
+                skill_events.write(super::EnemySkillEvent::BossSummon { pos: spawn_pos });
                 enemy_count += 1;
             }
         }
@@ -264,16 +286,17 @@ fn spawn_boss_barrage(
     base_angle: f32,
     speed: f32,
     damage: f32,
+    kind: super::EnemyBoltKind,
 ) {
     for i in 0..count {
         let angle = base_angle + TAU * (i as f32 / count as f32);
         let dir = Vec2::from_angle(angle);
         commands.spawn((
-            EnemyBolt { damage },
+            EnemyBolt { damage, kind },
             RunEntity,
             WorldPosition(origin + dir * 28.0),
             Velocity(dir * speed),
-            Lifetime { remaining: 2.2 },
+            Lifetime { remaining: 2.3 },
             Collider { radius: 8.5 },
         ));
     }

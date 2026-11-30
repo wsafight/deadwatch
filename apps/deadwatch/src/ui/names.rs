@@ -30,7 +30,14 @@ pub(super) fn item_description(language: Language, id: &str, fallback: &str) -> 
         "armor" => "物理护甲 +12".into(),
         "lifesteal" => "将 2% 武器伤害转化为生命".into(),
         "pulse" => "每 3 秒脉冲伤害 +16".into(),
-        "echo" | "gale" | "first_aid" | "combust" | "iron_wall" | "weakness" => "专属能力".into(),
+        "echo"
+        | "gale"
+        | "first_aid"
+        | "combust"
+        | "iron_wall"
+        | "weakness"
+        | "soul_harvest"
+        | "overclock" => "专属能力".into(),
         _ if fallback == "Unique ability" => "专属能力".into(),
         _ if fallback == "Character or shared skill" => "角色或共享技能".into(),
         _ => fallback.to_string(),
@@ -91,6 +98,13 @@ fn chinese_name(id: &str) -> Option<&'static str> {
         "combust" => "燃爆",
         "iron_wall" => "铁壁",
         "weakness" => "弱点",
+        "soul_harvest" => "收魂",
+        "overclock" => "超频",
+        "soul_lantern" => "引魂灯",
+        "clockwork_gear" => "发条齿轮",
+        "lone_wolf" => "孤狼信条",
+        "elemental_loop" => "元素回响",
+        "overdrive_core" => "过载核心",
         "tempest" => "风暴过载",
         "whiteout" => "白化",
         "bastion" => "堡垒",

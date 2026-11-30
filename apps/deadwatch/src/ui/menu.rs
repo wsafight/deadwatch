@@ -142,11 +142,12 @@ fn handle(
         Screen::Confirm => vec![MenuAction::Cancel, MenuAction::Confirm],
     };
     if menu || view.confirm {
-        if keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::Tab) {
-            view.focus = (view.focus + 1) % actions.len();
-        } else if keys.just_pressed(KeyCode::ArrowUp) {
-            view.focus = (view.focus + actions.len() - 1) % actions.len();
-        }
+        view.focus = survivors_ui::widgets::step_focus(
+            view.focus,
+            actions.len(),
+            keys.just_pressed(KeyCode::ArrowDown) || keys.just_pressed(KeyCode::Tab),
+            keys.just_pressed(KeyCode::ArrowUp),
+        );
         if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
             action = actions.get(view.focus).copied();
         }
@@ -344,7 +345,21 @@ fn update(
                 .unwrap_or("")
                 .to_owned()
         } else if let Some(label) = button_label {
-            menu_action_text(language, label.0).into()
+            let progress = &profile.data().progress;
+            let has_progress = progress.credits() > 0
+                || progress.counter(config.metagame.rewards.run_counter.as_str()) > 0;
+            match label.0 {
+                MenuAction::Start if has_progress => {
+                    let hero = super::heroes::hero_name(language, progress.selected().as_str());
+                    if hero.is_empty() {
+                        t(language, UiText::ContinueGame).into()
+                    } else {
+                        format!("{} · {hero}", t(language, UiText::ContinueGame))
+                    }
+                }
+                MenuAction::Camp => t(language, UiText::CampSelect).into(),
+                other => menu_action_text(language, other).into(),
+            }
         } else if let Some(heading) = heading {
             match heading.0 {
                 Screen::Home => "DEADWATCH",

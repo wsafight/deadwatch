@@ -35,7 +35,7 @@ pub fn roll_choices(
         .loadout
         .as_ref()
         .and_then(|id| framework.metagame.loadout(id.as_str()));
-    let mut candidates = candidates(build, arsenal, catalog, loadout, kit.mastery, augments);
+    let mut candidates = candidates(build, arsenal, catalog, loadout, kit.mastery, augments, rng);
     if !avoid.is_empty() && candidates.len() > avoid.len() + 2 {
         candidates.retain(|choice| !avoid.contains(choice));
     }
@@ -46,6 +46,29 @@ pub fn roll_choices(
         .expect("bounded game upgrade offer");
 }
 
+/// Weapons permitted for each hero archetype: signature starting weapon + 2 complementary options.
+fn class_allowed_weapons(loadout_id: &str) -> &'static [&'static str] {
+    match loadout_id {
+        "survivor" => &["pistol", "nova", "scattergun"],
+        "runner" => &["sword", "blades", "pistol"],
+        "medic" => &["nova", "blades", "pistol"],
+        "breaker" => &["scattergun", "nova", "axe"],
+        "warden" => &["axe", "sword", "nova"],
+        "ghost" => &["blades", "sword", "pistol"],
+        "necromancer" => &["nova", "blades", "axe"],
+        "artificer" => &["pistol", "scattergun", "nova"],
+        _ => &["pistol", "blades", "scattergun", "nova", "sword", "axe"],
+    }
+}
+
+fn mastery_bonus_weapon(loadout_id: &str) -> &'static str {
+    match loadout_id {
+        "runner" | "warden" => "nova",
+        "necromancer" => "pistol",
+        _ => "blades",
+    }
+}
+
 fn candidates(
     build: &PlayerBuild,
     arsenal: &Arsenal,
@@ -53,13 +76,22 @@ fn candidates(
     loadout: Option<&LoadoutDefinition>,
     mastery: u32,
     augments: &AugmentState,
+    rng: &mut RunRng,
 ) -> Vec<UpgradeChoice> {
     let mut out = Vec::new();
-    let complete = loadout.is_none_or(|d| d.kit_complete(|id| build.rank(id)));
-    let weapons = catalog
-        .weapons
-        .iter()
-        .filter(|w| arsenal.0.can_upgrade(&w.id, w.levels.len() as u32));
+    let allowed = loadout.map(|d| class_allowed_weapons(d.id.as_str()));
+    let bonus = (mastery >= 5).then(|| loadout.map(|d| mastery_bonus_weapon(d.id.as_str()))).flatten();
+    let weapons = catalog.weapons.iter().filter(|w| {
+        let is_starting = loadout.is_some_and(|d| {
+            d.starting_weapons
+                .iter()
+                .any(|id| id.as_str() == w.id.as_str())
+        });
+        let class_ok = is_starting
+            || bonus == Some(w.id.as_str())
+            || allowed.is_none_or(|list| list.contains(&w.id.as_str()));
+        class_ok && arsenal.0.can_upgrade(&w.id, w.levels.len() as u32)
+    });
     out.extend(weapons.map(|w| UpgradeChoice::Weapon(w.id.parse().expect("validated weapon ID"))));
     if let Some(loadout) = loadout {
         if let Some(id) = &loadout.unique_ability
@@ -73,32 +105,13 @@ fn candidates(
             }
         }
     }
-    if complete {
-        let learned = learned_hud(build);
-        for skill in build
-            .skills
-            .skills
-            .iter()
-            .filter(|s| s.role == SkillRole::Active)
-        {
-            let id = skill.id.as_str();
-            if loadout.is_some_and(|d| d.kit_skills().iter().any(|k| k.as_str() == id)) {
-                continue;
-            }
-            if !build.available(id) {
-                continue;
-            }
-            if build.rank(id) == 0 && learned >= 4 {
-                continue;
-            }
-            out.push(UpgradeChoice::Passive(skill.id.clone()));
-        }
-        out.extend(passive_choices(build));
-        out.extend(augment_choices(build, loadout, augments));
-    } else if mastery >= 7
-        && let Some(passive) = passive_choices(build).into_iter().next()
-    {
-        out.push(passive);
+    // Offer build passives alongside a bounded sample of skill augments so augments never flood the pool.
+    out.extend(passive_choices(build));
+    let mut augs = augment_choices(build, loadout, augments, mastery);
+    let max_augs = 2;
+    for _ in 0..max_augs.min(augs.len()) {
+        let idx = rng.index(augs.len());
+        out.push(augs.swap_remove(idx));
     }
     out
 }
@@ -128,8 +141,10 @@ fn augment_choices(
     build: &PlayerBuild,
     loadout: Option<&LoadoutDefinition>,
     augments: &AugmentState,
+    mastery: u32,
 ) -> Vec<UpgradeChoice> {
-    if augments.bindings().len() >= 2 {
+    let limit = if mastery >= 8 { 3 } else { 2 };
+    if augments.bindings().len() >= limit {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -156,15 +171,6 @@ fn augment_choices(
         }
     }
     out
-}
-
-fn learned_hud(build: &PlayerBuild) -> usize {
-    build
-        .skills
-        .skills
-        .iter()
-        .filter(|s| s.role == SkillRole::Active && build.rank(s.id.as_str()) > 0)
-        .count()
 }
 
 fn learned_ids(build: &PlayerBuild, loadout: Option<&LoadoutDefinition>) -> Vec<ContentId> {

@@ -129,9 +129,13 @@ pub fn resolve_damage(
     mut pending: ResMut<survivors_gameplay::skills::OnHitPending>,
     mut stats: ResMut<super::RunStats>,
     overdrive: Res<survivors_gameplay::skills::Overdrive>,
+    inventory: Option<Res<survivors_gameplay::metagame::ItemInventory>>,
     mut ordered: Local<Vec<(u64, DamageMessage)>>,
 ) {
     let origin = players.single().map_or(Vec2::ZERO, |p| p.0);
+    let elemental_loop = inventory
+        .as_deref()
+        .is_some_and(|inv| inv.rank("elemental_loop") > 0);
     ordered.clear();
     ordered.extend(damage.read().map(|hit| {
         (
@@ -238,6 +242,9 @@ pub fn resolve_damage(
         if let Some(id) = reaction {
             stats.last_reaction = id;
             stats.reaction_damage += outcome.amount * 0.2;
+            if elemental_loop && let Ok(mut unique) = uniques.single_mut() {
+                unique.dodge_recharge = (unique.dodge_recharge - 0.45).max(0.0);
+            }
             match id {
                 "MELT" => stats.melt += 1,
                 "SHATTER" => stats.shatter += 1,

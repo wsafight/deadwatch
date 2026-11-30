@@ -327,7 +327,7 @@ mod tests {
 
         let pacing = config.spawning.pacing();
         assert_eq!(pacing.batch(0.0), 1);
-        assert_eq!(pacing.batch(500.0), 4);
-        assert!((pacing.interval(500.0) - 0.305).abs() < 0.001);
+        assert_eq!(pacing.batch(500.0), config.spawning.maximum_batch);
+        assert!((pacing.interval(500.0) - config.spawning.minimum_interval).abs() < 0.001);
     }
 }

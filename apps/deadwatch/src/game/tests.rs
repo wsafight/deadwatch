@@ -221,6 +221,7 @@ fn defeated_feedback_survives_pool_release_and_is_emitted_once() {
         .init_resource::<framework::FrameworkConfig>()
         .add_message::<ActorDefeated>()
         .add_message::<DamageMessage>()
+        .add_message::<EnemySkillEvent>()
         .add_systems(Update, resolve_enemy_deaths);
     let position = Vec2::new(60.0, 90.0);
     let enemy = app

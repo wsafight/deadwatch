@@ -7,6 +7,9 @@ mod particles;
 mod polish;
 mod sprites;
 mod vfx;
+mod vfx_arts;
+mod vfx_enemies;
+mod vfx_enemy_skills;
 mod vfx_skills;
 mod visuals;
 mod weapons;
@@ -30,7 +33,7 @@ use crate::app_state::GameState;
 use visuals::{
     animate_visuals, attach_altar_visuals, attach_enemy_visuals, attach_gem_visuals,
     attach_gold_visuals, attach_healing_visuals, attach_player_visual, attach_prop_visuals,
-    hide_inactive_visuals, sync_telegraphs,
+    hide_inactive_visuals,
 };
 use weapons::{
     attach_orbital_visuals, attach_projectile_visuals, emit_weapon_trails, orient_weapon_visuals,
@@ -76,6 +79,7 @@ impl Plugin for PresentationPlugin {
                     adapters::sync_policy.in_set(Set::Policy),
                     adapters::report_model_loads,
                     emit_weapon_trails,
+                    sync_curse_lighting,
                 ),
             )
             .configure_sets(
@@ -97,7 +101,6 @@ impl Plugin for PresentationPlugin {
                     attach_healing_visuals,
                     attach_altar_visuals,
                     attach_prop_visuals,
-                    sync_telegraphs,
                 )
                     .chain()
                     .in_set(Set::Proxies),
@@ -118,6 +121,40 @@ impl Plugin for PresentationPlugin {
     }
 }
 
+fn sync_curse_lighting(
+    curse: Res<crate::game::curse::RunCurse>,
+    mut ambient: ResMut<GlobalAmbientLight>,
+    mut lights: Query<&mut DirectionalLight>,
+    mut last: Local<Option<crate::game::curse::CurseTier>>,
+) {
+    if *last == Some(curse.tier) {
+        return;
+    }
+    *last = Some(curse.tier);
+    let (amb_col, amb_bright, dir_col) = match curse.tier {
+        crate::game::curse::CurseTier::Standard => (
+            Color::srgb(0.60, 0.64, 0.76),
+            210.0,
+            Color::srgb(0.96, 0.90, 0.80),
+        ),
+        crate::game::curse::CurseTier::BloodMoon => (
+            Color::srgb(0.78, 0.36, 0.34),
+            195.0,
+            Color::srgb(1.0, 0.62, 0.52),
+        ),
+        crate::game::curse::CurseTier::Abyss => (
+            Color::srgb(0.52, 0.38, 0.82),
+            185.0,
+            Color::srgb(0.74, 0.64, 1.0),
+        ),
+    };
+    ambient.color = amb_col;
+    ambient.brightness = amb_bright;
+    for mut light in &mut lights {
+        light.color = dir_col;
+    }
+}
+
 #[derive(Resource)]
 struct VisualAssets {
     gem_mesh: Handle<Mesh>,
@@ -126,8 +163,6 @@ struct VisualAssets {
     gem_material: Handle<StandardMaterial>,
     gold_material: Handle<StandardMaterial>,
     healing_material: Handle<StandardMaterial>,
-    telegraph_mesh: Handle<Mesh>,
-    telegraph_material: Handle<StandardMaterial>,
     altar_material: Handle<StandardMaterial>,
 }
 
@@ -223,14 +258,6 @@ fn setup_scene(
         gem_material: materials.add(glow(Color::srgb(0.35, 0.78, 1.0), 10.0)),
         gold_material: materials.add(glow(Color::srgb(1.0, 0.78, 0.22), 8.0)),
         healing_material: materials.add(glow(Color::srgb(0.25, 1.0, 0.48), 8.0)),
-        telegraph_mesh: meshes.add(Cuboid::new(18.0, 1.4, 110.0)),
-        telegraph_material: materials.add(StandardMaterial {
-            base_color: Color::srgba(1.0, 0.55, 0.12, 0.55),
-            emissive: LinearRgba::rgb(4.0, 1.6, 0.2),
-            alpha_mode: AlphaMode::Blend,
-            unlit: true,
-            ..default()
-        }),
         altar_material: materials.add(glow(Color::srgb(0.35, 0.95, 0.62), 7.0)),
     });
 }

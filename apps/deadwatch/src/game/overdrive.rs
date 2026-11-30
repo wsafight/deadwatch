@@ -42,7 +42,7 @@ pub fn tick_overdrive(
     time: Res<Time<Fixed>>,
     index: Res<EnemySpatialIndex>,
     profile: Res<Profile>,
-    input: Res<InputFrame>,
+    mut input: ResMut<InputFrame>,
     mut overdrive: ResMut<Overdrive>,
     mut stats: ResMut<RunStats>,
     mut actors: Query<
@@ -65,11 +65,12 @@ pub fn tick_overdrive(
     mut feedback: MessageWriter<SkillFeedback>,
 ) {
     overdrive.tick(time.delta_secs());
+    let pressed = std::mem::take(&mut input.overdrive);
     if !overdrive.ready() {
         return;
     }
     let auto = profile.data().overdrive_auto;
-    if !auto && !input.overdrive {
+    if !auto && !pressed {
         return;
     }
     let Ok((actor, position, health, allegiance, mut barrier)) = actors.single_mut() else {

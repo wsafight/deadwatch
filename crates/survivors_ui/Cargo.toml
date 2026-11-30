@@ -1,0 +1,14 @@
+[package]
+name = "survivors_ui"
+version.workspace = true
+edition.workspace = true
+description = "Reusable Bevy UI primitives, theme tokens, responsive scaling, and scroll helpers for survivors hosts"
+
+[features]
+default = []
+theme = ["bevy/ui", "bevy/bevy_asset", "bevy/bevy_window"]
+scroll = ["bevy/ui"]
+
+[dependencies]
+bevy.workspace = true
+survivors_core.workspace = true

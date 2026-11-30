@@ -18,17 +18,35 @@ pub(super) fn title(
                 .upgrade(id.as_str())
                 .map(|u| u.name.as_str())
                 .unwrap_or("");
-            item_name(language, id.as_str(), fallback)
+            let is_skill = build.skills.skills.iter().any(|s| s.id == *id);
+            let tag = match (language, is_skill) {
+                (Language::Chinese, true) => "【技能】",
+                (Language::Chinese, false) => "【被动】",
+                (Language::English, true) => "[SKILL] ",
+                (Language::English, false) => "[PASSIVE] ",
+            };
+            format!("{tag}{}", item_name(language, id.as_str(), fallback))
         }
         UpgradeKind::Weapon(id) => {
             let fallback = catalog
                 .find(id.as_str())
                 .map(|(_, w)| w.name.as_str())
                 .unwrap_or("");
-            item_name(language, id.as_str(), fallback)
+            let tag = match language {
+                Language::Chinese => "【武器】",
+                Language::English => "[WEAPON] ",
+            };
+            format!("{tag}{}", item_name(language, id.as_str(), fallback))
         }
         UpgradeKind::Augment { id, .. } => {
-            item_name(language, id.as_str(), &id.as_str().to_ascii_uppercase())
+            let tag = match language {
+                Language::Chinese => "【铭文】",
+                Language::English => "[RUNE] ",
+            };
+            format!(
+                "{tag}{}",
+                item_name(language, id.as_str(), &id.as_str().to_ascii_uppercase())
+            )
         }
     }
 }

@@ -95,22 +95,44 @@ pub fn sync_orbiting_weapons(
 }
 
 pub fn spin_axe(
+    stats: Res<super::super::RunStats>,
     catalog: Res<WeaponCatalog>,
+    arsenal: Res<Arsenal>,
+    build: Res<PlayerBuild>,
     players: Query<&crate::game::unique::UniqueState, With<Player>>,
     mut orbitals: Query<&mut OrbitingWeapon>,
 ) {
-    let spinning = players
+    let (spinning, surging) = players
         .single()
         .ok()
-        .is_some_and(|state| state.axe_spin > 0.0);
+        .map_or((false, false), |state| {
+            (state.axe_spin > 0.0, state.weapon_surge > 0.0)
+        });
+    let breath = (stats.elapsed * 2.5).sin() * 0.5 + 0.5;
     for mut orbital in &mut orbitals {
         let Some(weapon) = catalog.weapons.get(orbital.weapon) else {
             continue;
         };
-        if weapon.id.as_str() != "axe" {
-            continue;
-        };
-        orbital.angular_speed = if spinning { TAU / 1.25 } else { 0.0 };
+        if weapon.id.as_str() == "axe" {
+            orbital.angular_speed = if spinning { TAU / 1.25 } else { 0.0 };
+        } else if weapon.id.as_str() == "blades" {
+            let WeaponBehavior::Orbital(def) = &weapon.behavior else {
+                continue;
+            };
+            orbital.angular_speed = if surging {
+                def.angular_speed * 1.75
+            } else {
+                def.angular_speed
+            };
+            if orbital.count >= 3 || surging {
+                let level = arsenal.level(weapon);
+                let evo_bonus = crate::game::evolution::evolved(weapon, level, &build)
+                    .map_or(0.0, |e| e.orbit_radius_bonus);
+                let base = def.orbit_radius + evo_bonus;
+                let surge_mul = if surging { 1.22 } else { 1.0 };
+                orbital.orbit_radius = base * (0.86 + breath * 0.62) * surge_mul;
+            }
+        }
     }
 }
 

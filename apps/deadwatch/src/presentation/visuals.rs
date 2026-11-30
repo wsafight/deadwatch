@@ -1,22 +1,19 @@
 use std::f32::consts::FRAC_PI_4;
 
 use bevy::{light::NotShadowCaster, prelude::*};
-use survivors_presentation::{WorldVisual, facing_rotation, world_transform};
+use survivors_presentation::{WorldVisual, world_transform};
 
 use super::{
     VisualAssets, polish,
     sprites::{Hd2dBillboard, RotatingRune, SpriteVisualAssets, hero_ring_material},
 };
 use crate::game::{
-    AltarKind, Boss, Collider, Elite, EliteAffix, Enemy, EnemyAction, EnemyKind, ExperienceGem,
-    Facing, GameplayConfig, GoldPickup, HealingPickup, Health, InactiveEnemy,
-    InactiveExperienceGem, InactiveGoldPickup, InactiveHealingPickup, InactiveProjectile,
-    Invulnerability, Player, RunKit, WorldAltar, WorldPosition,
+    AltarKind, Boss, Collider, Elite, EliteAffix, Enemy, EnemyKind, ExperienceGem, GameplayConfig,
+    GoldPickup, HealingPickup, Health, InactiveEnemy, InactiveExperienceGem, InactiveGoldPickup,
+    InactiveHealingPickup, InactiveProjectile, Invulnerability, Player, RunKit, WorldAltar,
+    WorldPosition,
     props::{BreakableProp, MagnetOrb},
 };
-
-#[derive(Component)]
-pub(super) struct AttackTelegraph(Entity);
 
 type NewEnemyQuery<'w, 's> = Query<
     'w,
@@ -31,20 +28,6 @@ type NewEnemyQuery<'w, 's> = Query<
         &'static Collider,
     ),
     Added<Enemy>,
->;
-
-type TelegraphActorQuery<'w, 's> = Query<
-    'w,
-    's,
-    (
-        Entity,
-        &'static WorldPosition,
-        &'static Facing,
-        &'static EnemyAction,
-        Option<&'static Boss>,
-        Option<&'static Enemy>,
-    ),
-    Without<AttackTelegraph>,
 >;
 
 type InactiveVisualFilter = Or<(
@@ -284,53 +267,6 @@ pub(super) fn attach_altar_visuals(
             Visibility::Visible,
             NotShadowCaster,
         ));
-    }
-}
-
-pub(super) fn sync_telegraphs(
-    mut commands: Commands,
-    assets: Res<VisualAssets>,
-    enemies: TelegraphActorQuery,
-    existing: Query<(Entity, &AttackTelegraph), Without<EnemyAction>>,
-) {
-    let mut needed = std::collections::HashSet::new();
-    for (entity, position, facing, action, boss, enemy) in &enemies {
-        let winding = if let Some(boss) = boss {
-            (3.0..4.0).contains(&boss.timer)
-        } else {
-            let windup = match enemy.map(|e| e.kind) {
-                Some(EnemyKind::Hunter) => 0.7,
-                Some(EnemyKind::Brute) => 0.8,
-                Some(EnemyKind::Ranged) => 0.7,
-                Some(EnemyKind::Exploder) => 0.8,
-                _ => 0.0,
-            };
-            windup > 0.0 && action.phase == 1 && action.timer < windup
-        };
-        if !winding {
-            continue;
-        }
-        needed.insert(entity);
-        let dir = facing.0.normalize_or_zero();
-        let mut transform = world_transform(position.0 + dir * 55.0, 1.4);
-        transform.rotation = facing_rotation(if dir == Vec2::ZERO { Vec2::Y } else { dir });
-        if let Some((telegraph, _)) = existing.iter().find(|(_, mark)| mark.0 == entity) {
-            commands.entity(telegraph).insert(transform);
-        } else {
-            commands.spawn((
-                AttackTelegraph(entity),
-                Mesh3d(assets.telegraph_mesh.clone()),
-                MeshMaterial3d(assets.telegraph_material.clone()),
-                transform,
-                NotShadowCaster,
-                Visibility::Visible,
-            ));
-        }
-    }
-    for (telegraph, mark) in &existing {
-        if !needed.contains(&mark.0) {
-            commands.entity(telegraph).try_despawn();
-        }
     }
 }
 

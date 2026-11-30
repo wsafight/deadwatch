@@ -199,7 +199,7 @@ fn hero_card(
 ) {
     let portrait = match id.as_str() {
         "runner" => "textures/portraits/runner.png",
-        "medic" => "textures/portraits/medic.png",
+        "medic" | "necromancer" => "textures/portraits/medic.png",
         "breaker" => "textures/portraits/breaker.png",
         "warden" => "textures/portraits/warden.png",
         "ghost" => "textures/portraits/ghost.png",

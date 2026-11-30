@@ -142,7 +142,7 @@ mod tests {
         let report = report(&gameplay, &weapons, &framework);
         assert_eq!(report.rhythm.waves, 17);
         assert!(report.rhythm.boss_after_seconds > 500.0);
-        assert_eq!(report.matrix.len(), 180);
+        assert_eq!(report.matrix.len(), 240);
         assert!(report.weapons.iter().all(|w| w.gain <= 1.0));
         assert!(report.weapons.iter().any(|w| w.gain >= 0.3));
         assert!(report.weapons.iter().all(|w| w.effective_dps > 0.0));
