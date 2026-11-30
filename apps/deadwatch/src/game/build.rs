@@ -29,7 +29,10 @@ impl PlayerBuild {
         })
     }
     pub fn stat(&self, id: &str) -> f32 {
-        self.value(id).expect("validated game attribute")
+        self.value(id).unwrap_or_else(|| {
+            warn!("missing validated game attribute `{id}`, defaulting to 0.0");
+            0.0
+        })
     }
 }
 

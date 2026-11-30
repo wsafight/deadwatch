@@ -130,7 +130,9 @@ pub(super) fn update_weapon_hud(
         let value = equipped.map_or_else(
             || t(language, UiText::Empty).into(),
             |slot| {
-                let (_, weapon) = catalog.find(slot.id()).expect("equipped weapon");
+                let Some((_, weapon)) = catalog.find(slot.id()) else {
+                    return format!("{}\nLv{}", slot.id(), slot.level());
+                };
                 let title = crate::game::evolution::evolved(weapon, slot.level(), &build)
                     .map_or_else(
                         || names::item_name(language, weapon.id.as_str(), &weapon.name),
@@ -151,12 +153,14 @@ pub(super) fn update_weapon_hud(
     }
     for (fill, mut node) in &mut fills {
         let fraction = arsenal.0.entries().get(fill.0).map_or(0.0, |slot| {
-            let (_, weapon) = catalog.find(slot.id()).expect("equipped weapon");
+            let Some((_, weapon)) = catalog.find(slot.id()) else {
+                return 0.0;
+            };
             if matches!(weapon.behavior, WeaponBehavior::Orbital(_)) {
                 return 1.0;
             }
             let level = crate::game::evolution::effective_level(weapon, slot.level(), &build);
-            let interval = level.cooldown;
+            let interval = level.cooldown.max(f32::EPSILON);
             (1.0 - slot.cooldown() / interval).clamp(0.0, 1.0)
         });
         let width = percent(fraction * 100.0);

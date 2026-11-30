@@ -16,6 +16,23 @@ pub struct Boss {
     pub timer: f32,
     pub direction: Vec2,
 }
+
+impl Boss {
+    pub fn phase(health: &Health, config: &GameplayConfig) -> u8 {
+        let ratio = if health.max > 0.0 {
+            health.current / health.max
+        } else {
+            1.0
+        };
+        if ratio <= config.boss.phase3 {
+            3
+        } else if ratio <= config.boss.phase2 {
+            2
+        } else {
+            1
+        }
+    }
+}
 #[derive(Resource, Default)]
 pub struct RunObjective {
     pub boss_spawned: bool,
@@ -50,7 +67,7 @@ pub fn spawn_boss(
             a.distance_squared(player.0)
                 .total_cmp(&b.distance_squared(player.0))
         })
-        .unwrap();
+        .unwrap_or(player.0 + Vec2::Y * 420.0);
     spawn_pooled::<InactiveEnemy, _>(
         &mut commands,
         &mut inactive.iter(),
@@ -145,18 +162,7 @@ pub fn steer_boss(
     };
     let mut enemy_count = active_enemies.iter().len();
     for (position, health, mut boss, mut velocity, mut facing) in &mut bosses {
-        let ratio = if health.max > 0.0 {
-            health.current / health.max
-        } else {
-            1.0
-        };
-        let phase = if ratio <= config.boss.phase3 {
-            3
-        } else if ratio <= config.boss.phase2 {
-            2
-        } else {
-            1
-        };
+        let phase = Boss::phase(health, &config);
         let cycle = match phase {
             3 => 8.5,
             2 => 7.5,

@@ -1,7 +1,8 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
-use super::{WorldVisual, glow, world_transform};
+use super::glow;
+use survivors_presentation::{WorldVisual, world_transform};
 use crate::game::{
     Collider, OrbitingWeapon, Projectile, WeaponBehavior, WeaponCatalog, WeaponDefinition,
     WorldPosition,

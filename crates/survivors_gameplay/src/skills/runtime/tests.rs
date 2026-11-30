@@ -77,7 +77,7 @@ fn step(app: &mut App, delta: f32) -> Vec<SkillCastHit> {
 }
 #[test]
 fn on_hit_skills_fire_once_when_pending() {
-    let mut catalog = SkillCatalog {
+    let catalog = SkillCatalog {
         skills: vec![SkillDefinition {
             id: "thorns".parse().unwrap(),
             name: "Thorns".into(),

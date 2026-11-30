@@ -1,5 +1,5 @@
 use super::logical_to_world;
-use crate::game::{Boss, Health, WorldPosition};
+use crate::game::{Boss, GameplayConfig, Health, WorldPosition};
 use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_2;
 
@@ -91,6 +91,7 @@ fn setup(mut commands: Commands) {
 
 fn boss_feedback(
     mut gizmos: Gizmos,
+    config: Res<GameplayConfig>,
     bosses: Query<(&WorldPosition, &Boss, &Health)>,
     mut roots: Query<&mut Node, (With<BossBarRoot>, Without<BossBarFill>)>,
     mut fills: Query<(&mut Node, &mut BackgroundColor), With<BossBarFill>>,
@@ -108,13 +109,7 @@ fn boss_feedback(
         return;
     };
     let ratio = (health.current / health.max.max(1.0)).clamp(0.0, 1.0);
-    let phase = if ratio <= 0.30 {
-        3
-    } else if ratio <= 0.60 {
-        2
-    } else {
-        1
-    };
+    let phase = Boss::phase(health, &config);
     let charging = (3.0..4.0).contains(&boss.timer);
     for mut label in &mut labels {
         label.0 = if charging {

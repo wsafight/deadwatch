@@ -61,7 +61,7 @@ pub struct SkillWork {
     hits: Vec<SkillHit>,
     visuals: Vec<SkillFeedback>,
 }
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn tick_skills<I: SkillSpatialIndex>(
     time: Res<Time<Fixed>>,
     index: Res<I>,
@@ -112,8 +112,7 @@ pub fn tick_skills<I: SkillSpatialIndex>(
             if !slot.ready() {
                 continue;
             }
-            let on_hit_ready =
-                slot.trigger == SkillTrigger::OnHit && on_hit.iter().any(|id| *id == actor);
+            let on_hit_ready = slot.trigger == SkillTrigger::OnHit && on_hit.contains(&actor);
             if slot.trigger != SkillTrigger::Auto && !on_hit_ready {
                 continue;
             }

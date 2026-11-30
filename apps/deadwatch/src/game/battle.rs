@@ -61,7 +61,7 @@ pub fn attach_combatants(
             Combatant {
                 defense: Defense {
                     armor,
-                    fire_resistance: if armored { 0.0 } else { 0.0 },
+                    fire_resistance: 0.0,
                 },
                 ..default()
             },

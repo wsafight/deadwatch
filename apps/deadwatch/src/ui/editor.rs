@@ -226,19 +226,28 @@ fn handle(
             Edit::Open => {}
             Edit::Close => draft.content = None,
             Edit::Weapon(step) => {
-                draft.weapon = (draft.weapon as i32 + step)
-                    .rem_euclid(content.weapons.weapons.len() as i32)
-                    as usize;
-                draft.level = 0;
+                let count = content.weapons.weapons.len();
+                if count > 0 {
+                    draft.weapon = (draft.weapon as i32 + step).rem_euclid(count as i32) as usize;
+                    draft.level = 0;
+                }
             }
             Edit::Level(step) => {
-                draft.level = (draft.level as i32 + step)
-                    .rem_euclid(content.weapons.weapons[draft.weapon].levels.len() as i32)
-                    as usize;
+                let levels = content
+                    .weapons
+                    .weapons
+                    .get(draft.weapon)
+                    .map_or(0, |weapon| weapon.levels.len());
+                if levels > 0 {
+                    draft.level = (draft.level as i32 + step).rem_euclid(levels as i32) as usize;
+                }
             }
             Edit::Value(row, delta) => {
                 let (_, path, step, integer) = field(row, draft.weapon, draft.level);
-                let document = serde_json::to_value(content).unwrap();
+                let Ok(document) = serde_json::to_value(content) else {
+                    draft.error = "Failed to serialize draft content".into();
+                    return;
+                };
                 let previous = document
                     .pointer(&path)
                     .and_then(Value::as_f64)
@@ -249,13 +258,9 @@ fn handle(
                 } else {
                     Value::from(next)
                 };
-                draft.error = draft
-                    .content
-                    .as_mut()
-                    .unwrap()
-                    .edit(&path, value)
-                    .err()
-                    .unwrap_or_default();
+                if let Some(target) = draft.content.as_mut() {
+                    draft.error = target.edit(&path, value).err().unwrap_or_default();
+                }
             }
             Edit::Apply => {
                 draft.error = stage_draft(content.clone(), &mut pending)
@@ -300,19 +305,31 @@ fn update(
     if !draft.is_changed() {
         return;
     }
-    let document = serde_json::to_value(content).unwrap();
+    let Ok(document) = serde_json::to_value(content) else {
+        return;
+    };
     for (mut text, row, summary) in &mut labels {
         if let Some(row) = row {
             let (name, path, _, _) = field(row.0, draft.weapon, draft.level);
-            text.0 = format!("{name}: {}", document.pointer(&path).unwrap());
+            let formatted = document
+                .pointer(&path)
+                .map_or_else(|| "N/A".to_string(), ToString::to_string);
+            text.0 = format!("{name}: {formatted}");
         } else if summary.is_some() {
-            let weapon = &content.weapons.weapons[draft.weapon];
-            let stats = &weapon.levels[draft.level];
+            let Some(weapon) = content.weapons.weapons.get(draft.weapon) else {
+                text.0 = draft.error.clone();
+                continue;
+            };
+            let Some(stats) = weapon.levels.get(draft.level) else {
+                text.0 = draft.error.clone();
+                continue;
+            };
+            let cooldown = stats.cooldown.max(f32::EPSILON);
             text.0 = format!(
                 "{}   LV {}   |   nominal DPS {:.1}\n{}",
                 weapon.name,
                 draft.level + 1,
-                stats.damage * stats.count as f32 / stats.cooldown,
+                stats.damage * stats.count as f32 / cooldown,
                 draft.error
             );
         }

@@ -1,186 +1,19 @@
+mod weapons;
+
 use bevy::prelude::*;
-use survivors_core::{
-    PreviousPosition, SweptCircleTarget, collect_swept_circle_hits, sweep_circles,
-};
-use survivors_gameplay::weapons::WeaponImpact;
+use survivors_core::{PreviousPosition, sweep_circles};
 
 use crate::app_state::GameState;
 
 use super::super::{
     Collider, DamageApplied, DamageMessage, DamageSource, Enemy, EnemySpatialIndex, GameplayConfig,
-    Health, Invulnerability, OrbitalHitCooldown, OrbitingWeapon, Player, Projectile, RunStats,
-    WeaponCatalog, WorldPosition,
+    Health, Invulnerability, Player, RunStats, WorldPosition,
 };
 
-use super::release_projectile;
-
 pub use survivors_gameplay::weapons::tick_orbital_hit_cooldowns;
-
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
-pub fn resolve_projectile_hits(
-    mut commands: Commands,
-    config: Res<GameplayConfig>,
-    spatial_index: Res<EnemySpatialIndex>,
-    arena: Option<Res<super::super::map::Arena>>,
-    ids: Query<&super::super::identity::SimId>,
-    mut impacts: MessageWriter<WeaponImpact>,
-    mut projectiles: Query<
-        (
-            Entity,
-            &WorldPosition,
-            &Collider,
-            &mut Projectile,
-            Option<&PreviousPosition>,
-        ),
-        Without<Enemy>,
-    >,
-    enemies: Query<
-        (
-            Entity,
-            &WorldPosition,
-            &Collider,
-            &Health,
-            Option<&PreviousPosition>,
-        ),
-        (With<Enemy>, Without<Projectile>),
-    >,
-    mut hits: Local<Vec<survivors_core::SweptCircleHit<Entity>>>,
-) {
-    for (projectile_entity, projectile_position, projectile_collider, mut projectile, previous) in
-        &mut projectiles
-    {
-        let start = previous.map_or(projectile_position.0, |p| p.0);
-        let center = start.lerp(projectile_position.0, 0.5);
-        let search_radius = start.distance(projectile_position.0) * 0.5
-            + projectile_collider.radius
-            + config.max_enemy_radius()
-            + spatial_index.max_travel;
-        let wall = arena.as_ref().and_then(|arena| {
-            arena
-                .obstacles()
-                .cast(start, projectile_position.0, projectile_collider.radius)
-                .map(|hit| hit.0)
-        });
-        collect_swept_circle_hits(
-            start,
-            projectile_position.0,
-            projectile_collider.radius,
-            spatial_index
-                .nearby(center, search_radius)
-                .filter_map(|enemy_entity| {
-                    let (_, position, collider, health, previous) =
-                        enemies.get(enemy_entity).ok()?;
-                    (health.current > 0.0).then_some(SweptCircleTarget {
-                        target: enemy_entity,
-                        stable_id: ids
-                            .get(enemy_entity)
-                            .map_or(enemy_entity.to_bits(), |id| id.0),
-                        start: previous.map_or(position.0, |previous| previous.0),
-                        end: position.0,
-                        radius: collider.radius,
-                    })
-                }),
-            wall,
-            &mut hits,
-        );
-        if hits.is_empty() {
-            if wall.is_some() {
-                release_projectile(&mut commands, projectile_entity);
-            }
-            continue;
-        }
-        let mut pierce = projectile.pierce;
-        for hit in hits.iter() {
-            impacts.write(WeaponImpact {
-                target: hit.target,
-                amount: projectile.damage,
-                weapon: projectile.weapon,
-                orbital: false,
-            });
-            if pierce == 0 {
-                release_projectile(&mut commands, projectile_entity);
-                break;
-            }
-            pierce -= 1;
-            projectile.pierce = pierce;
-        }
-    }
-}
-
-#[allow(clippy::type_complexity)]
-pub fn resolve_orbital_hits(
-    config: Res<GameplayConfig>,
-    spatial_index: Res<EnemySpatialIndex>,
-    mut impacts: MessageWriter<WeaponImpact>,
-    orbitals: Query<(&WorldPosition, &Collider, &OrbitingWeapon), Without<Enemy>>,
-    mut enemies: Query<
-        (
-            Entity,
-            &WorldPosition,
-            &Collider,
-            &Health,
-            &mut OrbitalHitCooldown,
-        ),
-        (With<Enemy>, Without<OrbitingWeapon>),
-    >,
-) {
-    for (orbital_position, orbital_collider, orbital) in &orbitals {
-        let search_radius = orbital_collider.radius + config.max_enemy_radius();
-        for enemy_entity in spatial_index.nearby(orbital_position.0, search_radius) {
-            let Ok((_, enemy_position, enemy_collider, health, mut cooldown)) =
-                enemies.get_mut(enemy_entity)
-            else {
-                continue;
-            };
-            if health.current <= 0.0
-                || cooldown
-                    .weapons
-                    .iter()
-                    .any(|(weapon, remaining)| *weapon == orbital.weapon && *remaining > 0.0)
-            {
-                continue;
-            }
-            let radius = orbital_collider.radius + enemy_collider.radius;
-            if orbital_position.0.distance_squared(enemy_position.0) > radius * radius {
-                continue;
-            }
-
-            impacts.write(WeaponImpact {
-                target: enemy_entity,
-                amount: orbital.damage,
-                weapon: orbital.weapon,
-                orbital: true,
-            });
-            if let Some((_, remaining)) = cooldown
-                .weapons
-                .iter_mut()
-                .find(|(weapon, _)| *weapon == orbital.weapon)
-            {
-                *remaining = orbital.hit_cooldown;
-            } else {
-                cooldown
-                    .weapons
-                    .push((orbital.weapon, orbital.hit_cooldown));
-            }
-        }
-    }
-}
-
-pub fn forward_weapon_impacts(
-    mut impacts: MessageReader<WeaponImpact>,
-    mut damage: MessageWriter<DamageMessage>,
-) {
-    for impact in impacts.read() {
-        damage.write(DamageMessage {
-            target: impact.target,
-            amount: impact.amount,
-            source: DamageSource::Weapon {
-                index: impact.weapon,
-                orbital: impact.orbital,
-            },
-        });
-    }
-}
+pub use weapons::{
+    forward_weapon_impacts, proc_weapon_evolutions, resolve_orbital_hits, resolve_projectile_hits,
+};
 
 #[allow(clippy::type_complexity)]
 pub fn resolve_enemy_contact(
@@ -289,18 +122,41 @@ pub fn resolve_enemy_contact(
 
 pub fn resolve_enemy_bolts(
     mut commands: Commands,
+    arena: Option<Res<crate::game::map::Arena>>,
     mut stats: ResMut<RunStats>,
     mut damage: MessageWriter<DamageMessage>,
     players: Query<(Entity, &WorldPosition, &Collider, &Health), With<Player>>,
-    bolts: Query<(Entity, &WorldPosition, &Collider, &crate::game::EnemyBolt)>,
+    bolts: Query<(
+        Entity,
+        &WorldPosition,
+        &Collider,
+        &crate::game::EnemyBolt,
+        Option<&PreviousPosition>,
+    )>,
 ) {
-    let Ok((player, position, collider, health)) = players.single() else {
-        return;
-    };
-    if health.current <= 0.0 {
-        return;
-    }
-    for (entity, bolt_pos, bolt_collider, bolt) in &bolts {
+    let player_hit = players
+        .single()
+        .ok()
+        .filter(|(_, _, _, health)| health.current > 0.0);
+    for (entity, bolt_pos, bolt_collider, bolt, previous) in &bolts {
+        if let Some(arena) = arena.as_ref() {
+            let start = previous.map_or(bolt_pos.0, |p| p.0);
+            let out_of_bounds = bolt_pos.0.x.abs() > crate::game::map::ARENA_HALF
+                || bolt_pos.0.y.abs() > crate::game::map::ARENA_HALF;
+            if out_of_bounds
+                || arena.obstacles().overlaps(bolt_pos.0, bolt_collider.radius)
+                || arena
+                    .obstacles()
+                    .cast(start, bolt_pos.0, bolt_collider.radius)
+                    .is_some()
+            {
+                commands.entity(entity).try_despawn();
+                continue;
+            }
+        }
+        let Some((player, position, collider, _)) = player_hit else {
+            continue;
+        };
         let reach = collider.radius + bolt_collider.radius;
         if position.0.distance_squared(bolt_pos.0) <= reach * reach {
             stats.pending_hit = "bolt".into();
@@ -351,99 +207,6 @@ pub fn resolve_exploder_bursts(
             });
         }
         health.current = 0.0;
-    }
-}
-
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn proc_weapon_evolutions(
-    mut commands: Commands,
-    mut impacts: MessageReader<WeaponImpact>,
-    mut damage: MessageWriter<DamageMessage>,
-    catalog: Res<WeaponCatalog>,
-    arsenal: Res<super::super::Arsenal>,
-    build: Res<super::super::PlayerBuild>,
-    spatial_index: Res<EnemySpatialIndex>,
-    mut players: Query<
-        (
-            &WorldPosition,
-            &crate::game::Facing,
-            Option<&mut crate::game::unique::UniqueState>,
-        ),
-        With<Player>,
-    >,
-    enemies: Query<
-        (
-            Entity,
-            &WorldPosition,
-            &Health,
-            &Enemy,
-            Option<&crate::game::Elite>,
-        ),
-        (With<Enemy>, Without<Player>),
-    >,
-) {
-    let Ok((player_pos, facing, mut qi)) = players.single_mut() else {
-        return;
-    };
-    for impact in impacts.read() {
-        let Some(weapon) = catalog.weapons.get(impact.weapon) else {
-            continue;
-        };
-        let Some(evo) = crate::game::evolution::evolved(weapon, arsenal.level(weapon), &build)
-        else {
-            continue;
-        };
-        if evo.qi_every > 0
-            && let Some(state) = qi.as_deref_mut()
-        {
-            state.qi_hits = state.qi_hits.saturating_add(1);
-            if state.qi_hits % evo.qi_every == 0 {
-                let dir = if facing.0.length_squared() > 0.01 {
-                    facing.0.normalize()
-                } else {
-                    Vec2::Y
-                };
-                commands.spawn((
-                    Projectile {
-                        damage: impact.amount * 0.85,
-                        weapon: impact.weapon,
-                        pierce: 2,
-                    },
-                    crate::game::RunEntity,
-                    WorldPosition(player_pos.0),
-                    crate::game::Velocity(dir * 720.0),
-                    crate::game::Lifetime { remaining: 0.55 },
-                    Collider { radius: 8.0 },
-                ));
-            }
-        }
-        if evo.cleave {
-            let Ok((_, origin, _, enemy, elite)) = enemies.get(impact.target) else {
-                continue;
-            };
-            if !matches!(enemy.kind, crate::game::EnemyKind::Brute) && elite.is_none() {
-                continue;
-            }
-            for nearby in spatial_index.nearby(origin.0, 92.0) {
-                if nearby == impact.target {
-                    continue;
-                }
-                let Ok((_, position, health, _, _)) = enemies.get(nearby) else {
-                    continue;
-                };
-                if health.current <= 0.0 || position.0.distance_squared(origin.0) > 92.0 * 92.0 {
-                    continue;
-                }
-                damage.write(DamageMessage {
-                    target: nearby,
-                    amount: impact.amount * 0.55,
-                    source: DamageSource::Weapon {
-                        index: impact.weapon,
-                        orbital: true,
-                    },
-                });
-            }
-        }
     }
 }
 
@@ -500,6 +263,29 @@ pub fn detect_game_over(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::Projectile;
+    use survivors_gameplay::weapons::WeaponImpact;
+
+    #[test]
+    fn enemy_bolts_despawn_when_hitting_arena_obstacles() {
+        let mut app = App::new();
+        app.init_resource::<crate::game::map::Arena>()
+            .init_resource::<RunStats>()
+            .add_message::<DamageMessage>()
+            .add_systems(Update, resolve_enemy_bolts);
+
+        let bolt = app
+            .world_mut()
+            .spawn((
+                crate::game::EnemyBolt { damage: 12.0 },
+                Collider { radius: 7.0 },
+                WorldPosition(Vec2::new(650.0, 0.0)),
+            ))
+            .id();
+
+        app.update();
+        assert!(app.world().get_entity(bolt).is_err());
+    }
 
     #[test]
     fn projectiles_damage_enemies_but_never_the_player() {

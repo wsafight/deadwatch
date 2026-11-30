@@ -1,10 +1,10 @@
 use crate::game::profile::Language;
 
 pub(super) fn item_name(language: Language, id: &str, fallback: &str) -> String {
-    if language == Language::Chinese {
-        if let Some(name) = chinese_name(id) {
-            return name.to_string();
-        }
+    if language == Language::Chinese
+        && let Some(name) = chinese_name(id)
+    {
+        return name.to_string();
     }
     fallback.to_string()
 }
