@@ -1,6 +1,12 @@
-use super::{Collider, CorpseBlock, Enemy, Player, WorldAltar, WorldPosition};
+use super::{
+    AltarKind, Collider, CorpseBlock, Enemy, Player, RunStats, WorldAltar, WorldPosition,
+};
 use bevy::prelude::*;
 use survivors_core::{FlowNavigation2d, FlowNavigationSettings, Obstacle, PreviousPosition};
+use survivors_gameplay::{
+    pickups::{GoldCollected, HealingCollected},
+    skills::Overdrive,
+};
 
 pub const ARENA_HALF: f32 = 2000.0;
 const CELL: f32 = 80.0;
@@ -127,6 +133,10 @@ pub fn collide_corpse_blocks(
 
 pub fn collect_altars(
     mut commands: Commands,
+    mut stats: ResMut<RunStats>,
+    mut overdrive: ResMut<Overdrive>,
+    mut heal_events: MessageWriter<HealingCollected>,
+    mut gold_events: MessageWriter<GoldCollected>,
     mut players: Query<(&WorldPosition, &mut super::Health), (With<Player>, Without<WorldAltar>)>,
     altars: Query<(Entity, &WorldPosition, &WorldAltar), Without<Player>>,
 ) {
@@ -134,8 +144,25 @@ pub fn collect_altars(
         return;
     };
     for (entity, position, altar) in &altars {
-        if player.0.distance_squared(position.0) <= 42.0 * 42.0 {
-            health.heal(altar.heal);
+        if player.0.distance_squared(position.0) <= 44.0 * 44.0 {
+            match altar.kind {
+                AltarKind::Healing => {
+                    health.heal(altar.value);
+                    heal_events.write(HealingCollected {
+                        amount: altar.value,
+                    });
+                }
+                AltarKind::Overdrive => {
+                    overdrive.charge(altar.value, 0, false);
+                    health.heal(10.0);
+                    heal_events.write(HealingCollected { amount: 10.0 });
+                }
+                AltarKind::Greed => {
+                    let bonus = altar.value as u64;
+                    stats.gold = stats.gold.saturating_add(bonus);
+                    gold_events.write(GoldCollected { value: bonus });
+                }
+            }
             commands.entity(entity).try_despawn();
         }
     }

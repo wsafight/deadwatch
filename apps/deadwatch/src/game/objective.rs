@@ -1,10 +1,15 @@
 use super::{
-    Collider, Enemy, EnemyKind, Facing, GameplayConfig, Health, InactiveEnemy, OrbitalHitCooldown,
-    Player, RunEntity, RunStats, Velocity, WaveDirector, WavePhase, WorldPosition,
+    AltarKind, Collider, Enemy, EnemyBolt, EnemyKind, Facing, GameplayConfig, Health,
+    InactiveEnemy, Lifetime, OrbitalHitCooldown, Player, RunEntity, RunStats, Velocity,
+    WaveDirector, WavePhase, WorldAltar, WorldPosition,
 };
 use crate::app_state::GameState;
 use bevy::prelude::*;
+use std::f32::consts::TAU;
 use survivors_core::spawn_pooled;
+
+const ALTAR_INTERVAL_SECS: f32 = 90.0;
+const MAX_ACTIVE_ALTARS: usize = 2;
 
 #[derive(Component, Default)]
 pub struct Boss {
@@ -17,7 +22,7 @@ pub struct RunObjective {
     pub won: bool,
     pub boss_defeated: bool,
     pub settled: bool,
-    pub altar_spawned: bool,
+    pub altars_spawned: u32,
 }
 
 pub fn spawn_boss(
@@ -71,34 +76,59 @@ pub fn spawn_boss(
     );
 }
 
+pub fn altar_for_index(index: u32) -> WorldAltar {
+    match index % 3 {
+        0 => WorldAltar {
+            kind: AltarKind::Healing,
+            value: 30.0,
+        },
+        1 => WorldAltar {
+            kind: AltarKind::Overdrive,
+            value: 0.65,
+        },
+        _ => WorldAltar {
+            kind: AltarKind::Greed,
+            value: 45.0,
+        },
+    }
+}
+
 pub fn spawn_altars(
     mut commands: Commands,
     stats: Res<RunStats>,
     mut objective: ResMut<RunObjective>,
     players: Query<&WorldPosition, With<Player>>,
+    existing: Query<(), With<WorldAltar>>,
     arena: Res<super::map::Arena>,
 ) {
-    if objective.altar_spawned || stats.elapsed < 180.0 {
+    let next_time = (objective.altars_spawned + 1) as f32 * ALTAR_INTERVAL_SECS;
+    if stats.elapsed < next_time || existing.iter().len() >= MAX_ACTIVE_ALTARS {
         return;
     }
     let Ok(player) = players.single() else {
         return;
     };
-    objective.altar_spawned = true;
-    let position = arena.spawn_position(player.0 + Vec2::new(280.0, -220.0), 24.0);
+    let index = objective.altars_spawned;
+    objective.altars_spawned += 1;
+    let angle = index as f32 * 2.15 + 0.65;
+    let offset = Vec2::from_angle(angle) * 340.0;
+    let position = arena.spawn_position(player.0 + offset, 24.0);
     commands.spawn((
-        super::WorldAltar { heal: 28.0 },
+        altar_for_index(index),
         RunEntity,
         Collider { radius: 22.0 },
         WorldPosition(position),
     ));
 }
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn steer_boss(
+    mut commands: Commands,
     arena: Res<super::map::Arena>,
     config: Res<GameplayConfig>,
     time: Res<Time<Fixed>>,
     players: Query<&WorldPosition, With<Player>>,
+    active_enemies: Query<(), (With<Enemy>, Without<InactiveEnemy>)>,
     mut bosses: Query<
         (
             &WorldPosition,
@@ -113,6 +143,7 @@ pub fn steer_boss(
     let Ok(player) = players.single() else {
         return;
     };
+    let mut enemy_count = active_enemies.iter().len();
     for (position, health, mut boss, mut velocity, mut facing) in &mut bosses {
         let ratio = if health.max > 0.0 {
             health.current / health.max
@@ -144,6 +175,64 @@ pub fn steer_boss(
         } else if phase == 3 && before < 5.2 && boss.timer >= 5.2 {
             boss.direction = Vec2::from_angle(boss.direction.to_angle() + 1.8);
         }
+
+        // Phase 2 & 3 radial bolt barrage after the primary charge.
+        if phase >= 2 && before < 4.8 && boss.timer >= 4.8 {
+            let count = if phase == 3 { 12 } else { 8 };
+            let base_angle = boss.direction.to_angle();
+            spawn_boss_barrage(
+                &mut commands,
+                position.0,
+                count,
+                base_angle,
+                235.0,
+                config.boss.contact_damage * 0.72,
+            );
+        }
+
+        // Phase 3 secondary spiral barrage + Hunter escort summon after second charge.
+        if phase == 3 && before < 6.0 && boss.timer >= 6.0 {
+            let base_angle = boss.direction.to_angle() + TAU / 16.0;
+            spawn_boss_barrage(
+                &mut commands,
+                position.0,
+                8,
+                base_angle,
+                265.0,
+                config.boss.contact_damage * 0.78,
+            );
+            for side in [-1.0_f32, 1.0] {
+                if enemy_count >= config.spawning.max_enemies {
+                    break;
+                }
+                let perp = Vec2::new(-boss.direction.y, boss.direction.x) * side;
+                let spawn_pos = arena.spawn_position(
+                    position.0 + perp * 95.0,
+                    config.enemies.base_radius * config.enemies.hunter.scale,
+                );
+                let hunter = &config.enemies.hunter;
+                commands.spawn((
+                    Enemy {
+                        speed: hunter.speed * 1.15,
+                        contact_damage: hunter.contact_damage,
+                        experience: hunter.experience,
+                        kind: EnemyKind::Hunter,
+                    },
+                    Health::new(hunter.health * 1.6),
+                    Collider {
+                        radius: config.enemies.base_radius * hunter.scale,
+                    },
+                    OrbitalHitCooldown::default(),
+                    Velocity::default(),
+                    Facing::default(),
+                    super::EnemyAction::default(),
+                    RunEntity,
+                    WorldPosition(spawn_pos),
+                ));
+                enemy_count += 1;
+            }
+        }
+
         let speed = if boss.timer < 3.0 {
             config.boss.speed
         } else if boss.timer < 4.0 {
@@ -159,6 +248,28 @@ pub fn steer_boss(
         };
         velocity.0 = boss.direction * speed;
         facing.0 = boss.direction;
+    }
+}
+
+fn spawn_boss_barrage(
+    commands: &mut Commands,
+    origin: Vec2,
+    count: usize,
+    base_angle: f32,
+    speed: f32,
+    damage: f32,
+) {
+    for i in 0..count {
+        let angle = base_angle + TAU * (i as f32 / count as f32);
+        let dir = Vec2::from_angle(angle);
+        commands.spawn((
+            EnemyBolt { damage },
+            RunEntity,
+            WorldPosition(origin + dir * 28.0),
+            Velocity(dir * speed),
+            Lifetime { remaining: 2.2 },
+            Collider { radius: 8.5 },
+        ));
     }
 }
 
@@ -180,5 +291,18 @@ pub fn mark_victory(mut objective: ResMut<RunObjective>) {
 pub fn reset_objective(mut objective: ResMut<RunObjective>, players: Query<(), With<Player>>) {
     if players.is_empty() {
         *objective = RunObjective::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn altars_cycle_healing_overdrive_greed() {
+        assert_eq!(altar_for_index(0).kind, AltarKind::Healing);
+        assert_eq!(altar_for_index(1).kind, AltarKind::Overdrive);
+        assert_eq!(altar_for_index(2).kind, AltarKind::Greed);
+        assert_eq!(altar_for_index(3).kind, AltarKind::Healing);
     }
 }

@@ -1,9 +1,11 @@
 mod adapters;
+mod audio;
 mod configuration;
 mod feedback;
 mod map;
 mod menu;
 mod particles;
+mod polish;
 mod weapons;
 
 use std::f32::consts::FRAC_PI_4;
@@ -24,7 +26,7 @@ use bevy::{
 
 use crate::app_state::GameState;
 use crate::game::{
-    Boss, Elite, Enemy, EnemyAction, EnemyKind, ExperienceGem, Facing, GameplayConfig,
+    AltarKind, Boss, Elite, Enemy, EnemyAction, EnemyKind, ExperienceGem, Facing, GameplayConfig,
     GoldPickup, HealingPickup, Health, InactiveEnemy, InactiveExperienceGem, InactiveGoldPickup,
     InactiveHealingPickup, InactiveProjectile, Invulnerability, Player, RunKit, WorldAltar,
     WorldPosition,
@@ -47,6 +49,8 @@ impl Plugin for PresentationPlugin {
                 feedback::FeedbackPlugin,
                 survivors_presentation::ability_fx::AbilityFxPlugin,
                 sound::SoundPlugin,
+                audio::GameAudioPlugin,
+                polish::GamePolishPlugin,
                 models::ModelPlugin,
                 ViewPlugin,
                 menu::MenuScenePlugin,
@@ -102,7 +106,6 @@ struct VisualAssets {
     gold_mesh: Handle<Mesh>,
     healing_mesh: Handle<Mesh>,
     player_material: Handle<StandardMaterial>,
-    player_marker_material: Handle<StandardMaterial>,
     elite_marker_material: Handle<StandardMaterial>,
     walker_material: Handle<StandardMaterial>,
     brute_material: Handle<StandardMaterial>,
@@ -223,7 +226,6 @@ fn setup_scene(
         gold_mesh: meshes.add(Cylinder::new(5.4, 1.6)),
         healing_mesh: meshes.add(healing_mesh()),
         player_material: materials.add(surface(Color::srgb(0.12, 0.82, 0.55), 0.32)),
-        player_marker_material: materials.add(glow(Color::srgb(0.16, 0.92, 0.64), 8.0)),
         elite_marker_material: materials.add(glow(Color::srgb(1.0, 0.46, 0.12), 9.0)),
         walker_material: materials.add(surface(Color::srgb(0.92, 0.18, 0.16), 0.18)),
         brute_material: materials.add(surface(Color::srgb(0.58, 0.12, 0.46), 0.30)),
@@ -278,14 +280,17 @@ fn healing_mesh() -> Mesh {
 fn attach_player_visual(
     mut commands: Commands,
     assets: Res<VisualAssets>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     config: Res<GameplayConfig>,
     kit: Res<RunKit>,
     players: Query<(Entity, &WorldPosition), Added<Player>>,
 ) {
-    let model =
-        adapters::player_model_index(kit.loadout.as_ref().map_or("survivor", |id| id.as_str()));
+    let loadout = kit.loadout.as_ref().map_or("survivor", |id| id.as_str());
+    let model = adapters::player_model_index(loadout);
+    let (ring_color, lantern_color) = polish::hero_visual_palette(loadout);
     for (entity, position) in &players {
         let center_height = config.player.radius;
+        let ring_material = materials.add(glow(ring_color, 8.0));
         commands
             .entity(entity)
             .insert((
@@ -298,13 +303,13 @@ fn attach_player_visual(
             ))
             .with_child((
                 Mesh3d(assets.player_marker_mesh.clone()),
-                MeshMaterial3d(assets.player_marker_material.clone()),
+                MeshMaterial3d(ring_material),
                 Transform::from_xyz(0.0, -center_height + 2.0, 0.0),
                 NotShadowCaster,
             ))
             .with_child((
                 PointLight {
-                    color: Color::srgb(1.0, 0.86, 0.62),
+                    color: lantern_color,
                     intensity: 12_000.0,
                     range: 120.0,
                     radius: 18.0,
@@ -436,12 +441,17 @@ fn attach_healing_visuals(
 fn attach_altar_visuals(
     mut commands: Commands,
     assets: Res<VisualAssets>,
-    altars: Query<(Entity, &WorldPosition), Added<WorldAltar>>,
+    altars: Query<(Entity, &WorldPosition, &WorldAltar), Added<WorldAltar>>,
 ) {
-    for (entity, position) in &altars {
+    for (entity, position, altar) in &altars {
+        let material = match altar.kind {
+            AltarKind::Healing => assets.altar_material.clone(),
+            AltarKind::Overdrive => assets.gem_material.clone(),
+            AltarKind::Greed => assets.gold_material.clone(),
+        };
         commands.entity(entity).insert((
             Mesh3d(assets.healing_mesh.clone()),
-            MeshMaterial3d(assets.altar_material.clone()),
+            MeshMaterial3d(material),
             world_transform(position.0, 16.0).with_scale(Vec3::splat(1.6)),
             WorldVisual::at_height(16.0),
             Visibility::Visible,

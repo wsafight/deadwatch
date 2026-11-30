@@ -413,7 +413,12 @@ fn update(
         Option<&HudMetricLabel>,
     )>,
     mut fills: Query<
-        (&mut Node, Option<&HealthFill>, Option<&ExperienceFill>),
+        (
+            &mut Node,
+            &mut BackgroundColor,
+            Option<&HealthFill>,
+            Option<&ExperienceFill>,
+        ),
         Or<(With<HealthFill>, With<ExperienceFill>)>,
     >,
     mut overlays: Query<&mut Node, (With<Overlay>, Without<HealthFill>, Without<ExperienceFill>)>,
@@ -564,9 +569,15 @@ fn update(
         }
     }
 
-    for (mut node, health_fill, experience_fill) in &mut fills {
+    for (mut node, mut color, health_fill, experience_fill) in &mut fills {
         if health_fill.is_some() {
             node.width = percent(health_ratio * 100.0);
+            color.0 = if health_ratio > 0.0 && health_ratio < 0.30 {
+                let pulse = (stats.elapsed * 9.0).sin() * 0.5 + 0.5;
+                Color::srgb(0.96, 0.22 + pulse * 0.36, 0.16)
+            } else {
+                theme::hp()
+            };
         } else if experience_fill.is_some() {
             node.width = percent(experience_ratio.clamp(0.0, 1.0) * 100.0);
         }

@@ -66,10 +66,10 @@
                 spread: 0.0,
             )),
             levels: [
-                (damage: 16.0, cooldown: 2.4, count: 8),
-                (damage: 21.0, cooldown: 2.2, count: 10),
-                (damage: 26.0, cooldown: 2.0, count: 12),
-                (damage: 33.0, cooldown: 1.8, count: 12),
+                (damage: 18.0, cooldown: 2.1, count: 8),
+                (damage: 24.0, cooldown: 1.9, count: 10),
+                (damage: 30.0, cooldown: 1.7, count: 12),
+                (damage: 38.0, cooldown: 1.45, count: 14),
             ],
         ),
         (
@@ -87,8 +87,8 @@
             levels: [
                 (damage: 15.0, cooldown: 0.22, count: 1),
                 (damage: 19.0, cooldown: 0.20, count: 1),
-                (damage: 24.0, cooldown: 0.18, count: 1),
-                (damage: 30.0, cooldown: 0.16, count: 2),
+                (damage: 24.0, cooldown: 0.19, count: 1),
+                (damage: 28.0, cooldown: 0.18, count: 2),
             ],
         ),
         (

@@ -52,7 +52,15 @@ pub struct CorpseBlock {
     pub remaining: f32,
 }
 
-#[derive(Component)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AltarKind {
+    Healing,
+    Overdrive,
+    Greed,
+}
+
+#[derive(Component, Clone, Copy)]
 pub struct WorldAltar {
-    pub heal: f32,
+    pub kind: AltarKind,
+    pub value: f32,
 }
