@@ -21,6 +21,15 @@ pub type Profile = StoredProfile<ProfileData>;
 #[derive(Resource, Default)]
 pub struct ProfileRun(pub Option<u64>);
 
+// Reserved for in-game functions (weapon slots, diagnostics); never bindable to actions.
+const RESERVED_KEYS: [KeyCode; 5] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::F2,
+    KeyCode::F3,
+];
+
 #[derive(Message, Clone)]
 pub enum PreferenceRequest {
     Save,
@@ -99,7 +108,9 @@ pub fn handle_requests(
         }
         match *request {
             PreferenceRequest::Save => {
-                let _ = profile.save();
+                if let Err(error) = profile.save() {
+                    warn!("profile save failed: {error}");
+                }
             }
             PreferenceRequest::ToggleSound
             | PreferenceRequest::SetLanguage(_)
@@ -110,14 +121,7 @@ pub fn handle_requests(
                     PreferenceRequest::SetLanguage(language) => settings.language = language,
                     PreferenceRequest::ResetBindings => settings.bindings = default_bindings(),
                     PreferenceRequest::Rebind(action, key) => {
-                        if matches!(
-                            key,
-                            KeyCode::Digit1
-                                | KeyCode::Digit2
-                                | KeyCode::Digit3
-                                | KeyCode::F2
-                                | KeyCode::F3
-                        ) {
+                        if RESERVED_KEYS.contains(&key) {
                             continue;
                         }
                         if settings.bindings.rebind(&action, key).is_err() {
@@ -127,7 +131,9 @@ pub fn handle_requests(
                     PreferenceRequest::Save => {}
                 }
                 profile.patch_local(|data| settings.push(data));
-                let _ = settings.save();
+                if let Err(error) = settings.save() {
+                    warn!("settings save failed: {error}");
+                }
             }
         }
     }
@@ -148,14 +154,16 @@ pub fn handle_quests(
         {
             continue;
         }
-        let _ = profile.transact(|data| {
+        if let Err(error) = profile.transact(|data| {
             data.quests.claim(
                 &config.quests,
                 &config.metagame,
                 &mut data.progress,
                 &request.0,
             )
-        });
+        }) {
+            warn!("quest claim failed: {error}");
+        }
     }
 }
 
@@ -209,7 +217,9 @@ pub fn save_on_exit(
     if exits.read().next().is_none() {
         return;
     }
-    let _ = settings.save();
+    if let Err(error) = settings.save() {
+        warn!("exit settings save failed: {error}");
+    }
     if session.replay.is_some() || benchmark.0.is_some() || !profile.writable() {
         return;
     }
@@ -235,5 +245,7 @@ pub fn save_on_exit(
             return;
         }
     }
-    let _ = profile.save();
+    if let Err(error) = profile.save() {
+        warn!("exit profile save failed: {error}");
+    }
 }

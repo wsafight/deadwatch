@@ -367,6 +367,25 @@ pub(super) fn orient_weapon_visuals(
     }
 }
 
+/// Rotating window over query results: each frame a different slice of at most
+/// `budget` entities is selected, so every entity is covered across frames
+/// instead of the first `budget` monopolizing the effect.
+fn rotating_window(len: usize, budget: usize, cursor: &mut usize, index: usize) -> bool {
+    if len <= budget {
+        return true;
+    }
+    let start = *cursor % len;
+    let rel = (index + len - start) % len;
+    rel < budget
+}
+
+fn advance_cursor(len: usize, budget: usize, cursor: &mut usize) {
+    if len > budget {
+        *cursor = (*cursor + budget) % len;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn emit_weapon_trails(
     time: Res<Time>,
     state: Res<State<GameState>>,
@@ -375,6 +394,7 @@ pub(super) fn emit_weapon_trails(
     projectiles: Query<(&WorldPosition, &Projectile)>,
     mut particles: MessageWriter<ParticleRequest>,
     mut timer: Local<f32>,
+    mut cursor: Local<(usize, usize)>,
 ) {
     *timer -= time.delta_secs();
     if *state.get() != GameState::Playing || *timer > 0.0 {
@@ -385,7 +405,11 @@ pub(super) fn emit_weapon_trails(
         return;
     };
 
-    for (pos, orbital) in orbitals.iter().take(12) {
+    let orbital_len = orbitals.iter().len();
+    for (index, (pos, orbital)) in orbitals.iter().enumerate() {
+        if !rotating_window(orbital_len, 12, &mut cursor.0, index) {
+            continue;
+        }
         let Some(v) = assets.0.get(orbital.weapon) else {
             continue;
         };
@@ -410,7 +434,12 @@ pub(super) fn emit_weapon_trails(
         ));
     }
 
-    for (pos, proj) in projectiles.iter().take(14) {
+    advance_cursor(orbital_len, 12, &mut cursor.0);
+    let projectile_len = projectiles.iter().len();
+    for (index, (pos, proj)) in projectiles.iter().enumerate() {
+        if !rotating_window(projectile_len, 14, &mut cursor.1, index) {
+            continue;
+        }
         let Some(v) = assets.0.get(proj.weapon) else {
             continue;
         };
@@ -437,5 +466,49 @@ pub(super) fn emit_weapon_trails(
             )
             .with_priority(EffectPriority::Ambient),
         ));
+    }
+    advance_cursor(projectile_len, 14, &mut cursor.1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotating_window_covers_every_entity_across_frames() {
+        let len = 30;
+        let budget = 12;
+        let mut cursor = 0;
+        let mut covered = vec![false; len];
+        for _ in 0..5 {
+            for (index, slot) in covered.iter_mut().enumerate() {
+                if rotating_window(len, budget, &mut cursor, index) {
+                    *slot = true;
+                }
+            }
+            advance_cursor(len, budget, &mut cursor);
+        }
+        assert!(covered.iter().all(|&c| c));
+    }
+
+    #[test]
+    fn rotating_window_never_exceeds_budget_per_frame() {
+        let len = 100;
+        let budget = 14;
+        let mut cursor = 0;
+        for _ in 0..8 {
+            let count = (0..len)
+                .filter(|&index| rotating_window(len, budget, &mut cursor, index))
+                .count();
+            assert!(count <= budget, "frame emitted {count} > {budget}");
+            advance_cursor(len, budget, &mut cursor);
+        }
+    }
+
+    #[test]
+    fn small_populations_are_always_fully_covered() {
+        let mut cursor = 42;
+        assert!(rotating_window(3, 12, &mut cursor, 0));
+        assert!(rotating_window(3, 12, &mut cursor, 2));
     }
 }

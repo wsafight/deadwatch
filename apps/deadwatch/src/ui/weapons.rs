@@ -63,7 +63,7 @@ pub(super) fn setup_weapon_hud(
                             ..default()
                         },
                         BackgroundColor(theme::surface()),
-                        BorderColor::all(Color::srgba(0.84, 0.66, 0.36, 0.38)),
+                        BorderColor::all(theme::gold_border(0.38)),
                     ))
                     .with_children(|slot| {
                         slot.spawn((
@@ -77,7 +77,7 @@ pub(super) fn setup_weapon_hud(
                                 ..default()
                             },
                             BorderColor::all(theme::border()),
-                            BackgroundColor(Color::srgb(0.06, 0.06, 0.07)),
+                            BackgroundColor(theme::panel_dark()),
                         ))
                         .with_child((
                             WeaponIcon(index),

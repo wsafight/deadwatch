@@ -6,11 +6,10 @@ use survivors_gameplay::{
 };
 
 use super::{
-    Boss, Collider, DamageApplied, DamageMessage, DamageSource, Enemy, EnemySpatialIndex, Health,
-    Invulnerability, Player, RunKit, RunRng, RunStats, WorldPosition,
+    Boss, Collider, DamageMessage, DamageSource, Enemy, EnemySpatialIndex, Health, Invulnerability,
+    Player, RunStats, WorldPosition,
     hero_summons::{
-        RuneTurret, SoulWraith, spawn_rune_turret, spawn_soul_wraith, trigger_artificer_overclock,
-        trigger_necromancer_detonation,
+        RuneTurret, SoulWraith, trigger_artificer_overclock, trigger_necromancer_detonation,
     },
     map::Arena,
     unique::UniqueState,
@@ -31,9 +30,56 @@ type TurretQuery<'w, 's> = Query<
 
 #[derive(SystemParam)]
 pub struct SummonQueries<'w, 's> {
-    wraiths: WraithQuery<'w, 's>,
-    turrets: TurretQuery<'w, 's>,
+    pub(crate) wraiths: WraithQuery<'w, 's>,
+    pub(crate) turrets: TurretQuery<'w, 's>,
 }
+
+// Signature skill tuning, one block per hero. All values unchanged from the
+// previously inline literals; they are named so balance passes edit them here.
+pub(crate) const SIGNATURE_POWER_BASE: f32 = 0.5;
+const SIGNATURE_LEVEL_SCALE: f32 = 0.14;
+const SIGNATURE_WEAPON_SURGE: f32 = 2.6;
+// Survivor — Thunder Leap + Sky Thunder.
+const THUNDER_LEAP_RADIUS: f32 = 250.0;
+const THUNDER_LEAP_MAX_TARGETS: usize = 5;
+const THUNDER_LEAP_DAMAGE: f32 = 44.0;
+const SKY_THUNDER_MIN_RANGE: f32 = 220.0;
+const SKY_THUNDER_MAX_RANGE: f32 = 720.0;
+const SKY_THUNDER_MAX_TARGETS: usize = 4;
+const SKY_THUNDER_DAMAGE: f32 = 52.0;
+// Runner — Frost Chain + Frost Blink.
+const FROST_CHAIN_RADIUS: f32 = 235.0;
+const FROST_CHAIN_MAX_TARGETS: usize = 7;
+const FROST_CHAIN_DAMAGE: f32 = 42.0;
+const FROST_NOVA_RADIUS: f32 = 155.0;
+const FROST_NOVA_DAMAGE: f32 = 34.0;
+const FROST_NOVA_PUSH: f32 = 44.0;
+// Medic — Holy Nova.
+const HOLY_NOVA_BASE_HEAL: f32 = 18.0;
+const HOLY_NOVA_LEVEL_HEAL: f32 = 1.5;
+const HOLY_NOVA_MAX_HEAL: f32 = 42.0;
+const HOLY_NOVA_RADIUS: f32 = 215.0;
+const HOLY_NOVA_DAMAGE: f32 = 30.0;
+const HOLY_NOVA_PUSH: f32 = 72.0;
+// Breaker — Soul Requiem.
+const REQUIEM_BASE_WAVES: usize = 14;
+const REQUIEM_KILLS_PER_WAVE: u32 = 25;
+const REQUIEM_BONUS_CAP: usize = 6;
+const REQUIEM_WAVE_DAMAGE: f32 = 48.0;
+const REQUIEM_BLAST_RADIUS: f32 = 210.0;
+const REQUIEM_BLAST_DAMAGE: f32 = 54.0;
+const REQUIEM_BLAST_PUSH: f32 = 48.0;
+// Warden — Gravity Vortex + Earthshaker Spin.
+const VORTEX_ART_RADIUS: f32 = 245.0;
+const VORTEX_ART_TICK_DAMAGE: f32 = 24.0;
+const EARTHSHAKER_AXE_SPIN: f32 = 2.6;
+const EARTHSHAKER_REFLECT: f32 = 3.8;
+const EARTHSHAKER_INVULN: f32 = 0.75;
+const EARTHSHAKER_RADIUS: f32 = 200.0;
+const EARTHSHAKER_DAMAGE: f32 = 52.0;
+// Artificer — Overclock.
+const OVERCLOCK_TURRET_DURATION: f32 = 3.5;
+const OVERCLOCK_TURRET_MIN_REMAINING: f32 = 8.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HeroArchetype {
@@ -121,7 +167,7 @@ pub fn resolve_hero_signature_skill(
         return;
     };
     let level_bonus = stats.progression.level().saturating_sub(1) as f32;
-    let power = build.stat("damage").max(0.5) * (1.0 + level_bonus * 0.14);
+    let power = build.stat("damage").max(SIGNATURE_POWER_BASE) * (1.0 + level_bonus * SIGNATURE_LEVEL_SCALE);
     let push_enemy = |pos: &mut Vec2, center: Vec2, dist: f32, radius: f32| {
         let dir = (*pos - center).normalize_or_zero();
         if dir == Vec2::ZERO {
@@ -135,12 +181,12 @@ pub fn resolve_hero_signature_skill(
     };
 
     for event in triggers.read() {
-        unique.weapon_surge = unique.weapon_surge.max(2.6);
+        unique.weapon_surge = unique.weapon_surge.max(SIGNATURE_WEAPON_SURGE);
         match event.hero {
             HeroArchetype::Survivor => {
                 // Thunder Leap: chain lightning strikes up to 5 enemies around landing
                 let mut targets: Vec<(Entity, Vec2, f32, u64)> = spatial
-                    .nearby(event.destination, 250.0)
+                    .nearby(event.destination, THUNDER_LEAP_RADIUS)
                     .filter_map(|e| {
                         let (_, pos, _, hp, _, sim_id) = enemies.get(e).ok()?;
                         (hp.current > 0.0).then_some((
@@ -153,10 +199,10 @@ pub fn resolve_hero_signature_skill(
                     .collect();
                 targets.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.3.cmp(&b.3)));
                 let mut prev = event.destination;
-                for (entity, pos, _, _) in targets.into_iter().take(5) {
+                for (entity, pos, _, _) in targets.into_iter().take(THUNDER_LEAP_MAX_TARGETS) {
                     damage.write(DamageMessage {
                         target: entity,
-                        amount: 44.0 * power,
+                        amount: THUNDER_LEAP_DAMAGE * power,
                         source: DamageSource::Ability,
                     });
                     feedback.write(SkillFeedback {
@@ -173,7 +219,7 @@ pub fn resolve_hero_signature_skill(
                     .iter()
                     .filter_map(|(entity, pos, _, hp, _, sim_id)| {
                         let d2 = pos.0.distance_squared(event.destination);
-                        (hp.current > 0.0 && d2 > 220.0 * 220.0 && d2 <= 720.0 * 720.0).then_some((
+                        (hp.current > 0.0 && d2 > SKY_THUNDER_MIN_RANGE * SKY_THUNDER_MIN_RANGE && d2 <= SKY_THUNDER_MAX_RANGE * SKY_THUNDER_MAX_RANGE).then_some((
                             entity,
                             pos.0,
                             d2,
@@ -182,10 +228,10 @@ pub fn resolve_hero_signature_skill(
                     })
                     .collect();
                 sky_targets.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.3.cmp(&b.3)));
-                for (entity, pos, _, _) in sky_targets.into_iter().take(4) {
+                for (entity, pos, _, _) in sky_targets.into_iter().take(SKY_THUNDER_MAX_TARGETS) {
                     damage.write(DamageMessage {
                         target: entity,
-                        amount: 52.0 * power,
+                        amount: SKY_THUNDER_DAMAGE * power,
                         source: DamageSource::Ability,
                     });
                     art_vfx.write(crate::game::hero_arts::ArtVfxEvent::SkyThunder { target: pos });
@@ -195,17 +241,17 @@ pub fn resolve_hero_signature_skill(
                 // Frost Chain + Frost Blink: rapid zig-zag frost slashes + twin frost novas
                 let mut chain_prev = event.origin;
                 let sleight_targets: Vec<(Entity, Vec2)> = spatial
-                    .nearby(event.destination, 235.0)
+                    .nearby(event.destination, FROST_CHAIN_RADIUS)
                     .filter_map(|e| {
                         let (ent, pos, _, hp, _, _) = enemies.get(e).ok()?;
                         (hp.current > 0.0).then_some((ent, pos.0))
                     })
-                    .take(7)
+                    .take(FROST_CHAIN_MAX_TARGETS)
                     .collect();
                 for (entity, pos) in sleight_targets {
                     damage.write(DamageMessage {
                         target: entity,
-                        amount: 42.0 * power,
+                        amount: FROST_CHAIN_DAMAGE * power,
                         source: DamageSource::Ability,
                     });
                     art_vfx.write(crate::game::hero_arts::ArtVfxEvent::FrostChain {
@@ -220,9 +266,9 @@ pub fn resolve_hero_signature_skill(
                         kind: SkillKind::Frost,
                         from: center,
                         to: center,
-                        radius: 155.0,
+                        radius: FROST_NOVA_RADIUS,
                     });
-                    for e in spatial.nearby(center, 155.0) {
+                    for e in spatial.nearby(center, FROST_NOVA_RADIUS) {
                         let Ok((entity, mut pos, col, hp, boss, _)) = enemies.get_mut(e) else {
                             continue;
                         };
@@ -231,27 +277,27 @@ pub fn resolve_hero_signature_skill(
                         }
                         damage.write(DamageMessage {
                             target: entity,
-                            amount: 34.0 * power,
+                            amount: FROST_NOVA_DAMAGE * power,
                             source: DamageSource::Ability,
                         });
                         if boss.is_none() {
-                            push_enemy(&mut pos.0, center, 44.0, col.radius);
+                            push_enemy(&mut pos.0, center, FROST_NOVA_PUSH, col.radius);
                         }
                     }
                 }
             }
             HeroArchetype::Medic => {
                 // Holy Nova: instant +18 HP heal + holy knockback pulse
-                let heal = (18.0 + level_bonus * 1.5).min(42.0);
+                let heal = (HOLY_NOVA_BASE_HEAL + level_bonus * HOLY_NOVA_LEVEL_HEAL).min(HOLY_NOVA_MAX_HEAL);
                 player_hp.current = (player_hp.current + heal).min(player_hp.max);
                 feedback.write(SkillFeedback {
                     actor: player_entity,
                     kind: SkillKind::Barrier,
                     from: event.destination,
                     to: event.destination,
-                    radius: 215.0,
+                    radius: HOLY_NOVA_RADIUS,
                 });
-                for e in spatial.nearby(event.destination, 215.0) {
+                for e in spatial.nearby(event.destination, HOLY_NOVA_RADIUS) {
                     let Ok((entity, mut pos, col, hp, boss, _)) = enemies.get_mut(e) else {
                         continue;
                     };
@@ -260,35 +306,35 @@ pub fn resolve_hero_signature_skill(
                     }
                     damage.write(DamageMessage {
                         target: entity,
-                        amount: 30.0 * power,
+                        amount: HOLY_NOVA_DAMAGE * power,
                         source: DamageSource::Ability,
                     });
                     if boss.is_none() {
-                        push_enemy(&mut pos.0, event.destination, 72.0, col.radius);
+                        push_enemy(&mut pos.0, event.destination, HOLY_NOVA_PUSH, col.radius);
                     }
                 }
             }
             HeroArchetype::Breaker => {
                 // Soul Requiem: 14-20 radial piercing crimson soul waves (scaled by kills) + blast
-                let soul_waves = 14 + ((stats.kills / 25) as usize).min(6);
+                let soul_waves = REQUIEM_BASE_WAVES + ((stats.kills / REQUIEM_KILLS_PER_WAVE) as usize).min(REQUIEM_BONUS_CAP);
                 super::hero_arts::spawn_soul_waves(
                     &mut commands,
                     event.origin,
                     soul_waves,
-                    48.0 * power,
+                    REQUIEM_WAVE_DAMAGE * power,
                 );
                 feedback.write(SkillFeedback {
                     actor: player_entity,
                     kind: SkillKind::Meteor,
                     from: event.origin,
                     to: event.origin,
-                    radius: 210.0,
+                    radius: REQUIEM_BLAST_RADIUS,
                 });
                 defeated.write(ActorDefeated {
                     position: event.origin,
                     importance: 2,
                 });
-                for e in spatial.nearby(event.origin, 210.0) {
+                for e in spatial.nearby(event.origin, REQUIEM_BLAST_RADIUS) {
                     let Ok((entity, mut pos, col, hp, boss, _)) = enemies.get_mut(e) else {
                         continue;
                     };
@@ -297,11 +343,11 @@ pub fn resolve_hero_signature_skill(
                     }
                     damage.write(DamageMessage {
                         target: entity,
-                        amount: 54.0 * power,
+                        amount: REQUIEM_BLAST_DAMAGE * power,
                         source: DamageSource::Ability,
                     });
                     if boss.is_none() {
-                        push_enemy(&mut pos.0, event.origin, 48.0, col.radius);
+                        push_enemy(&mut pos.0, event.origin, REQUIEM_BLAST_PUSH, col.radius);
                     }
                 }
             }
@@ -310,13 +356,13 @@ pub fn resolve_hero_signature_skill(
                 super::hero_arts::spawn_gravity_vortex(
                     &mut commands,
                     event.destination,
-                    245.0,
-                    24.0 * power,
+                    VORTEX_ART_RADIUS,
+                    VORTEX_ART_TICK_DAMAGE * power,
                 );
-                unique.axe_spin = unique.axe_spin.max(2.6);
-                unique.reflect = unique.reflect.max(3.8);
-                invuln.remaining = invuln.remaining.max(0.75);
-                for e in spatial.nearby(event.destination, 200.0) {
+                unique.axe_spin = unique.axe_spin.max(EARTHSHAKER_AXE_SPIN);
+                unique.reflect = unique.reflect.max(EARTHSHAKER_REFLECT);
+                invuln.remaining = invuln.remaining.max(EARTHSHAKER_INVULN);
+                for e in spatial.nearby(event.destination, EARTHSHAKER_RADIUS) {
                     let Ok((entity, _, _, hp, _, _)) = enemies.get(e) else {
                         continue;
                     };
@@ -325,7 +371,7 @@ pub fn resolve_hero_signature_skill(
                     }
                     damage.write(DamageMessage {
                         target: entity,
-                        amount: 52.0 * power,
+                        amount: EARTHSHAKER_DAMAGE * power,
                         source: DamageSource::Ability,
                     });
                 }
@@ -361,8 +407,8 @@ pub fn resolve_hero_signature_skill(
             HeroArchetype::Artificer => {
                 let mut positions: Vec<Vec2> = Vec::new();
                 for (_, tpos, mut turret) in &mut summons.turrets {
-                    turret.overclock = turret.overclock.max(3.5);
-                    turret.remaining = turret.remaining.max(8.0);
+                    turret.overclock = turret.overclock.max(OVERCLOCK_TURRET_DURATION);
+                    turret.remaining = turret.remaining.max(OVERCLOCK_TURRET_MIN_REMAINING);
                     positions.push(tpos.0);
                 }
                 trigger_artificer_overclock(
@@ -381,142 +427,10 @@ pub fn resolve_hero_signature_skill(
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn tick_hero_passive_traits(
-    mut commands: Commands,
-    time: Res<Time<Fixed>>,
-    kit: Res<RunKit>,
-    build: Res<super::PlayerBuild>,
-    spatial: Res<EnemySpatialIndex>,
-    mut clock: ResMut<HeroTraitClock>,
-    mut rng: ResMut<RunRng>,
-    mut stats: ResMut<RunStats>,
-    mut applied: MessageReader<DamageApplied>,
-    mut damage: MessageWriter<DamageMessage>,
-    mut defeated: MessageWriter<ActorDefeated>,
-    mut players: Query<(&WorldPosition, &mut Health, &mut UniqueState), (With<Player>, Without<Enemy>)>,
-    enemies: Query<(&WorldPosition, &Health), With<Enemy>>,
-    summons: SummonQueries,
-) {
-    let hero = HeroArchetype::from_id(kit.loadout.as_ref().map_or("survivor", |id| id.as_str()));
-    let Ok((player_pos, mut player_hp, mut unique)) = players.single_mut() else {
-        applied.clear();
-        return;
-    };
-    let dt = time.delta_secs();
-    let power = build.stat("damage").max(0.5)
-        * (1.0 + stats.progression.level().saturating_sub(1) as f32 * 0.12);
-
-    match hero {
-        HeroArchetype::Runner => {
-            unique.dodge_recharge = (unique.dodge_recharge - dt * 0.45).max(0.0);
-        }
-        HeroArchetype::Medic => {
-            clock.medic_pulse += dt;
-            if clock.medic_pulse >= 5.0 {
-                clock.medic_pulse = 0.0;
-                if player_hp.current > 0.0 && player_hp.current < player_hp.max {
-                    stats.unique_healing += player_hp.heal(4.0);
-                }
-            }
-        }
-        HeroArchetype::Warden => {
-            unique.reflect = unique.reflect.max(0.5);
-        }
-        HeroArchetype::Necromancer => {
-            let cap = 5 + build.rank("soul_harvest") as usize * 2;
-            let dmg = (42.0 + build.rank("soul_harvest") as f32 * 10.0) * power;
-            clock.necro_summon += dt;
-            if clock.necro_summon >= 3.5 {
-                clock.necro_summon = 0.0;
-                if summons.wraiths.iter().len() < cap {
-                    let angle = (summons.wraiths.iter().len() as f32) * 2.1;
-                    let offset = Vec2::from_angle(angle) * 42.0;
-                    spawn_soul_wraith(&mut commands, player_pos.0 + offset, dmg);
-                }
-            }
-        }
-        HeroArchetype::Artificer => {
-            let oc_rank = build.rank("overclock");
-            let cap = 3 + oc_rank as usize;
-            clock.artificer_turret += dt;
-            if clock.artificer_turret >= 8.0 {
-                clock.artificer_turret = 0.0;
-                if summons.turrets.iter().len() < cap {
-                    spawn_rune_turret(
-                        &mut commands,
-                        player_pos.0 + Vec2::new(28.0, 0.0),
-                        (24.0 + oc_rank as f32 * 6.0) * power,
-                    );
-                }
-            }
-        }
-        _ => {}
-    }
-
-    let mut wraith_count = summons.wraiths.iter().len();
-    let wraith_cap = 5 + build.rank("soul_harvest") as usize * 2;
-    let wraith_dmg = (42.0 + build.rank("soul_harvest") as f32 * 10.0) * power;
-    for hit in applied.read() {
-        if matches!(hit.source, DamageSource::EnemyContact) {
-            continue;
-        }
-        if hit.fatal && hero == HeroArchetype::Survivor {
-            unique.dodge_recharge = (unique.dodge_recharge - 0.35).max(0.0);
-        } else if hit.fatal
-            && hero == HeroArchetype::Necromancer
-            && wraith_count < wraith_cap
-            && rng.range_f32(0.0, 1.0) < 0.50
-            && let Ok((pos, _)) = enemies.get(hit.target)
-        {
-            spawn_soul_wraith(&mut commands, pos.0, wraith_dmg);
-            wraith_count += 1;
-        } else if hit.fatal && hero == HeroArchetype::Breaker && rng.range_f32(0.0, 1.0) < 0.28 {
-            if let Ok((pos, _)) = enemies.get(hit.target) {
-                defeated.write(ActorDefeated {
-                    position: pos.0,
-                    importance: 1,
-                });
-                for near in spatial.nearby(pos.0, 125.0) {
-                    if near != hit.target
-                        && enemies.get(near).is_ok_and(|(_, hp)| hp.current > 0.0)
-                    {
-                        damage.write(DamageMessage {
-                            target: near,
-                            amount: 36.0,
-                            source: DamageSource::Ability,
-                        });
-                    }
-                }
-            }
-        } else if !hit.fatal
-            && hero == HeroArchetype::Ghost
-            && let Ok((_, hp)) = enemies.get(hit.target)
-            && hp.current > 0.0
-            && (hp.current / hp.max.max(1.0)) < 0.50
-            && matches!(hit.source, DamageSource::Weapon { .. })
-        {
-            damage.write(DamageMessage {
-                target: hit.target,
-                amount: hit.amount * 0.30,
-                source: DamageSource::Ability,
-            });
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::{Collider, RunKit, unique::UniqueState};
-    use survivors_gameplay::content::ContentId;
-
-    fn kit(hero: &str) -> RunKit {
-        RunKit {
-            loadout: Some(ContentId::new(hero).unwrap()),
-            ..default()
-        }
-    }
+    use crate::game::{Collider, unique::UniqueState};
 
     #[test]
     fn hero_archetype_from_id_roundtrips_and_defaults_unknown() {
@@ -552,224 +466,6 @@ mod tests {
         }
         assert!(HeroArchetype::Runner.dodge_distance_mult() > 1.0);
         assert!(HeroArchetype::Warden.dodge_distance_mult() < 1.0);
-    }
-
-    fn passive_app(hero: &str) -> App {
-        let mut app = App::new();
-        app.init_resource::<Time<Fixed>>()
-            .init_resource::<super::super::PlayerBuild>()
-            .init_resource::<EnemySpatialIndex>()
-            .init_resource::<HeroTraitClock>()
-            .insert_resource(RunRng::new(7))
-            .init_resource::<RunStats>()
-            .insert_resource(kit(hero))
-            .add_message::<DamageApplied>()
-            .add_message::<DamageMessage>()
-            .add_message::<ActorDefeated>()
-            .add_systems(Update, tick_hero_passive_traits);
-        app
-    }
-
-    #[test]
-    fn medic_passive_heals_only_after_five_seconds_and_counts_actual_healing() {
-        let mut app = passive_app("medic");
-        app.world_mut().spawn((
-            Player,
-            WorldPosition::default(),
-            Health {
-                current: 50.0,
-                max: 100.0,
-            },
-            UniqueState::default(),
-        ));
-        app.update();
-        assert_eq!(
-            app.world_mut()
-                .query_filtered::<&Health, With<Player>>()
-                .single(app.world())
-                .unwrap()
-                .current,
-            50.0,
-            "no pulse before the five second clock elapses"
-        );
-        app.world_mut()
-            .resource_mut::<Time<Fixed>>()
-            .advance_by(std::time::Duration::from_secs(5));
-        app.update();
-        assert_eq!(
-            app.world_mut()
-                .query_filtered::<&Health, With<Player>>()
-                .single(app.world())
-                .unwrap()
-                .current,
-            54.0
-        );
-        assert_eq!(app.world().resource::<RunStats>().unique_healing, 4.0);
-    }
-
-    #[test]
-    fn medic_pulse_near_full_health_counts_only_healed_amount() {
-        let mut app = passive_app("medic");
-        app.world_mut().spawn((
-            Player,
-            WorldPosition::default(),
-            Health {
-                current: 99.0,
-                max: 100.0,
-            },
-            UniqueState::default(),
-        ));
-        app.world_mut()
-            .resource_mut::<Time<Fixed>>()
-            .advance_by(std::time::Duration::from_secs(5));
-        app.update();
-        assert_eq!(
-            app.world_mut()
-                .query_filtered::<&Health, With<Player>>()
-                .single(app.world())
-                .unwrap()
-                .current,
-            100.0
-        );
-        assert_eq!(
-            app.world().resource::<RunStats>().unique_healing,
-            1.0,
-            "the stat must track actual healing, not the raw pulse size"
-        );
-    }
-
-    #[test]
-    fn warden_passive_keeps_reflect_floor_and_runner_recharges_dodge_faster() {
-        let mut app = passive_app("warden");
-        app.world_mut().spawn((
-            Player,
-            WorldPosition::default(),
-            Health::new(100.0),
-            UniqueState::default(),
-        ));
-        app.world_mut()
-            .resource_mut::<Time<Fixed>>()
-            .advance_by(std::time::Duration::from_secs_f32(0.1));
-        app.update();
-        assert!(
-            app.world_mut()
-                .query_filtered::<&UniqueState, With<Player>>()
-                .single(app.world())
-                .unwrap()
-                .reflect
-                >= 0.5
-        );
-
-        let mut app = passive_app("runner");
-        app.world_mut().spawn((
-            Player,
-            WorldPosition::default(),
-            Health::new(100.0),
-            UniqueState {
-                dodge_recharge: 2.0,
-                ..default()
-            },
-        ));
-        app.world_mut()
-            .resource_mut::<Time<Fixed>>()
-            .advance_by(std::time::Duration::from_secs_f32(1.0));
-        app.update();
-        let recharge = app
-            .world_mut()
-            .query_filtered::<&UniqueState, With<Player>>()
-            .single(app.world())
-            .unwrap()
-            .dodge_recharge;
-        assert!(
-            recharge < 1.6,
-            "runner recharge must drain faster than 1x (was {recharge})"
-        );
-    }
-
-    #[test]
-    fn ghost_echo_procs_only_on_weapon_hits_below_half_health() {
-        let mut app = passive_app("ghost");
-        app.world_mut().spawn((
-            Player,
-            WorldPosition::default(),
-            Health::new(100.0),
-            UniqueState::default(),
-        ));
-        let enemy = app
-            .world_mut()
-            .spawn((
-                Enemy {
-                    speed: 10.0,
-                    contact_damage: 1.0,
-                    experience: 1,
-                    kind: super::super::EnemyKind::Walker,
-                },
-                WorldPosition::default(),
-                Health {
-                    current: 40.0,
-                    max: 100.0,
-                },
-            ))
-            .id();
-        app.world_mut().write_message(DamageApplied {
-            target: enemy,
-            amount: 10.0,
-            source: DamageSource::Weapon {
-                index: 0,
-                orbital: false,
-            },
-            fatal: false,
-        });
-        app.update();
-        let echoes: Vec<_> = app
-            .world_mut()
-            .resource_mut::<Messages<DamageMessage>>()
-            .drain()
-            .collect();
-        assert_eq!(echoes.len(), 1);
-        assert_eq!(echoes[0].target, enemy);
-        assert!((echoes[0].amount - 3.0).abs() < 1e-4);
-
-        // Ability damage must not trigger the echo.
-        app.world_mut().write_message(DamageApplied {
-            target: enemy,
-            amount: 10.0,
-            source: DamageSource::Ability,
-            fatal: false,
-        });
-        app.update();
-        assert!(app.world().resource::<Messages<DamageMessage>>().is_empty());
-    }
-
-    #[test]
-    fn artificer_passive_spawns_turret_after_eight_seconds() {
-        let mut app = passive_app("artificer");
-        app.world_mut().spawn((
-            Player,
-            WorldPosition::default(),
-            Health::new(100.0),
-            UniqueState::default(),
-        ));
-        app.update();
-        assert_eq!(
-            app.world_mut()
-                .query_filtered::<Entity, With<SoulWraith>>()
-                .iter(app.world())
-                .count(),
-            0
-        );
-        app.world_mut()
-            .resource_mut::<Time<Fixed>>()
-            .advance_by(std::time::Duration::from_secs(8));
-        app.update();
-        assert_eq!(
-            app.world_mut()
-                .query_filtered::<Entity, With<crate::game::hero_summons::RuneTurret>>()
-                .iter(app.world())
-                .count(),
-            1,
-            "the artificer clock should have spawned one rune turret"
-        );
     }
 
     fn signature_app() -> App {

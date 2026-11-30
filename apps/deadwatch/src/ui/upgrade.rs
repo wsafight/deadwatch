@@ -195,7 +195,7 @@ fn spawn_upgrade_cards(cards: &mut ChildSpawnerCommands) {
                         ..default()
                     },
                     BackgroundColor(theme::surface()),
-                    BorderColor::all(Color::srgba(1.0, 0.72, 0.42, 0.45)),
+                    BorderColor::all(theme::gold_bright().with_alpha(0.45)),
                     ImageNode::default(),
                     UpgradeCardIcon(index),
                 ));

@@ -42,6 +42,12 @@ pub struct EnemyAction {
     pub phase: u8,
 }
 
+/// Marks an exploder whose fuse is burning (phase 1), so the detonation
+/// system only scans enemies actually counting down instead of every enemy.
+#[derive(Component)]
+pub struct Detonating;
+
+
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum EnemyBoltKind {
     #[default]

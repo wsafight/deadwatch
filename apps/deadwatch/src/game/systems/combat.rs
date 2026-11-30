@@ -181,7 +181,7 @@ type ExploderEnemyQuery<'w, 's> = Query<
         &'static mut Health,
         &'static crate::game::EnemyAction,
     ),
-    (With<Enemy>, Without<Player>),
+    (With<crate::game::Detonating>, Without<Player>),
 >;
 
 pub fn resolve_exploder_bursts(
@@ -571,6 +571,7 @@ mod tests {
                     timer: 0.9,
                     phase: 1,
                 },
+                crate::game::Detonating,
             ))
             .id();
         app.update();
@@ -618,6 +619,7 @@ mod tests {
                     timer: 0.9,
                     phase: 1,
                 },
+                crate::game::Detonating,
             ))
             .id();
         // Close but the fuse has not burned down.
@@ -636,6 +638,26 @@ mod tests {
                     timer: 0.2,
                     phase: 1,
                 },
+                crate::game::Detonating,
+            ))
+            .id();
+        // Fully wound up but the fuse was never lit (no Detonating marker):
+        // steering has not committed this exploder to detonation yet.
+        let unlit = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 0.0,
+                    contact_damage: 10.0,
+                    experience: 1,
+                    kind: crate::game::EnemyKind::Exploder,
+                },
+                Health::new(30.0),
+                WorldPosition(Vec2::new(30.0, 0.0)),
+                crate::game::EnemyAction {
+                    timer: 0.9,
+                    phase: 1,
+                },
             ))
             .id();
         app.update();
@@ -649,6 +671,10 @@ mod tests {
         assert!(
             app.world().get::<Health>(winding).unwrap().current > 0.0,
             "the fuse has not completed"
+        );
+        assert!(
+            app.world().get::<Health>(unlit).unwrap().current > 0.0,
+            "an exploder without the detonation marker is never scanned"
         );
     }
 

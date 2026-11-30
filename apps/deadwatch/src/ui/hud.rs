@@ -105,7 +105,7 @@ fn update_combo_and_events(
         )
     } else {
         (
-            Color::srgb(1.0, 0.84, 0.36),
+            theme::combo_gold(),
             match language {
                 crate::game::profile::Language::Chinese => format!("{}x 连击", stats.combo),
                 crate::game::profile::Language::English => format!("{}x COMBO", stats.combo),
@@ -162,6 +162,18 @@ fn sync_portrait(
     }
 }
 
+/// Caches the inputs behind each HUD text widget so strings are only
+/// formatted when something they display actually changed.
+#[derive(Default)]
+struct HudCache {
+    health: Option<(i32, i32, u32, u32, &'static str, u8, String)>,
+    experience: Option<(u64, u64, Option<u64>, u8)>,
+    level: Option<u32>,
+    time: Option<(u32, u32)>,
+    kills: Option<u32>,
+    wave: Option<(u32, u8, u32, bool, u8)>,
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update(
     session: Res<crate::game::replay::ReplaySession>,
@@ -172,6 +184,7 @@ fn update(
     state: Res<State<GameState>>,
     settings: Res<super::settings::SettingsOpen>,
     players: Query<(&Health, Option<&UniqueState>), With<Player>>,
+    mut cache: Local<HudCache>,
     mut texts: Query<(
         &mut Text,
         Option<&HudHealth>,
@@ -217,66 +230,107 @@ fn update(
                 .map(|health| (health.current.ceil(), health.max.ceil()))
                 .unwrap_or((0.0, 0.0));
             let loadout_id = kit.loadout.as_ref().map_or("survivor", |id| id.as_str());
-            let skill = super::heroes::hero_skill_name(language, loadout_id);
-            let dodge = unique.map_or(String::new(), |state| {
-                format!(
-                    "   [Space] {skill} {}/{}",
-                    state.dodge_charges,
-                    state.dodge_max.max(1)
-                )
-            });
-            let reaction = if stats.last_reaction.is_empty() {
-                String::new()
-            } else {
-                format!("   {}", stats.last_reaction)
-            };
-            let next = format!(
-                "{} {current:.0} / {max:.0}{dodge}{reaction}",
-                t(language, UiText::Health)
+            let key = (
+                current as i32,
+                max as i32,
+                unique.map_or(0, |state| state.dodge_charges),
+                unique.map_or(0, |state| state.dodge_max),
+                stats.last_reaction,
+                language as u8,
+                loadout_id.to_string(),
             );
-            theme::sync_text(&mut text, next);
-        } else if xp.is_some() {
-            let next = stats.progression.required().map_or_else(
-                || format!("{} MAX", t(language, UiText::Experience)),
-                |required| {
+            if cache.health.as_ref() != Some(&key) {
+                cache.health = Some(key);
+                let skill = super::heroes::hero_skill_name(language, loadout_id);
+                let dodge = unique.map_or(String::new(), |state| {
                     format!(
-                        "{} {} / {required}   {} {}",
-                        t(language, UiText::Experience),
-                        stats.progression.current(),
-                        t(language, UiText::Gold),
-                        stats.gold
+                        "   [Space] {skill} {}/{}",
+                        state.dodge_charges,
+                        state.dodge_max.max(1)
                     )
-                },
+                });
+                let reaction = if stats.last_reaction.is_empty() {
+                    String::new()
+                } else {
+                    format!("   {}", stats.last_reaction)
+                };
+                let next = format!(
+                    "{} {current:.0} / {max:.0}{dodge}{reaction}",
+                    t(language, UiText::Health)
+                );
+                theme::sync_text(&mut text, next);
+            }
+        } else if xp.is_some() {
+            let key = (
+                stats.progression.current(),
+                stats.gold,
+                stats.progression.required(),
+                language as u8,
             );
-            theme::sync_text(&mut text, next);
+            if cache.experience.as_ref() != Some(&key) {
+                cache.experience = Some(key);
+                let next = stats.progression.required().map_or_else(
+                    || format!("{} MAX", t(language, UiText::Experience)),
+                    |required| {
+                        format!(
+                            "{} {} / {required}   {} {}",
+                            t(language, UiText::Experience),
+                            stats.progression.current(),
+                            t(language, UiText::Gold),
+                            stats.gold
+                        )
+                    },
+                );
+                theme::sync_text(&mut text, next);
+            }
         } else if level.is_some() {
-            theme::sync_text(&mut text, stats.progression.level().to_string());
+            let level = stats.progression.level();
+            if cache.level != Some(level) {
+                cache.level = Some(level);
+                theme::sync_text(&mut text, level.to_string());
+            }
         } else if time.is_some() {
-            theme::sync_text(&mut text, format!("{minutes:02}:{seconds:02}"));
+            if cache.time != Some((minutes, seconds)) {
+                cache.time = Some((minutes, seconds));
+                theme::sync_text(&mut text, format!("{minutes:02}:{seconds:02}"));
+            }
         } else if kills.is_some() {
-            theme::sync_text(&mut text, stats.kills.to_string());
+            if cache.kills != Some(stats.kills) {
+                cache.kills = Some(stats.kills);
+                theme::sync_text(&mut text, stats.kills.to_string());
+            }
         } else if wave.is_some() {
             let remaining = wave_snapshot.remaining.ceil() as u32;
-            let next: String = match wave_snapshot.phase {
-                WavePhase::Active if director.elite_wave() => {
-                    format!(
-                        "{} {}  ·  {}  ·  {remaining:02}s",
+            let key = (
+                wave_snapshot.wave,
+                wave_snapshot.phase as u8,
+                remaining,
+                director.elite_wave(),
+                language as u8,
+            );
+            if cache.wave.as_ref() != Some(&key) {
+                cache.wave = Some(key);
+                let next: String = match wave_snapshot.phase {
+                    WavePhase::Active if director.elite_wave() => {
+                        format!(
+                            "{} {}  ·  {}  ·  {remaining:02}s",
+                            t(language, UiText::Wave),
+                            wave_snapshot.wave,
+                            t(language, UiText::Elite)
+                        )
+                    }
+                    WavePhase::Active => format!(
+                        "{} {}  ·  {remaining:02}s",
                         t(language, UiText::Wave),
-                        wave_snapshot.wave,
-                        t(language, UiText::Elite)
-                    )
-                }
-                WavePhase::Active => format!(
-                    "{} {}  ·  {remaining:02}s",
-                    t(language, UiText::Wave),
-                    wave_snapshot.wave
-                ),
-                WavePhase::Intermission => {
-                    format!("{}  ·  {remaining:02}s", t(language, UiText::Break))
-                }
-                WavePhase::Complete => t(language, UiText::WavesComplete).into(),
-            };
-            theme::sync_text(&mut text, next);
+                        wave_snapshot.wave
+                    ),
+                    WavePhase::Intermission => {
+                        format!("{}  ·  {remaining:02}s", t(language, UiText::Break))
+                    }
+                    WavePhase::Complete => t(language, UiText::WavesComplete).into(),
+                };
+                theme::sync_text(&mut text, next);
+            }
         } else if title.is_some() {
             let next = match state.get() {
                 GameState::Menu

@@ -10,6 +10,23 @@ use super::{
     hero_arts::ArtVfxEvent, identity::SimId,
 };
 
+
+// Necromancer soul-harvest tuning.
+const NECRO_DETONATE_BASE_DAMAGE: f32 = 58.0;
+const NECRO_DETONATE_RANK_DAMAGE: f32 = 14.0;
+const NECRO_BLAST_RADIUS: f32 = 155.0;
+const NECRO_RESUMMON_COUNT: usize = 3;
+const NECRO_RESUMMON_RING_RADIUS: f32 = 44.0;
+const NECRO_WRAITH_BASE_DAMAGE: f32 = 44.0;
+const NECRO_WRAITH_RANK_DAMAGE: f32 = 10.0;
+// Artificer overclock tuning.
+const ARTIFICER_TURRET_BASE_CAP: usize = 3;
+const ARTIFICER_TURRET_BASE_DAMAGE: f32 = 26.0;
+const ARTIFICER_TURRET_RANK_DAMAGE: f32 = 6.0;
+const ARTIFICER_ZAP_DAMAGE: f32 = 46.0;
+const ARTIFICER_ZAP_RADIUS_PADDING: f32 = 32.0;
+const ARTIFICER_ZAP_RADIUS_MAX: f32 = 280.0;
+
 pub type SoulWraith = HomingMinion;
 pub type RuneTurret = AutoTurret;
 
@@ -192,18 +209,18 @@ pub fn trigger_necromancer_detonation(
     defeated: &mut MessageWriter<ActorDefeated>,
     art_vfx: &mut MessageWriter<ArtVfxEvent>,
 ) {
-    let blast_dmg = (58.0 + harvest_rank * 14.0) * power;
+    let blast_dmg = (NECRO_DETONATE_BASE_DAMAGE + harvest_rank * NECRO_DETONATE_RANK_DAMAGE) * power;
     for &(wraith_ent, wpos) in wraith_positions {
         commands.entity(wraith_ent).try_despawn();
         art_vfx.write(ArtVfxEvent::WraithBlast {
             pos: wpos,
-            radius: 155.0,
+            radius: NECRO_BLAST_RADIUS,
         });
         defeated.write(ActorDefeated {
             position: wpos,
             importance: 1,
         });
-        for e in spatial.nearby(wpos, 155.0) {
+        for e in spatial.nearby(wpos, NECRO_BLAST_RADIUS) {
             if is_alive(e) {
                 damage.write(DamageMessage {
                     target: e,
@@ -213,10 +230,10 @@ pub fn trigger_necromancer_detonation(
             }
         }
     }
-    for idx in 0..3 {
-        let angle = idx as f32 * (TAU / 3.0);
-        let pos = destination + Vec2::from_angle(angle) * 44.0;
-        spawn_soul_wraith(commands, pos, (44.0 + harvest_rank * 10.0) * power);
+    for idx in 0..NECRO_RESUMMON_COUNT {
+        let angle = idx as f32 * (TAU / NECRO_RESUMMON_COUNT as f32);
+        let pos = destination + Vec2::from_angle(angle) * NECRO_RESUMMON_RING_RADIUS;
+        spawn_soul_wraith(commands, pos, (NECRO_WRAITH_BASE_DAMAGE + harvest_rank * NECRO_WRAITH_RANK_DAMAGE) * power);
     }
 }
 
@@ -232,12 +249,12 @@ pub fn trigger_artificer_overclock(
     damage: &mut MessageWriter<DamageMessage>,
     art_vfx: &mut MessageWriter<ArtVfxEvent>,
 ) {
-    let cap = 3 + oc_rank as usize;
+    let cap = ARTIFICER_TURRET_BASE_CAP + oc_rank as usize;
     if positions.len() < cap {
         spawn_rune_turret(
             commands,
             destination,
-            (26.0 + oc_rank as f32 * 6.0) * power,
+            (ARTIFICER_TURRET_BASE_DAMAGE + oc_rank as f32 * ARTIFICER_TURRET_RANK_DAMAGE) * power,
         );
         positions.push(destination);
     }
@@ -247,12 +264,12 @@ pub fn trigger_artificer_overclock(
             to: pair[1],
         });
         let mid = pair[0].lerp(pair[1], 0.5);
-        let half = pair[0].distance(pair[1]) * 0.5 + 32.0;
-        for e in spatial.nearby(mid, half.min(280.0)) {
+        let half = pair[0].distance(pair[1]) * 0.5 + ARTIFICER_ZAP_RADIUS_PADDING;
+        for e in spatial.nearby(mid, half.min(ARTIFICER_ZAP_RADIUS_MAX)) {
             if is_alive(e) {
                 damage.write(DamageMessage {
                     target: e,
-                    amount: 46.0 * power,
+                    amount: ARTIFICER_ZAP_DAMAGE * power,
                     source: DamageSource::Ability,
                 });
             }

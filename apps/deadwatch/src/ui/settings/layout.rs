@@ -237,8 +237,8 @@ fn hero_card(
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                BorderColor::all(Color::srgba(0.84, 0.66, 0.36, 0.45)),
-                BackgroundColor(Color::srgb(0.06, 0.06, 0.07)),
+                BorderColor::all(theme::gold_border(0.45)),
+                BackgroundColor(theme::panel_dark()),
             ))
             .with_child((
                 ImageNode::new(server.load(portrait)),

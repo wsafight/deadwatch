@@ -39,7 +39,7 @@ pub fn resolve_enemy_deaths(
             Option<&super::super::Boss>,
             Option<&super::super::EliteAffix>,
         ),
-        Without<super::super::Player>,
+        (Without<super::super::Player>, Changed<Health>),
     >,
     mut objective: ResMut<super::super::objective::RunObjective>,
     inactive_gems: Query<Entity, With<InactiveExperienceGem>>,
@@ -329,6 +329,39 @@ mod tests {
             1
         );
         assert_eq!(app.world().resource::<OverflowExperience>().0, 8);
+    }
+
+    #[test]
+    fn deaths_after_the_first_scan_are_still_detected() {
+        // Regression guard for the Changed<Health> filter: an enemy that
+        // survives its first frames must still be reaped when a later hit
+        // mutates its health to zero.
+        let mut app = loot_app();
+        let enemy = app
+            .world_mut()
+            .spawn((
+                Enemy {
+                    speed: 10.0,
+                    contact_damage: 1.0,
+                    experience: 8,
+                    kind: EnemyKind::Walker,
+                },
+                WorldPosition(Vec2::ZERO),
+                Health::new(10.0),
+            ))
+            .id();
+        app.update();
+        app.update();
+        assert!(
+            app.world().get::<Enemy>(enemy).is_some(),
+            "a living enemy is never reaped"
+        );
+        app.world_mut().get_mut::<Health>(enemy).unwrap().current = 0.0;
+        app.update();
+        assert!(
+            app.world().get::<Enemy>(enemy).is_none(),
+            "the death must be detected after a late health mutation"
+        );
     }
 
     #[test]

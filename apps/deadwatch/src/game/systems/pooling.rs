@@ -2,10 +2,10 @@ use bevy::prelude::*;
 use survivors_core::{PreviousPosition, release_pooled, trim_pool};
 
 use super::super::{
-    Collider, Elite, Enemy, ExperienceGem, Facing, GameplayConfig, GoldPickup, HealingPickup,
-    Health, InactiveEnemy, InactiveExperienceGem, InactiveGoldPickup, InactiveHealingPickup,
-    InactiveProjectile, OrbitalHitCooldown, OverflowExperience, OverflowGold, Player, RunEntity,
-    Velocity, WeaponCatalog, WorldPosition,
+    Collider, Detonating, Elite, EliteAffix, Enemy, ExperienceGem, Facing, GameplayConfig,
+    GoldPickup, HealingPickup, Health, InactiveEnemy, InactiveExperienceGem, InactiveGoldPickup,
+    InactiveHealingPickup, InactiveProjectile, OrbitalHitCooldown, OverflowExperience,
+    OverflowGold, Player, RunEntity, Velocity, WeaponCatalog, WorldPosition,
 };
 
 pub use survivors_gameplay::weapons::release_projectile;
@@ -27,6 +27,8 @@ pub fn prewarm_projectiles(
 }
 
 pub fn release_enemy(commands: &mut Commands, entity: Entity) {
+    // The removal bundle caps at 15 entries, so the affix and fuse markers
+    // go through a second removal command on the same entity.
     release_pooled::<
         InactiveEnemy,
         (
@@ -46,6 +48,9 @@ pub fn release_enemy(commands: &mut Commands, entity: Entity) {
             RunEntity,
         ),
     >(commands, entity);
+    commands
+        .entity(entity)
+        .remove::<(EliteAffix, Detonating)>();
 }
 
 pub use survivors_gameplay::pickups::{

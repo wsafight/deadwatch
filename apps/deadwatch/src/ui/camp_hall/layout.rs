@@ -69,14 +69,14 @@ pub(super) fn setup(
                     ..default()
                 },
                 BackgroundColor(Color::srgba(0.07, 0.06, 0.07, 0.92)),
-                BorderColor::all(Color::srgba(0.86, 0.66, 0.34, 0.45)),
+                BorderColor::all(theme::gold_border(0.45)),
             ))
             .with_children(|header| {
                 header.spawn((
                     HallTitleText,
                     Text::new("DEADWATCH · CAMP"),
                     TextFont::from_font_size(22.0),
-                    TextColor(Color::srgb(0.96, 0.86, 0.68)),
+                    TextColor(theme::gold_text()),
                 ));
                 header.spawn((
                     HallEconomyText,
@@ -123,8 +123,8 @@ pub(super) fn setup(
                             overflow: Overflow::clip(),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.07, 0.065, 0.075, 0.90)),
-                        BorderColor::all(Color::srgba(0.86, 0.66, 0.34, 0.38)),
+                        BackgroundColor(theme::panel_card(0.90)),
+                        BorderColor::all(theme::gold_border(0.38)),
                     ))
                     .with_children(|left| {
                         // Selected Hero Spotlight (Portrait + Title row, then full-width Skill Blurb)
@@ -295,8 +295,8 @@ pub(super) fn setup(
                             overflow: Overflow::clip(),
                             ..default()
                         },
-                        BackgroundColor(Color::srgba(0.07, 0.065, 0.075, 0.90)),
-                        BorderColor::all(Color::srgba(0.86, 0.66, 0.34, 0.38)),
+                        BackgroundColor(theme::panel_card(0.90)),
+                        BorderColor::all(theme::gold_border(0.38)),
                     ))
                     .with_children(|right| {
                         // Tab Strip (CSS Grid 3 equal tabs)
@@ -435,7 +435,7 @@ pub(super) fn setup(
                     ..default()
                 },
                 BackgroundColor(Color::srgba(0.07, 0.06, 0.07, 0.94)),
-                BorderColor::all(Color::srgba(0.86, 0.66, 0.34, 0.45)),
+                BorderColor::all(theme::gold_border(0.45)),
             ))
             .with_children(|footer| {
                 footer.spawn((HallFooterSummary, Text::new(""), TextFont::from_font_size(14.0), TextColor(theme::ink())));
@@ -448,7 +448,7 @@ pub(super) fn setup(
                             border: UiRect::all(px(1.5)), border_radius: theme::radius(), ..default()
                         },
                         BackgroundColor(Color::srgb(0.48, 0.13, 0.11)),
-                        BorderColor::all(Color::srgba(1.0, 0.78, 0.42, 0.90)),
+                        BorderColor::all(theme::gold_bright().with_alpha(0.90)),
                     ))
                     .with_child((HallLabel(HallAction::StartRun), Text::new("START RUN"), TextFont::from_font_size(16.0), TextColor(Color::srgb(1.0, 0.94, 0.84))));
             });

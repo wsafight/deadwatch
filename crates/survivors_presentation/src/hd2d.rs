@@ -107,15 +107,24 @@ pub fn update_hd2d_billboards(
         }
 
         let blend = billboard.move_blend;
-        let step_sin = (billboard.walk_cycle + billboard.bob_phase).sin();
-        // Grounded step arc: subtle foot lift without pogo-stick hopping
-        let step_lift = step_sin.abs() * (billboard.base_size * 0.024) * blend;
-        // Gentle stride sway + subtle forward lean into horizontal velocity
         let lean_x = (vel.x / 220.0).clamp(-1.0, 1.0);
-        let stride_tilt = (step_sin * 0.028 - lean_x * 0.042) * blend;
+        // Each trig term is gated behind the blend that weights it: idlers skip
+        // the stride cycle, movers skip idle breathing.
+        let (mut step_lift, mut stride_tilt, mut footfall_squash) = (0.0, 0.0, 0.0);
+        if blend > 0.01 {
+            let step_sin = (billboard.walk_cycle + billboard.bob_phase).sin();
+            // Grounded step arc: subtle foot lift without pogo-stick hopping
+            step_lift = step_sin.abs() * (billboard.base_size * 0.024) * blend;
+            // Gentle stride sway + subtle forward lean into horizontal velocity
+            stride_tilt = (step_sin * 0.028 - lean_x * 0.042) * blend;
+            footfall_squash = (1.0 - step_sin.abs()) * 0.018 * blend;
+        }
         // Calm idle breathing blended smoothly into crisp footfall compression
-        let idle_breath = (elapsed * 2.4 + billboard.bob_phase).sin() * 0.010 * (1.0 - blend);
-        let footfall_squash = (1.0 - step_sin.abs()) * 0.018 * blend;
+        let idle_breath = if blend < 0.99 {
+            (elapsed * 2.4 + billboard.bob_phase).sin() * 0.010 * (1.0 - blend)
+        } else {
+            0.0
+        };
         let stretch_y = 1.0 + idle_breath - footfall_squash;
         let stretch_x = 1.0 + footfall_squash * 0.6;
 

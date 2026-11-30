@@ -123,7 +123,7 @@ pub(super) fn setup(mut commands: Commands, server: Res<AssetServer>) {
                     ..default()
                 },
                 BackgroundColor(Color::srgba(0.06, 0.06, 0.07, 0.86)),
-                BorderColor::all(Color::srgba(0.84, 0.66, 0.36, 0.48)),
+                BorderColor::all(theme::gold_border(0.48)),
             ))
             .with_children(|menu| {
                 menu.spawn((

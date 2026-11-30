@@ -212,10 +212,12 @@ fn queue_snapshot<T: ConfigData + Clone + PartialEq>(
     merge: impl FnOnce(&mut T, &T),
 ) {
     let mut store = ConfigStore::from_parts(active.clone(), None);
-    let _ = store.transact(|live| {
+    if let Err(error) = store.transact(|live| {
         merge(live, candidate);
         Ok(())
-    });
+    }) {
+        warn!("{label}: live-value merge rejected: {error}");
+    }
     if store.current() != &*active {
         *active = store.current().clone();
         info!("{label}: live values applied; existing entities retain their spawn stats");
@@ -226,7 +228,7 @@ fn queue_snapshot<T: ConfigData + Clone + PartialEq>(
             info!("{label}: structural changes queued for next run");
         }
         Ok(false) => *pending = None,
-        Err(_) => {}
+        Err(error) => warn!("{label}: structural snapshot rejected: {error}"),
     }
 }
 

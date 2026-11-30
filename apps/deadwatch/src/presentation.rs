@@ -7,6 +7,7 @@ mod particles;
 mod polish;
 mod sprites;
 mod vfx;
+mod vfx_art_events;
 mod vfx_arts;
 mod vfx_enemies;
 mod vfx_enemy_skills;

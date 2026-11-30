@@ -58,7 +58,7 @@ fn setup_combat_hud(mut commands: Commands) {
                 ..default()
             },
             BackgroundColor(Color::srgba(0.08, 0.04, 0.05, 0.92)),
-            BorderColor::all(Color::srgba(0.92, 0.28, 0.24, 0.85)),
+            BorderColor::all(theme::danger_border(0.85)),
             GlobalZIndex(102),
         ))
         .with_children(|boss| {
@@ -86,7 +86,7 @@ fn setup_combat_hud(mut commands: Commands) {
                     border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                BackgroundColor(Color::srgb(0.88, 0.16, 0.18)),
+                BackgroundColor(theme::danger_fill()),
             ));
         });
 
@@ -200,7 +200,7 @@ fn update_boss_bar(
         *border = BorderColor::all(if enraged {
             Color::srgba(1.0, 0.52, 0.16, 0.95)
         } else {
-            Color::srgba(0.92, 0.28, 0.24, 0.85)
+            theme::danger_border(0.85)
         });
     }
     for mut text in &mut titles {
@@ -211,9 +211,9 @@ fn update_boss_bar(
     for (mut node, mut bg) in &mut fills {
         node.width = percent(ratio * 100.0);
         bg.0 = if enraged {
-            Color::srgb(1.0, 0.42, 0.14)
+            theme::overdrive_ready()
         } else {
-            Color::srgb(0.88, 0.16, 0.18)
+            theme::danger_fill()
         };
     }
 }
@@ -273,16 +273,7 @@ fn update_skill_bar(
         "[Space] {name} {}/{max_charges} · {status}  |{od_tag}",
         unique.dodge_charges
     );
-    let accent = match loadout {
-        "runner" => Color::srgb(0.32, 0.90, 1.0),
-        "medic" => Color::srgb(0.32, 0.98, 0.58),
-        "breaker" => Color::srgb(1.0, 0.48, 0.16),
-        "warden" => Color::srgb(1.0, 0.78, 0.28),
-        "ghost" => Color::srgb(0.78, 0.40, 1.0),
-        "necromancer" => Color::srgb(0.24, 1.0, 0.78),
-        "artificer" => Color::srgb(1.0, 0.74, 0.24),
-        _ => Color::srgb(0.42, 0.88, 1.0),
-    };
+    let accent = theme::hero_color(loadout);
 
     for (mut node, mut border) in &mut roots {
         if node.display != Display::Flex {

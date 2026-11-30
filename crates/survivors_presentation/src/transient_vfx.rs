@@ -28,6 +28,70 @@ impl Default for VfxBudget {
     }
 }
 
+/// Slots of shared materials per quantized color, so concurrent VFX reuse a
+/// bounded set of materials instead of allocating a unique one per spawn.
+/// Instances colliding in one slot share fade state briefly; with 8 slots per
+/// color and lifetimes under a second, collisions are rare and momentary.
+const POOL_SLOTS: usize = 8;
+
+#[derive(Default)]
+struct MaterialSlots {
+    materials: Vec<Handle<StandardMaterial>>,
+    next: usize,
+}
+
+/// Round-robin pool of shared VFX materials keyed by quantized color+emissive.
+#[derive(Resource, Default)]
+pub struct VfxMaterialPool {
+    slots: bevy::platform::collections::HashMap<u32, MaterialSlots>,
+}
+
+fn quantize4(value: f32) -> u32 {
+    (value.clamp(0.0, 1.0) * 15.0).round() as u32
+}
+
+fn pool_key(color: Color, emissive: LinearRgba) -> u32 {
+    let c = color.to_linear();
+    let mut key = 0u32;
+    for v in [c.red, c.green, c.blue, c.alpha] {
+        key = (key << 4) | quantize4(v);
+    }
+    for v in [
+        (emissive.red / 16.0).clamp(0.0, 1.0),
+        (emissive.green / 16.0).clamp(0.0, 1.0),
+        (emissive.blue / 16.0).clamp(0.0, 1.0),
+    ] {
+        key = (key << 4) | quantize4(v);
+    }
+    key
+}
+
+impl VfxMaterialPool {
+    pub fn material(
+        &mut self,
+        assets: &mut Assets<StandardMaterial>,
+        color: Color,
+        emissive: LinearRgba,
+    ) -> Handle<StandardMaterial> {
+        let entry = self.slots.entry(pool_key(color, emissive)).or_default();
+        if entry.materials.len() < POOL_SLOTS {
+            entry.materials.push(assets.add(StandardMaterial {
+                base_color: color,
+                emissive,
+                unlit: true,
+                alpha_mode: AlphaMode::Add,
+                double_sided: true,
+                cull_mode: None,
+                ..default()
+            }));
+        }
+        let index = entry.next % entry.materials.len();
+        entry.next = entry.next.wrapping_add(1);
+        entry.materials[index].clone()
+    }
+}
+
+
 #[derive(Component)]
 pub struct TransientVfx {
     age: f32,
@@ -72,20 +136,13 @@ pub fn setup_vfx_meshes(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>
 
 pub fn spawn_vfx(
     commands: &mut Commands,
+    pool: &mut VfxMaterialPool,
     materials: &mut Assets<StandardMaterial>,
     mesh: Handle<Mesh>,
     s: VfxSpec,
 ) {
     let base_alpha = s.color.alpha();
-    let material = materials.add(StandardMaterial {
-        base_color: s.color,
-        emissive: s.emissive,
-        unlit: true,
-        alpha_mode: AlphaMode::Add,
-        double_sided: true,
-        cull_mode: None,
-        ..default()
-    });
+    let material = pool.material(materials, s.color, s.emissive);
     commands.spawn((
         Mesh3d(mesh),
         MeshMaterial3d(material.clone()),
@@ -110,6 +167,7 @@ pub fn spawn_vfx(
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_beam(
     commands: &mut Commands,
+    pool: &mut VfxMaterialPool,
     materials: &mut Assets<StandardMaterial>,
     pillar_mesh: Handle<Mesh>,
     from: Vec3,
@@ -128,6 +186,7 @@ pub fn spawn_beam(
     let rot = Quat::from_rotation_arc(Vec3::Y, delta / length);
     spawn_vfx(
         commands,
+        pool,
         materials,
         pillar_mesh,
         VfxSpec {
@@ -239,5 +298,60 @@ pub fn tick_transient_lights(
         for &(_, entity) in active.iter().take(excess) {
             commands.entity(entity).despawn();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assets() -> Assets<StandardMaterial> {
+        Assets::default()
+    }
+
+    #[test]
+    fn same_color_spawns_share_a_bounded_material_pool() {
+        let mut pool = VfxMaterialPool::default();
+        let mut assets = assets();
+        let color = Color::srgba(1.0, 0.45, 0.25, 0.9);
+        let emissive = LinearRgba::rgb(7.5, 3.0, 0.9);
+        let mut handles = Vec::new();
+        for _ in 0..64 {
+            handles.push(pool.material(&mut assets, color, emissive));
+        }
+        assert_eq!(assets.len(), POOL_SLOTS);
+        let first = handles[0].clone();
+        assert_eq!(handles[POOL_SLOTS], first, "round-robin wraps");
+    }
+
+    #[test]
+    fn distinct_colors_get_distinct_materials() {
+        let mut pool = VfxMaterialPool::default();
+        let mut assets = assets();
+        let a = pool.material(
+            &mut assets,
+            Color::srgba(1.0, 0.0, 0.0, 1.0),
+            LinearRgba::rgb(4.0, 0.0, 0.0),
+        );
+        let b = pool.material(
+            &mut assets,
+            Color::srgba(0.0, 1.0, 0.0, 1.0),
+            LinearRgba::rgb(0.0, 4.0, 0.0),
+        );
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn nearly_identical_colors_share_the_same_bounded_pool() {
+        let mut pool = VfxMaterialPool::default();
+        let mut assets = assets();
+        let emissive = LinearRgba::rgb(7.5, 3.0, 0.9);
+        // Alternate two sub-quantum color variants: they must draw from one
+        // shared slot ring, so total materials stay bounded at POOL_SLOTS.
+        for i in 0..POOL_SLOTS * 3 {
+            let green = if i % 2 == 0 { 0.450 } else { 0.452 };
+            pool.material(&mut assets, Color::srgba(1.0, green, 0.25, 0.9), emissive);
+        }
+        assert_eq!(assets.len(), POOL_SLOTS);
     }
 }

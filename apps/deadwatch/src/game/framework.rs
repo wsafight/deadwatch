@@ -26,7 +26,7 @@ pub struct FrameworkConfig {
 }
 impl Default for FrameworkConfig {
     fn default() -> Self {
-        survivors_core::parse_config(include_bytes!("defaults/framework.ron"))
+        survivors_core::parse_config(include_bytes!("../../assets/config/framework.ron"))
             .expect("valid bundled framework configuration")
     }
 }
@@ -196,22 +196,18 @@ fn validate_kits(config: &FrameworkConfig) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
-    fn shipped_framework_files_parse_and_keep_the_current_progression() {
-        for bytes in [
-            include_bytes!("defaults/framework.ron").as_slice(),
-            include_bytes!("../../assets/config/framework.ron").as_slice(),
-        ] {
-            let config: FrameworkConfig = survivors_core::parse_config(bytes).unwrap();
-            config.validate().unwrap();
-            assert_eq!(config.metagame.upgrade("health").unwrap().max_rank, 20);
-            assert_eq!(config.metagame.loadouts.len(), 8);
-            assert_eq!(
-                config.metagame.loadout("runner").unwrap().requirement,
-                survivors_gameplay::metagame::Requirement::Always
-            );
-            assert!(config.metagame.upgrade("range").is_some());
-            assert_eq!(config.builds.upgrade("power").unwrap().effects[0].flat, 6.0);
-        }
+    fn shipped_framework_config_parses_and_keeps_the_current_progression() {
+        let bytes = include_bytes!("../../assets/config/framework.ron").as_slice();
+        let config: FrameworkConfig = survivors_core::parse_config(bytes).unwrap();
+        config.validate().unwrap();
+        assert_eq!(config.metagame.upgrade("health").unwrap().max_rank, 20);
+        assert_eq!(config.metagame.loadouts.len(), 8);
+        assert_eq!(
+            config.metagame.loadout("runner").unwrap().requirement,
+            survivors_gameplay::metagame::Requirement::Always
+        );
+        assert!(config.metagame.upgrade("range").is_some());
+        assert_eq!(config.builds.upgrade("power").unwrap().effects[0].flat, 6.0);
     }
 
     #[test]
@@ -269,15 +265,5 @@ mod tests {
             .expect("critical_chance attribute");
         attribute.max = 0.99; // beyond the 0.6 ceiling the balance contract allows
         assert!(broken.validate().is_err());
-    }
-
-    #[test]
-    fn defaults_match_between_bundled_and_shipped_files() {
-        let bundled: FrameworkConfig =
-            survivors_core::parse_config(include_bytes!("defaults/framework.ron")).unwrap();
-        let shipped: FrameworkConfig =
-            survivors_core::parse_config(include_bytes!("../../assets/config/framework.ron"))
-                .unwrap();
-        assert_eq!(bundled, shipped, "bundled defaults must match shipped config");
     }
 }

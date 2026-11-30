@@ -1,6 +1,6 @@
 use super::{
-    DamageApplied, DamageSource, EnemySpatialIndex, Health, Player, PlayerBuild, RunKit, RunStats,
-    WorldPosition, identity, input::InputFrame, profile::Profile,
+    DamageApplied, DamageSource, EnemySpatialIndex, GameplayConfig, Health, Player, PlayerBuild,
+    RunKit, RunStats, WorldPosition, identity, input::InputFrame, profile::Profile,
 };
 use bevy::prelude::*;
 use survivors_gameplay::skills::{
@@ -12,6 +12,7 @@ pub fn charge_overdrive(
     mut applied: MessageReader<DamageApplied>,
     kit: Res<RunKit>,
     build: Res<PlayerBuild>,
+    config: Res<GameplayConfig>,
     mut overdrive: ResMut<Overdrive>,
 ) {
     let rate = build.value("overdrive_charge").unwrap_or(1.0).max(0.1);
@@ -31,7 +32,7 @@ pub fn charge_overdrive(
         ) {
             continue;
         }
-        if hit.amount >= 40.0 {
+        if hit.amount >= config.player.overdrive_hit_threshold {
             overdrive.charge(0.01 * rate, kit.cascade, firing);
         }
     }
@@ -176,6 +177,7 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<RunKit>()
             .init_resource::<PlayerBuild>()
+            .init_resource::<GameplayConfig>()
             .init_resource::<Overdrive>()
             .add_message::<ActorDefeated>()
             .add_message::<DamageApplied>()

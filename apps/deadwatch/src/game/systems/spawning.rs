@@ -4,8 +4,8 @@ use bevy::prelude::*;
 use survivors_core::spawn_pooled;
 
 use super::super::{
-    Collider, Elite, EliteAffix, Enemy, EnemyAction, EnemyKind, Facing, GameplayConfig, Health,
-    InactiveEnemy, OrbitalHitCooldown, Player, RunEntity, RunRng, RunStats, SpawnDirector,
+    Collider, Detonating, Elite, EliteAffix, Enemy, EnemyAction, EnemyKind, Facing, GameplayConfig,
+    Health, InactiveEnemy, OrbitalHitCooldown, Player, RunEntity, RunRng, RunStats, SpawnDirector,
     Velocity, WaveDirector, WorldPosition,
 };
 
@@ -134,6 +134,7 @@ pub fn steer_enemies(
     mut skill_events: MessageWriter<super::super::EnemySkillEvent>,
     mut enemies: Query<
         (
+            Entity,
             &WorldPosition,
             &Enemy,
             &Collider,
@@ -144,6 +145,10 @@ pub fn steer_enemies(
         ),
         (Without<Player>, Without<super::super::Boss>),
     >,
+    commanders_query: Query<
+        (&WorldPosition, &EliteAffix),
+        (Without<Player>, Without<super::super::Boss>),
+    >,
     mut commanders: Local<Vec<Vec2>>,
 ) {
     let Ok((player_entity, player_position, player_health)) = players.single() else {
@@ -151,16 +156,20 @@ pub fn steer_enemies(
     };
     let target = player_position.0;
     let dt = time.delta_secs();
+    // Elites are a small subset of enemies; this query skips the rest at the
+    // table level instead of scanning every enemy a second time.
     commanders.clear();
     commanders.extend(
-        enemies
+        commanders_query
             .iter()
-            .filter_map(|(position, _, _, _, _, _, affix)| {
-                matches!(affix, Some(EliteAffix::Commander)).then_some(position.0)
+            .filter_map(|(position, affix)| {
+                matches!(affix, EliteAffix::Commander).then_some(position.0)
             }),
     );
 
-    for (position, enemy, collider, mut velocity, mut facing, mut action, affix) in &mut enemies {
+    for (entity, position, enemy, collider, mut velocity, mut facing, mut action, affix) in
+        &mut enemies
+    {
         let direction =
             (arena.waypoint(position.0, target, collider.radius) - position.0).normalize_or_zero();
         action.timer += dt;
@@ -179,6 +188,9 @@ pub fn steer_enemies(
             } else {
                 action.timer = 0.0;
                 action.phase = 1;
+                if matches!(enemy.kind, EnemyKind::Exploder) {
+                    commands.entity(entity).insert(Detonating);
+                }
             }
         }
         let swift = matches!(affix, Some(EliteAffix::Swift));
@@ -205,6 +217,7 @@ pub fn steer_enemies(
                 if action.phase != 1 {
                     action.phase = 1;
                     action.timer = 0.0;
+                    commands.entity(entity).insert(Detonating);
                 }
                 (0.0, direction)
             }
@@ -222,6 +235,9 @@ pub fn steer_enemies(
                 (speed * 0.35, direction)
             }
             _ => {
+                if action.phase == 1 && matches!(enemy.kind, EnemyKind::Exploder) {
+                    commands.entity(entity).remove::<Detonating>();
+                }
                 action.phase = 0;
                 (speed, direction)
             }
@@ -508,6 +524,23 @@ mod tests {
             "exploders halt inside the detonation radius"
         );
         assert_eq!(app.world().get::<EnemyAction>(exploder).unwrap().phase, 1);
+        assert!(
+            app.world().get::<Detonating>(exploder).is_some(),
+            "arming the fuse marks the exploder for the detonation scan"
+        );
+    }
+
+    #[test]
+    fn distant_exploders_are_not_marked() {
+        let mut app = steering_app();
+        steering_player(&mut app);
+        let exploder =
+            steering_enemy(&mut app, EnemyKind::Exploder, Vec2::new(500.0, 0.0), 0.0, 0);
+        tick(&mut app, 1.0 / 60.0);
+        assert!(
+            app.world().get::<Detonating>(exploder).is_none(),
+            "an exploder still walking never enters the detonation scan"
+        );
     }
 
     #[test]

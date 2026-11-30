@@ -17,6 +17,7 @@ mod drops;
 pub mod evolution;
 pub mod framework;
 pub mod hero_powers;
+pub mod hero_traits;
 mod identity;
 pub mod input;
 mod juice;
@@ -331,7 +332,7 @@ impl Plugin for GamePlugin {
                     juice::apply_enemy_knockback,
                     juice::tick_combo_timer,
                     unique::proc_uniques,
-                    hero_powers::tick_hero_passive_traits,
+                    hero_traits::tick_hero_passive_traits,
                     abilities::lifesteal,
                     record_damage_stats,
                     curse::drop_carrier_treasure,

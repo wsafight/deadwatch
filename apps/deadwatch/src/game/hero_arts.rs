@@ -12,6 +12,39 @@ use super::{
     unique::UniqueState,
 };
 
+// Soul Wave tuning (Breaker signature art).
+const SOUL_WAVE_MIN_COUNT: usize = 10;
+const SOUL_WAVE_MAX_COUNT: usize = 22;
+const SOUL_WAVE_SPEED: f32 = 470.0;
+const SOUL_WAVE_LIFETIME: f32 = 0.92;
+const SOUL_WAVE_RADIUS: f32 = 24.0;
+const SOUL_WAVE_SPAWN_OFFSET: f32 = 18.0;
+const SOUL_WAVE_HIT_COOLDOWN: f32 = 0.085;
+const SOUL_WAVE_HIT_PADDING: f32 = 16.0;
+// Gravity Vortex tuning (Warden signature art).
+const VORTEX_LIFETIME: f32 = 2.5;
+const VORTEX_PULL_SPEED: f32 = 225.0;
+const VORTEX_TICK_INTERVAL: f32 = 0.28;
+const VORTEX_PULL_MIN_DISTANCE: f32 = 18.0;
+const VORTEX_PULL_STOP_MARGIN: f32 = 14.0;
+// Rolling Meteor tuning.
+const METEOR_MAX_ACTIVE: usize = 4;
+const METEOR_SPEED: f32 = 235.0;
+const METEOR_LIFETIME: f32 = 2.0;
+const METEOR_RADIUS: f32 = 74.0;
+const METEOR_TICK_DAMAGE: f32 = 32.0;
+const METEOR_TICK_INTERVAL: f32 = 0.22;
+const METEOR_TRAIL_INTERVAL: f32 = 0.11;
+// Phantom Slash tuning (Ghost signature art).
+const PHANTOM_MIN_INVULN: f32 = 0.22;
+const PHANTOM_STEP_INTERVAL: f32 = 0.095;
+const PHANTOM_SEEK_RADIUS: f32 = 320.0;
+const PHANTOM_EXECUTE_RATIO: f32 = 0.42;
+const PHANTOM_EXECUTE_BONUS: f32 = 0.25;
+const PHANTOM_TELEPORT_OFFSET: f32 = 24.0;
+const PHANTOM_EXECUTE_DAMAGE: f32 = 9999.0;
+const PHANTOM_SLASH_DAMAGE: f32 = 58.0;
+
 #[derive(Message, Clone, Copy, Debug)]
 pub enum ArtVfxEvent {
     PhantomSlashStep { from: Vec2, to: Vec2, execute: bool },
@@ -64,20 +97,20 @@ pub struct RollingMeteor {
 }
 
 pub fn spawn_soul_waves(commands: &mut Commands, origin: Vec2, count: usize, damage: f32) {
-    let waves = count.clamp(10, 22);
+    let waves = count.clamp(SOUL_WAVE_MIN_COUNT, SOUL_WAVE_MAX_COUNT);
     for idx in 0..waves {
         let angle = idx as f32 * (TAU / waves as f32);
         let dir = Vec2::from_angle(angle);
         commands.spawn((
             SoulWave {
-                velocity: dir * 470.0,
-                remaining: 0.92,
+                velocity: dir * SOUL_WAVE_SPEED,
+                remaining: SOUL_WAVE_LIFETIME,
                 damage,
-                radius: 24.0,
+                radius: SOUL_WAVE_RADIUS,
                 hit_cooldown: 0.0,
             },
             RunEntity,
-            WorldPosition(origin + dir * 18.0),
+            WorldPosition(origin + dir * SOUL_WAVE_SPAWN_OFFSET),
         ));
     }
 }
@@ -85,9 +118,9 @@ pub fn spawn_soul_waves(commands: &mut Commands, origin: Vec2, count: usize, dam
 pub fn spawn_gravity_vortex(commands: &mut Commands, center: Vec2, radius: f32, tick_damage: f32) {
     commands.spawn((
         GravityVortex {
-            remaining: 2.5,
+            remaining: VORTEX_LIFETIME,
             radius,
-            pull_speed: 225.0,
+            pull_speed: VORTEX_PULL_SPEED,
             tick_timer: 0.0,
             tick_damage,
         },
@@ -105,7 +138,7 @@ pub fn spawn_rolling_meteors_from_skills(
     players: Query<(&WorldPosition, &Facing), With<Player>>,
     existing: Query<(), With<RollingMeteor>>,
 ) {
-    if existing.iter().len() >= 4 {
+    if existing.iter().len() >= METEOR_MAX_ACTIVE {
         feedback.clear();
         return;
     }
@@ -115,7 +148,7 @@ pub fn spawn_rolling_meteors_from_skills(
     // Deferred spawns skip `existing` until the next tick, so track the cap locally.
     let mut live = existing.iter().len();
     for ev in feedback.read() {
-        if ev.kind != SkillKind::Meteor || !ev.to.is_finite() || live >= 4 {
+        if ev.kind != SkillKind::Meteor || !ev.to.is_finite() || live >= METEOR_MAX_ACTIVE {
             continue;
         }
         live += 1;
@@ -132,11 +165,11 @@ pub fn spawn_rolling_meteors_from_skills(
             .unwrap_or(Vec2::X);
         commands.spawn((
             RollingMeteor {
-                velocity: dir * 235.0,
-                remaining: 2.0,
-                radius: 74.0,
+                velocity: dir * METEOR_SPEED,
+                remaining: METEOR_LIFETIME,
+                radius: METEOR_RADIUS,
                 tick_timer: 0.0,
-                tick_damage: 32.0 * power,
+                tick_damage: METEOR_TICK_DAMAGE * power,
                 trail_timer: 0.0,
             },
             RunEntity,
@@ -167,7 +200,7 @@ pub fn tick_phantom_slash(
 ) {
     let dt = time.delta_secs();
     for (player_entity, mut player_pos, mut invuln, mut unique, mut slash) in &mut players {
-        invuln.remaining = invuln.remaining.max(0.22);
+        invuln.remaining = invuln.remaining.max(PHANTOM_MIN_INVULN);
         slash.timer -= dt;
         if slash.timer > 0.0 {
             continue;
@@ -179,12 +212,12 @@ pub fn tick_phantom_slash(
             commands.entity(player_entity).remove::<PhantomSlashActive>();
             continue;
         }
-        slash.timer = 0.095;
+        slash.timer = PHANTOM_STEP_INTERVAL;
         slash.remaining -= 1;
 
         let origin = player_pos.0;
         let next_target = spatial
-            .nearby(origin, 320.0)
+            .nearby(origin, PHANTOM_SEEK_RADIUS)
             .filter_map(|e| {
                 let (ent, pos, hp, boss) = enemies.get(e).ok()?;
                 if hp.current <= 0.0 {
@@ -192,8 +225,8 @@ pub fn tick_phantom_slash(
                 }
                 let ratio = hp.current / hp.max.max(1.0);
                 let dist = pos.0.distance_squared(origin);
-                let score = if boss.is_none() && ratio < 0.42 {
-                    dist * 0.25
+                let score = if boss.is_none() && ratio < PHANTOM_EXECUTE_RATIO {
+                    dist * PHANTOM_EXECUTE_BONUS
                 } else {
                     dist
                 };
@@ -202,17 +235,17 @@ pub fn tick_phantom_slash(
             .min_by(|a, b| a.4.total_cmp(&b.4));
 
         if let Some((target, target_pos, ratio, is_boss, _)) = next_target {
-            let execute = !is_boss && ratio < 0.42;
+            let execute = !is_boss && ratio < PHANTOM_EXECUTE_RATIO;
             if execute {
                 slash.executed_any = true;
             }
-            let offset = (origin - target_pos).normalize_or_zero() * 24.0;
+            let offset = (origin - target_pos).normalize_or_zero() * PHANTOM_TELEPORT_OFFSET;
             let dest =
-                target_pos + if offset.length_squared() > 0.1 { offset } else { Vec2::X * 24.0 };
+                target_pos + if offset.length_squared() > 0.1 { offset } else { Vec2::X * PHANTOM_TELEPORT_OFFSET };
             player_pos.0 = arena.as_ref().map_or(dest, |a| a.spawn_position(dest, 20.0));
             damage.write(DamageMessage {
                 target,
-                amount: if execute { 9999.0 } else { 58.0 * slash.power },
+                amount: if execute { PHANTOM_EXECUTE_DAMAGE } else { PHANTOM_SLASH_DAMAGE * slash.power },
                 source: DamageSource::Ability,
             });
             vfx.write(ArtVfxEvent::PhantomSlashStep {
@@ -244,8 +277,8 @@ pub fn tick_soul_waves(
         pos.0 += wave.velocity * dt;
         wave.hit_cooldown -= dt;
         if wave.hit_cooldown <= 0.0 {
-            wave.hit_cooldown = 0.085;
-            for enemy in spatial.nearby(pos.0, wave.radius + 16.0) {
+            wave.hit_cooldown = SOUL_WAVE_HIT_COOLDOWN;
+            for enemy in spatial.nearby(pos.0, wave.radius + SOUL_WAVE_HIT_PADDING) {
                 if enemies.get(enemy).is_ok_and(|hp| hp.current > 0.0) {
                     damage.write(DamageMessage {
                         target: enemy,
@@ -282,7 +315,7 @@ pub fn tick_gravity_vortices(
         hole.tick_timer -= dt;
         let do_damage = hole.tick_timer <= 0.0;
         if do_damage {
-            hole.tick_timer = 0.28;
+            hole.tick_timer = VORTEX_TICK_INTERVAL;
             vfx.write(ArtVfxEvent::VortexPulse {
                 center: hole_pos.0,
                 radius: hole.radius,
@@ -298,8 +331,8 @@ pub fn tick_gravity_vortices(
             if boss.is_none() {
                 let to_center = hole_pos.0 - e_pos.0;
                 let dist = to_center.length();
-                if dist > 18.0 {
-                    let pull = (to_center / dist) * (hole.pull_speed * dt).min(dist - 14.0);
+                if dist > VORTEX_PULL_MIN_DISTANCE {
+                    let pull = (to_center / dist) * (hole.pull_speed * dt).min(dist - VORTEX_PULL_STOP_MARGIN);
                     let start = e_pos.0;
                     let target = start + pull;
                     e_pos.0 = arena.as_ref().map_or(target, |a| {
@@ -343,12 +376,12 @@ pub fn tick_rolling_meteors(
         pos.0 += meteor.velocity * dt;
         meteor.trail_timer -= dt;
         if meteor.trail_timer <= 0.0 {
-            meteor.trail_timer = 0.11;
+            meteor.trail_timer = METEOR_TRAIL_INTERVAL;
             vfx.write(ArtVfxEvent::MeteorTrail { pos: pos.0 });
         }
         meteor.tick_timer -= dt;
         if meteor.tick_timer <= 0.0 {
-            meteor.tick_timer = 0.22;
+            meteor.tick_timer = METEOR_TICK_INTERVAL;
             for e in spatial.nearby(pos.0, meteor.radius) {
                 if enemies.get(e).is_ok_and(|hp| hp.current > 0.0) {
                     damage.write(DamageMessage {

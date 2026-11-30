@@ -9,7 +9,7 @@ pub use survivors_gameplay::weapons::{ShotPattern, WeaponBehavior, WeaponLevel};
 pub struct WeaponCatalog(pub equipment::WeaponCatalog);
 impl Default for WeaponCatalog {
     fn default() -> Self {
-        survivors_core::parse_config(include_bytes!("defaults/weapons.ron"))
+        survivors_core::parse_config(include_bytes!("../../assets/config/weapons.ron"))
             .expect("valid bundled weapon configuration")
     }
 }

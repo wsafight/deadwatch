@@ -12,7 +12,7 @@ cargo run
 cargo run -p deadwatch
 ```
 
-也可从 `apps/deadwatch` 运行 `cargo run`。开发资源从游戏包的 assets 目录加载；打包时可将该目录放到可执行文件旁。启动优先读取磁盘上的 RON 配置，不需要重新编译；配置缺失或无效时使用 `src/game/defaults/` 中独立内嵌的默认快照。日常调参只修改 `assets/config/`，避免同时改坏回退值。
+也可从 `apps/deadwatch` 运行 `cargo run`。开发资源从游戏包的 assets 目录加载；打包时可将该目录放到可执行文件旁。启动优先读取磁盘上的 RON 配置，不需要重新编译；配置缺失或无效时使用编译期内嵌的同一份 `assets/config/` 快照作为回退。`assets/config/` 是唯一配置来源，日常调参只修改它。
 
 正常启动进入主菜单，提供 Start Game、Save Slots、Settings、Camp 和 Exit。菜单期间不创建对局、不刷怪、不扣血，也不写入开局记录；录像和压测命令仍直接进入对局。菜单可用鼠标，或方向键 / Tab 选择、Enter 确认、Esc 返回。
 
@@ -60,7 +60,7 @@ cargo run --features hot-reload
 │           │   ├── config_validation.rs
 │           │   ├── drops.rs          # 游戏掉落规则，组合基础库权重表
 │           │   ├── waves.rs          # 精英规则，组合基础库波次时序
-│           │   ├── defaults/         # 独立内嵌的有效回退快照
+│           │   ├── defaults/         # gen_framework.py 内容生成脚本（RON 已单源化至 assets/config）
 │           │   ├── build.rs          # 被动构筑与升级候选
 │           │   ├── resources.rs      # 局内统计，组合基础库经验进度
 │           │   └── systems/

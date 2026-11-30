@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use super::EnemyKind;
 
-const DEFAULT_GAMEPLAY_CONFIG: &str = include_str!("defaults/gameplay.ron");
+const DEFAULT_GAMEPLAY_CONFIG: &str = include_str!("../../assets/config/gameplay.ron");
 
 #[derive(Resource, TypePath, Debug, PartialEq, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,6 +105,8 @@ pub struct PlayerConfig {
     pub dodge_recharge: f32,
     #[serde(default = "default_dodge_distance")]
     pub dodge_distance: f32,
+    #[serde(default = "default_overdrive_hit_threshold")]
+    pub overdrive_hit_threshold: f32,
 }
 
 #[derive(Debug, PartialEq, Clone, Deserialize)]
@@ -151,6 +153,9 @@ fn default_dodge_recharge() -> f32 {
 }
 fn default_dodge_distance() -> f32 {
     165.0
+}
+fn default_overdrive_hit_threshold() -> f32 {
+    40.0
 }
 fn default_ranged_start() -> f32 {
     90.0
@@ -277,7 +282,7 @@ impl Default for BossConfig {
 impl Default for GameplayConfig {
     fn default() -> Self {
         survivors_core::parse_config(DEFAULT_GAMEPLAY_CONFIG.as_bytes())
-            .expect("bundled defaults/gameplay.ron must be valid")
+            .expect("bundled config/gameplay.ron must be valid")
     }
 }
 

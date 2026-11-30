@@ -7,6 +7,7 @@
         dodge_charges: 1,
         dodge_recharge: 5.5,
         dodge_distance: 165.0,
+        overdrive_hit_threshold: 40.0,
     ),
     progression: (
         first_cost: 24,
